@@ -236,6 +236,7 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     }
     verify($wireguardRow->Get('interface_addresses_list')->Count() === 1, 'Expected one WireGuard interface assignment.');
 
+    $initialDescriptions = [$ipsecRow->Get('description'), $wireguardRow->Get('description')];
     $ipsec['properties']['connections'] = array_reverse($ipsec['properties']['connections']);
     $ipsec['metadata']['status'] = 'FAILED';
     $wireguard['metadata']['status'] = 'FAILED';
@@ -248,9 +249,12 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     verify($gateway($ipsecResource)->Get('ionos_tier') === 'ENHANCED_HA'
         && $gateway($wireguardResource)->Get('ionos_tier') === 'PREMIUM_HA',
         'The native sources must update the tiers on the existing IPsec and WireGuard gateways.');
-    verify($gateway($ipsecResource)->Get('description') === 'Updated IPsec inventory'
-        && $gateway($wireguardResource)->Get('description') === 'Updated WireGuard inventory',
-        'Both sources must continue importing inventory when the provider reports a status change.');
+    $expectedDescriptions = [
+        $initialDescriptions[0] ?: $ipsec['properties']['description'],
+        $initialDescriptions[1] ?: $wireguard['properties']['description'],
+    ];
+    verify([$gateway($ipsecResource)->Get('description'), $gateway($wireguardResource)->Get('description')] === $expectedDescriptions,
+        'The native write-if-empty policy must populate empty descriptions and preserve established ones.');
     verify((int) $gateway($ipsecResource)->GetKey() === $ipsecId && (int) $gateway($wireguardResource)->GetKey() === $wireguardId
         && (int) $lan($ipsecId, '2')->GetKey() === $lan2 && (int) $lan($ipsecId, '3')->GetKey() === $lan3
         && (int) $lan($wireguardId, '2')->GetKey() === $wgLan2

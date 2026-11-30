@@ -293,6 +293,19 @@ final class Inventory
                 $attrs[$key] = $value;
             }
         }
+        if (str_ends_with($path, '/nics')) {
+            foreach (['name', 'lan', 'mac', 'ipv6CidrBlock', 'ips', 'ipv6Ips'] as $field) {
+                if (!array_key_exists($field, $properties)) {
+                    unset($attrs[$field]);
+                    continue;
+                }
+                $value = $properties[$field];
+                $attrs[$field] = in_array($field, ['ips', 'ipv6Ips'], true)
+                    ? (is_array($value) && array_is_list($value)
+                        && count(array_filter($value, 'is_string')) === count($value) ? $value : null)
+                    : (is_scalar($value) || $value === null ? $value : false);
+            }
+        }
         if ($path === '/datacenters') {
             // An explicit null allocation and an omitted provider field have different sync semantics.
             foreach (['secAuthProtection', 'ipv6CidrBlock'] as $field) {

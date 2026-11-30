@@ -165,6 +165,11 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
     $file = "$directory/pages.json";
     $pages = is_file($file) ? json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR) : [];
     $pages[$path] = ['status' => $status, 'items' => $items, 'pageTwoStatus' => $pageTwoStatus];
+    if (str_ends_with($path, '/servers')) {
+        foreach ($items as $item) {
+            $pages[$path.'/'.$item['id'].'/nics'] ??= ['status' => 200, 'items' => []];
+        }
+    }
     file_put_contents($file, json_encode($pages, JSON_THROW_ON_ERROR));
 }
 
@@ -305,7 +310,8 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
     'resources'=>['/datacenters'=>$listOptions, '/datacenters/{datacenterId}/lans'=>$listOptions,
         '/datacenters/{datacenterId}/natgateways'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers'],
-        '/datacenters/{datacenterId}/servers'=>$listOptions]]];
+        '/datacenters/{datacenterId}/servers'=>$listOptions,
+        '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions]]];
 $fixturePlan['vpn'] = ['bases' => ['https://vpn.de-txl.localhost:8443', 'https://vpn.de-fra.localhost:8443'], 'resources' => [
     '/ipsecgateways' => ['offset' => true], '/wireguardgateways' => ['offset' => true],
 ]];
@@ -357,7 +363,8 @@ $cert = startService(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes'
     '-keyout', "$directory/key.pem", '-out', "$directory/cert.pem", '-subj', '/CN=127.0.0.1',
     '-addext', 'subjectAltName=IP:127.0.0.1,DNS:vpn.de-txl.localhost,DNS:vpn.de-fra.localhost', '-days', '1']);
 verify(proc_close($cert) === 0, 'Could not create ephemeral TLS identity.');
-$web = startService([PHP_BINARY, '-S', '127.0.0.1:8082', '-t', $root]);
+putenv("IONOS_NIC_FIXTURE_DIRECTORY=$directory");
+$web = startService([PHP_BINARY, '-S', '127.0.0.1:8082', '-t', $root, __DIR__ . '/nic-target-router.php']);
 $ionos = startService([PHP_BINARY, __FILE__, 'serve-ionos', $directory]);
 try {
     foreach ([8082, 8443] as $port) {
@@ -405,21 +412,27 @@ try {
     $foreignCloud->Set('org_id', $customer->GetKey());
     $foreignCloud->Set('provider_resource_id', $uuid);
     $foreignCloud->DBInsert();
-    // Move NAT ahead of its dependencies using the real Base XML configuration.
     $configPath = "$directory/conf/params.local.xml";
-    $invalid = simplexml_load_file($configPath);
-    $sequence = $invalid->addChild('collectors_launch_sequence');
-    $sequence->addAttribute('type', 'array');
-    $earlyNat = $sequence->addChild('collector');
-    $earlyNat->addChild('name', 'BRIonosNatGatewayCollector');
-    $earlyNat->addChild('enable', 'yes');
-    $earlyNat->addChild('rank', '0');
-    $invalid->asXML($configPath);
-    try {
-        $failure = runCollector($directory, false, '--configure_only');
-        verify(str_contains($failure, 'prerequisites for BRIonosNatGatewayCollector'), 'Expected invalid NAT phase order to be rejected.');
-    } finally {
-        $xml->asXML($configPath);
+    // Reversing any native prerequisite must be rejected before the Base configures sources.
+    $outOfOrder = ['BRIonosNatGatewayCollector', 'BRIonosNicCollector'];
+    if ($bridge) {
+        $outOfOrder[] = 'BRIonosNicIpv4LinkCollector';
+    }
+    foreach ($outOfOrder as $name) {
+        $invalid = simplexml_load_file($configPath);
+        $sequence = $invalid->addChild('collectors_launch_sequence');
+        $sequence->addAttribute('type', 'array');
+        $early = $sequence->addChild('collector');
+        $early->addChild('name', $name);
+        $early->addChild('enable', 'yes');
+        $early->addChild('rank', '0');
+        $invalid->asXML($configPath);
+        try {
+            $failure = runCollector($directory, false, '--configure_only');
+            verify(str_contains($failure, "prerequisites for $name"), "Invalid source order was not rejected for $name.");
+        } finally {
+            $xml->asXML($configPath);
+        }
     }
     runCollector($directory, true, '--configure_only');
     runCollector($directory, true);
@@ -440,6 +453,15 @@ try {
     $cloud = one($lookup, ['uuid'=>$uuid, 'provider'=>$provider->GetKey()]);
     $id = $cloud->GetKey();
     $otherCloud = one($lookup, ['uuid' => SECOND_VDC, 'provider' => $provider->GetKey()]);
+    if (($argv[1] ?? '') === 'nic-only' || is_file("$inputs/nic-only")) {
+        $xml->ionos_page_size = '1';
+        $xml->asXML($configPath);
+        require_once __DIR__ . '/vm-import.php';
+        require_once __DIR__ . '/nic-import.php';
+        verifyNicImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(),
+            (int) $provider->GetKey(), $bridge);
+        return;
+    }
     if (($argv[1] ?? '') === 'vm-only' || is_file("$inputs/vm-only")) {
         $xml->ionos_page_size = '1';
         $xml->asXML($configPath);
@@ -671,6 +693,9 @@ try {
     $xml->ionos_page_size = '1';
     $xml->asXML($configPath);
     require_once __DIR__ . '/vm-import.php';
+    require_once __DIR__ . '/nic-import.php';
+    verifyNicImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(),
+        (int) $provider->GetKey(), $bridge);
     verifyVmImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey());
     echo 'VDC and LAN synchronization '.($bridge ? 'with' : 'without')." TeemIP: create, rename, scope and partial-read checks passed.\n";
 } finally {

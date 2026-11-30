@@ -49,9 +49,21 @@ abstract class InventorySyncCollector extends Collector
     public function Init(): void
     {
         parent::Init();
+        $this->validateRows(self::$contexts[static::class]['rows']);
+    }
+
+    /** Replace a configured source's snapshot once prerequisite sources have synchronized. */
+    protected function setPreparedRows(array $rows): void
+    {
+        $this->validateRows($rows);
+        self::setSnapshot($rows, $this->sSourceName);
+    }
+
+    private function validateRows(array $rows): void
+    {
         $fields = ['primary_key' => true] + $this->aFields;
         $seen = [];
-        foreach (self::$contexts[static::class]['rows'] as $row) {
+        foreach ($rows as $row) {
             if (!is_array($row) || array_diff_key($fields, $row) || array_diff_key($row, $fields)
                 || !is_string($row['primary_key']) || $row['primary_key'] !== $this->replicaKey($row)
                 || isset($seen[strtolower($row['primary_key'])])) {

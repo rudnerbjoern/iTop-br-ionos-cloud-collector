@@ -70,6 +70,16 @@
             <rank>3</rank>
         </collector>
         <collector>
+            <name>BRIonosVmCollector</name>
+            <enable>yes</enable>
+            <rank>4</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNicCollector</name>
+            <enable>yes</enable>
+            <rank>5</rank>
+        </collector>
+        <collector>
             <name>BRIonosNatIpv4Collector</name>
             <enable>yes</enable>
             <rank>7</rank>
@@ -78,6 +88,26 @@
             <name>BRIonosNatIpv6Collector</name>
             <enable>yes</enable>
             <rank>8</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNicIpv4LinkCollector</name>
+            <enable>yes</enable>
+            <rank>9</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNicIpv6LinkCollector</name>
+            <enable>yes</enable>
+            <rank>10</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNicIpv4LiteralCollector</name>
+            <enable>yes</enable>
+            <rank>11</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNicIpv6LiteralCollector</name>
+            <enable>yes</enable>
+            <rank>12</rank>
         </collector>
         <collector>
             <name>BRIonosNatGatewayCollector</name>
@@ -138,11 +168,6 @@
             <name>BRIonosVpnInterfaceAddressCollector</name>
             <enable>yes</enable>
             <rank>30</rank>
-        </collector>
-        <collector>
-            <name>BRIonosVmCollector</name>
-            <enable>yes</enable>
-            <rank>31</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>

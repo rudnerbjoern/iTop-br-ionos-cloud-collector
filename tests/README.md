@@ -1,5 +1,13 @@
 # Collector checks
 
+The default installed `vdc-sync.php` fixture exercises NIC imports through the
+packaged Base entry point in Bare and Bridge. It verifies native placement,
+literal and TeemIP address assignments, source ownership, partial-read
+protection and withdrawal. On the isolated fixture, `nic-only` selects that
+scenario. The Bridge fixture also supplies synthetic REST responses for a
+failed or partial read, duplicate host results and a module inventory without
+IPv6 Management. The compiled Bridge target retains IPv6 Management.
+
 From the repository root, run `composer install` with PHP 8.3, then
 `composer test` to run the offline PHPUnit suite. To run a single test class,
 use `composer test -- --filter VdcMappingTest`. The existing

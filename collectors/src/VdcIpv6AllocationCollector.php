@@ -146,7 +146,7 @@ namespace BR\IonosCloud\Collector {
                 'charset' => $this->GetCharset(), 'synchronize' => '1', 'no_stop_on_import_error' => '0',
                 'output' => 'summary', 'simulate' => $simulate ? '1' : '0',
             ]);
-            $seen = VdcSync::allocationRowsSeen($response, (int) $this->iSourceId, $expectedRows);
+            $seen = VdcSync::fullLoadRowsSeen($response, (int) $this->iSourceId, $expectedRows);
             if (self::ParseSynchroImportOutput(strip_tags($response), true) !== '0'
                 || $this->ParseSynchroExecOutput($response) !== 0) {
                 throw new RuntimeException("Native IPv6 allocation synchronization failed for VDC {$this->uuid}.");

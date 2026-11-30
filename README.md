@@ -65,9 +65,11 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
 - `itop_token` or `itop_login` and `itop_password` — iTop credentials. A populated iTop token takes precedence. Keep credentials in the private deployment configuration.
 - `itop_login_mode` — Leave empty for the Base to select `token` or `form` from the credentials.
 - `collectors_launch_sequence` — Base synchronization order. The defaults run VDCs (1), LANs (2),
-  VDC IPv6 allocations (3), TeemIP IPv4 and IPv6 hosts (7 and 8), NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
+  VDC IPv6 allocations (3), VMs (4), NICs (5), TeemIP IPv4 and IPv6 hosts (7 and 8),
+  NIC IPv4 and IPv6 links (9 and 10), NIC IPv4 and IPv6 literals (11 and 12),
+  NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
   NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
-  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30) and VMs (31).
+  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), and WireGuard interface addresses (30).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
 - `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
@@ -95,7 +97,7 @@ A partial inventory returns a failure and saves its coverage report.
 
 Install both model extensions in the target iTop.
 
-- `iTop-br-cloud-datamodel` 0.3.0 or later provides the `br-cloud-datamodel` module, the VM provider resource ID, the network inventory classes and the optional TeemIP bridge.
+- `iTop-br-cloud-datamodel` 0.4.0 or later provides the `br-cloud-datamodel` module, the VM and NIC provider resource IDs, the network inventory classes and the optional TeemIP bridge.
 - `iTop-br-ionos-cloud-datamodel` 0.4.0 or later provides the `br-ionos-cloud-datamodel` module. It adds the IONOS VM server type, access protection, VPN metadata, and optional provider and location samples.
 
 All inventory writes must use [native iTop synchronization](docs/design.md#mandatory-itop-synchronization-interface).
@@ -107,7 +109,7 @@ Fill in the iTop credentials and organization IDs in the private parameters.
 The IONOS product and endpoint selection must include the Compute Cloud API v6.
 
 - `php exec.php --configure_only` detects target modules and creates or updates the shared synchronization sources. Each VDC-specific IPv6 allocation source is initialized when the default import observes its VDC.
-- `php exec.php` reads the VDC list, each VDC's servers, LANs, NAT gateways and network load balancers, and the selected VPN gateway lists. Native sources synchronize Clouds, LANs, VMs, gateways, load balancers and their individual attachments and addresses. The network sources share TeemIP hosts when the bridge is installed.
+- `php exec.php` reads the VDC list, each VDC's servers and their NICs, LANs, NAT gateways and network load balancers, and the selected VPN gateway lists. Native sources synchronize Clouds, LANs, VMs, NICs, gateways, load balancers and their individual attachments and addresses. The network sources share TeemIP hosts when the bridge is installed.
 
 The Cloud source matches the IONOS provider and VDC UUID
 (`provider_id` and `provider_resource_id`). It owns the UUID, name, customer, provider, location and additional
@@ -167,6 +169,36 @@ When the server reappears, the same CI returns to `production` with its
 existing relationships. This status is independent of the server's power state.
 
 [VM reservation decision in the shared architecture](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-reservation-adoption)
+
+#### Server interfaces and host addresses
+
+Open the VM's **Network Interfaces** tab to see its imported NICs. Each
+NIC uses the native logical interface class. The Cloud and server UUIDs
+locate the VM, and the LAN number locates the Cloud LAN in that same Cloud.
+The NIC UUID identifies the source row. An existing interface is eligible
+for reconciliation when it has the same VM and provider NIC ID.
+An unnamed NIC uses `NIC <UUID>`.
+
+iTop lists the interface's IPv4 and IPv6 host observations together with
+their reported prefixes. With the optional bridge, resolved addresses
+appear in TeemIP's native IP list. **Cloud addresses** shows literal entries
+on the standalone model and unresolved entries on the bridge.
+IPv6 addresses remain visible as literals when the target lacks IPv6 Management.
+The network allocation remains in the inventory report.
+
+Private addresses resolve within the Cloud's linked subnets or blocks.
+If another Cloud already holds the same address in the organization's
+TeemIP inventory, the observation remains visible as a literal. The source logs
+unresolved lookups and any previous verified assignment. Native links created
+by the source expire when a complete lookup reports ambiguity for their address.
+
+A complete empty NIC inventory or host array can withdraw absent records after
+the configured full load interval. Incomplete placement preserves NICs and
+their assignments. An omitted or malformed host array or incomplete target
+lookup preserves the affected address family. Native synchronization retains
+pre-existing NICs and manual links when only their replicas expire. When iTop
+deletes a source-created NIC, it also removes the NIC's dependent pairs.
+TeemIP retains its IP objects and applies its native status on detachment.
 
 ### VPN gateway inventory
 

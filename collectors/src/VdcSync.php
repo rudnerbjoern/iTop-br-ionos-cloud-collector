@@ -45,7 +45,7 @@ final class VdcSync
             $minimum = match ($name) {
                 $ionos => '0.4.0',
                 $ipv6 => '0.1.0',
-                default => '0.3.0',
+                default => '0.4.0',
             };
             if (!is_string($version) || !preg_match('/^\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?$/D', $version)
                 || version_compare($version, $minimum, '<')) {
@@ -124,7 +124,7 @@ final class VdcSync
     }
 
     /** Read the seen count from a complete native allocation import and execution summary. */
-    public static function allocationRowsSeen(string $response, int $sourceId, int $expectedRows): int
+    public static function fullLoadRowsSeen(string $response, int $sourceId, int $expectedRows): int
     {
         // iTop's CLI-like web page wraps its statistics in HTML and indents individual lines.
         $lines = preg_split('~<br\s*/?>|\R~i', $response);
@@ -134,7 +134,7 @@ final class VdcSync
             || !preg_match('/^#Replica disappeared, no action taken: \d+$/m', $summary)
             || !preg_match('/^#Replicas touched since last synchro: (\d+)$/m', $summary, $matches)
             || str_contains($summary, 'ERROR:')) {
-            throw new RuntimeException("Incomplete or unsuccessful IPv6 allocation summary for source $sourceId.");
+            throw new RuntimeException("Incomplete or unsuccessful native full-load summary for source $sourceId.");
         }
         return (int) $matches[1];
     }
