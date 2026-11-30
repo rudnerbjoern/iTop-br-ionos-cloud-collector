@@ -19,6 +19,7 @@ const NIC_SHARED = '10.77.20.11';
 const NIC_MOVING = '10.77.20.12';
 const NIC_LAST_USE = '10.77.20.13';
 const NIC_CONTESTED = '10.77.24.15';
+const NIC_TWO_SUBNETS = '10.77.24.17';
 const NIC_IP6 = '2001:db8:dd18:1010::11';
 const NIC_IP6_B = '2001:db8:dd18:1010::12';
 
@@ -166,17 +167,14 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
             $outside = nicBlock($org, '10.77.20.0', '10.77.20.255', 'NIC other VDC address space', $root);
             $otherSubnet = nicSubnet($org, $outside, '10.77.20.0', '255.255.255.0', 'NIC other VDC subnet');
             $branch = nicBlock($org, '10.77.24.0', '10.77.25.255', 'NIC alternate address space', $root);
-            $child = nicBlock($org, '10.77.24.0', '10.77.24.255', 'NIC nested alternate space', $branch);
             // TeemIP chooses the smallest containing block and checks subnet overlap inside each block.
             $firstCandidate = nicSubnet($org, $branch, '10.77.24.0', '255.255.254.0', 'NIC alternate subnet');
-            $secondCandidate = nicSubnet($org, $child, '10.77.24.0', '255.255.255.0', 'NIC nested alternate subnet');
-            foreach ([[$good, $root], [$original, $root], [$otherSubnet, $outside],
-                [$firstCandidate, $branch], [$secondCandidate, $child]] as [$subnet, $block]) {
+            foreach ([[$good, $root], [$original, $root], [$otherSubnet, $outside], [$firstCandidate, $branch]] as [$subnet, $block]) {
                 verify((int) MetaModel::GetObject('IPv4Subnet', $subnet)->Get('block_id') === $block,
                     'The fixture requires overlapping subnets allocated in different eligible blocks.');
             }
             manualIpLink($cloud, $good);
-            $originalScope = manualIpLink($cloud, $original);
+            manualIpLink($cloud, $original);
             manualIpLink($otherCloud, $otherSubnet);
             $sharedHost = natFixtureObject('IPv4Address', ['org_id' => $org, 'subnet_id' => $good,
                 'ip' => NIC_SHARED, 'status' => 'allocated']);
@@ -293,16 +291,19 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
                 && MetaModel::GetObject($addressClass, $manualLink, false) !== null,
                 'Ambiguity must withdraw only the source-created pair and preserve unrelated and adopted manual pairs.');
             unlink($stateFile);
-            removeNicSubnetLink($originalScope);
-            $ambiguousScopes = [manualIpLink($cloud, $firstCandidate), manualIpLink($cloud, $secondCandidate)];
+            $overlapScope = manualIpLink($cloud, $firstCandidate);
+            $overlap = $a;
+            $overlap['ips'][] = NIC_TWO_SUBNETS;
+            $publish($overlap, $b);
             $output = runCollector($directory, true);
-            verify(str_contains($output, 'NIC '.NIC_A.' address '.NIC_CONTESTED.': multiple eligible TeemIP subnets')
-                && isset(nicAddresses($aId)[NIC_CONTESTED]) && nicAddresses($aId, true)[NIC_SHARED] === $initial[NIC_SHARED],
+            $overlapLiterals = nicAddresses($aId);
+            verify(str_contains($output, 'NIC '.NIC_A.' address '.NIC_TWO_SUBNETS.': multiple eligible TeemIP subnets')
+                && isset($overlapLiterals[NIC_TWO_SUBNETS]) && !isset(nicAddresses($aId, true)[NIC_TWO_SUBNETS])
+                && nicAddresses($aId, true)[NIC_SHARED] === $initial[NIC_SHARED],
                 'A complete lookup of two real linked subnets must also retain a single unresolved literal.');
-            foreach ($ambiguousScopes as $ambiguousScope) {
-                removeNicSubnetLink($ambiguousScope);
-            }
-            manualIpLink($cloud, $original);
+            removeNicSubnetLink($overlapScope);
+            ageNicReplica('CloudInterfaceAddress', $overlapLiterals[NIC_TWO_SUBNETS]['id'], $period);
+            $publish($a, $b);
             foreach ([$aId, $bId] as $interface) {
                 ageNicReplica('CloudInterfaceAddress', nicAddresses($interface)[NIC_CONTESTED]['id'], $period);
             }
@@ -342,14 +343,13 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
         verify($after[NIC_LAST_USE]['id'] === $lastUse && !isset($after[NIC_IP6]) && isset($after[NIC_IP6_B]),
             'An omitted family must preserve aged data while an explicit empty array expires aged rows only.');
         $unknown['ips'] = (object) [];
+        $unknown['ipv6Ips'] = [NIC_IP6_B.'/0'];
         $publish($unknown, $b);
         $output = runCollector($directory, true);
-        $current = nicAddresses($aId, $bridge);
-        $isIpv4 = static fn (string $address): bool => !str_contains($address, ':');
-        verify(str_contains($output, 'omitted or malformed IPv4 host array')
-            && array_filter($current, $isIpv4, ARRAY_FILTER_USE_KEY) === array_filter($after, $isIpv4, ARRAY_FILTER_USE_KEY),
-            'An empty JSON object must leave the entire IPv4 source untouched.');
-        $after = $current;
+        verify(str_contains($output, 'omitted or malformed IPv4 host array'),
+            'The native run must report an empty JSON object as a malformed family.');
+        verify(nicAddresses($aId, $bridge) === $after,
+            'An empty JSON object must leave IPv4 untouched while the reported IPv6 /0 retains its assignment.');
 
         ageNicReplica('LogicalInterface', $aId, $period);
         $publish($a, $b, 403);

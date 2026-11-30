@@ -601,8 +601,8 @@ try {
         $unchanged = one($lookup, ['uuid'=>$uuid, 'provider'=>$provider->GetKey()]);
         verify(ipLinks((int) $id) === $combined && $unchanged->Get('name') === 'VDC after rename',
             'An unresolved IPv6 allocation must preserve the previous VDC.');
-        $pages = json_decode(file_get_contents("$directory/pages.json"), true, flags: JSON_THROW_ON_ERROR);
-        setEndpoint($directory, '/datacenters', [$pages['/datacenters']['items'][1]]);
+        $pages = (array) json_decode(file_get_contents("$directory/pages.json"), flags: JSON_THROW_ON_ERROR);
+        setEndpoint($directory, '/datacenters', [$pages['/datacenters']->items[1]]);
         runCollector($directory, true);
         verify(ipLinks((int) $id) === $combined, 'An absent VDC must retain all of its allocations.');
 
