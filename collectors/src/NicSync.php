@@ -229,7 +229,7 @@ final class NicSync
                     $row = ['nic' => $id, 'interface_id' => $interface, 'address' => $ip, 'prefix' => $prefix];
                     if ($this->nativeLinks[$family]) {
                         $private = !$nic['public'] || !self::isPublic($ip);
-                        $scope = $private ? $nic['cloud'] : 'public';
+                        $scope = $private ? strtolower($nic['cloud']) : 'public';
                         $row += $lookups[$scope][$ip] ??= $this->resolveHost($family, $nic['cloud_id'], $ip, $private);
                         $row['scope'] = $scope;
                         if (isset($row['subnet_id']) && $row['host_id'] === null) {

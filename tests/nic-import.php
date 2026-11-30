@@ -18,7 +18,7 @@ const NIC_D = '94743218-1b98-43ef-93ec-2b4576b39004';
 const NIC_SHARED = '10.77.20.11';
 const NIC_MOVING = '10.77.20.12';
 const NIC_LAST_USE = '10.77.20.13';
-const NIC_CONTESTED = '10.77.21.15';
+const NIC_CONTESTED = '10.77.24.15';
 const NIC_IP6 = '2001:db8:dd18:1010::11';
 const NIC_IP6_B = '2001:db8:dd18:1010::12';
 
@@ -161,14 +161,20 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
             'provider_resource_id' => NIC_B, 'comment' => 'Preserved manual comment']);
         if ($bridge) {
             $root = nicBlock($org, '10.77.0.0', '10.77.255.255', 'NIC address space');
-            $good = nicSubnet($org, $root, '10.77.20.0', '255.255.255.0', 'NIC active subnet');
-            $original = nicSubnet($org, $root, '10.77.21.0', '255.255.255.0', 'NIC original subnet');
-            $outside = nicBlock($org, '10.77.20.0', '10.77.20.127', 'NIC other VDC address space', $root);
-            $otherSubnet = nicSubnet($org, $outside, '10.77.20.0', '255.255.255.192', 'NIC other VDC subnet');
-            $branch = nicBlock($org, '10.77.21.0', '10.77.21.127', 'NIC alternate address space', $root);
-            $child = nicBlock($org, '10.77.21.0', '10.77.21.63', 'NIC nested alternate space', $branch);
-            $firstCandidate = nicSubnet($org, $branch, '10.77.21.0', '255.255.255.192', 'NIC alternate subnet');
-            $secondCandidate = nicSubnet($org, $child, '10.77.21.0', '255.255.255.224', 'NIC nested alternate subnet');
+            $good = nicSubnet($org, $root, '10.77.20.0', '255.255.254.0', 'NIC active subnet');
+            $original = nicSubnet($org, $root, '10.77.24.0', '255.255.252.0', 'NIC original subnet');
+            $outside = nicBlock($org, '10.77.20.0', '10.77.20.255', 'NIC other VDC address space', $root);
+            $otherSubnet = nicSubnet($org, $outside, '10.77.20.0', '255.255.255.0', 'NIC other VDC subnet');
+            $branch = nicBlock($org, '10.77.24.0', '10.77.25.255', 'NIC alternate address space', $root);
+            $child = nicBlock($org, '10.77.24.0', '10.77.24.255', 'NIC nested alternate space', $branch);
+            // TeemIP chooses the smallest containing block and checks subnet overlap inside each block.
+            $firstCandidate = nicSubnet($org, $branch, '10.77.24.0', '255.255.254.0', 'NIC alternate subnet');
+            $secondCandidate = nicSubnet($org, $child, '10.77.24.0', '255.255.255.0', 'NIC nested alternate subnet');
+            foreach ([[$good, $root], [$original, $root], [$otherSubnet, $outside],
+                [$firstCandidate, $branch], [$secondCandidate, $child]] as [$subnet, $block]) {
+                verify((int) MetaModel::GetObject('IPv4Subnet', $subnet)->Get('block_id') === $block,
+                    'The fixture requires overlapping subnets allocated in different eligible blocks.');
+            }
             manualIpLink($cloud, $good);
             $originalScope = manualIpLink($cloud, $original);
             manualIpLink($otherCloud, $otherSubnet);

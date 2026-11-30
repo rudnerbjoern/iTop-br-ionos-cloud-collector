@@ -62,6 +62,7 @@ namespace BR\IonosCloud\Collector {
             self::$vpnOnly = [];
             foreach ($vpnGateways as $gateway) {
                 foreach (VpnTargetScopes::addresses($gateway, $enabled) as [$scope, $ip]) {
+                    $scope = strtolower($scope);
                     $key = "$scope/$ip";
                     $family = str_contains($ip, ':') ? 6 : 4;
                     if (!isset($hosts[$family][$key]) || isset(self::$vpnOnly[$key])) {
@@ -79,6 +80,7 @@ namespace BR\IonosCloud\Collector {
         /** Group repeated hosts by their source address space before resolving the TeemIP subnet. */
         private static function add(array &$hosts, string $scope, string $ip, int $org): void
         {
+            $scope = strtolower($scope);
             $family = str_contains($ip, ':') ? 6 : 4;
             $key = "$scope/$ip";
             $hosts[$family][$key] = self::hostRow($scope, $ip, $org);
