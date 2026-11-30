@@ -12,6 +12,8 @@ Treat membership of the NIC inventory and membership of each address family as s
 
 On Bridge, a completed lookup can establish that several hosts match. The collector reports the ambiguity and the last verified assignment, exposes the observed literal on the NIC and stops refreshing the previous pair. The native source applies its full-load interval to that pair. When resolution succeeds again, the native link identifies its two endpoints and the literal can expire.
 
+The reported prefix belongs to the assignment. Store its decimal length as short text so the native source can write an empty value when a later observation omits the prefix. In iTop 3.3 a staging SQL NULL skips the field update, and MariaDB rejects an empty string in an integer staging column. Text allows the same assignment to move from `/24` to an unspecified prefix while preserving the distinct reported value `/0`.
+
 TeemIP checks address uniqueness across an organization when it creates a host. Two Clouds can therefore have separate eligible subnets containing the same private address while TeemIP can create only one host. A host in another Cloud's subnet cannot satisfy the assignment. When the evidence does not establish a unique destination for creation, retain the literal on each affected interface. [TeemIP IPv4 creation check](https://github.com/TeemIP/teemip-core-ip-mgmt/blob/3.3.1/teemip-ip-mgmt/src/Model/_IPv4Address.php) · [TeemIP IPv6 creation check](https://github.com/TeemIP/teemip-core-ip-mgmt/blob/3.3.1/teemip-ipv6-mgmt/src/Model/_IPv6Address.php)
 
 ## Consequences

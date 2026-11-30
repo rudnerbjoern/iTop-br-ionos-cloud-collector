@@ -3,8 +3,8 @@
 The default installed `vdc-sync.php` fixture exercises NIC imports through the
 packaged Base entry point in Bare and Bridge. It verifies native placement,
 literal and TeemIP address assignments, source ownership, partial-read
-protection and withdrawal. On the isolated fixture, `nic-only` selects that
-scenario. The Bridge fixture also supplies synthetic REST responses for a
+protection and withdrawal. Use `-Variant Both -NicOnly` to run this scenario
+after provisioning its prerequisites. The Bridge fixture also supplies synthetic REST responses for a
 failed or partial read, duplicate host results and a module inventory without
 IPv6 Management. The compiled Bridge target retains IPv6 Management.
 

@@ -95,8 +95,7 @@ namespace BR\IonosCloud\Collector {
 
         public function AttributeIsNullified($sAttCode): bool
         {
-            return $sAttCode === 'macaddress' || (!in_array($sAttCode, ['prefix_length', 'cloud_prefix_length'], true)
-                && parent::AttributeIsNullified($sAttCode));
+            return $sAttCode === 'macaddress' || parent::AttributeIsNullified($sAttCode);
         }
 
         /** For a zero interval, native combined import supplies the database's full-load start timestamp. */

@@ -81,8 +81,13 @@ namespace BR\IonosCloud\Collector {
         {
             $family = str_contains($ip, ':') ? 6 : 4;
             $key = "$scope/$ip";
-            $hosts[$family][$key] = [
-                'primary_key' => $key, 'org_id' => $org, 'subnet_id' => $scope, 'ip' => $ip, 'status' => 'allocated',
+            $hosts[$family][$key] = self::hostRow($scope, $ip, $org);
+        }
+
+        private static function hostRow(string $scope, string $ip, int $org): array
+        {
+            return [
+                'primary_key' => "$scope/$ip", 'org_id' => $org, 'subnet_id' => $scope, 'ip' => $ip, 'status' => 'allocated',
             ];
         }
 
@@ -105,9 +110,9 @@ namespace BR\IonosCloud\Collector {
         {
             $otherHosts = array_filter(array_keys($hosts), self::acceptsHost(...));
             $subnets = self::$nics->hostRows($family, $otherHosts);
-            foreach ($subnets as $key => $subnet) {
+            foreach (array_keys($subnets) as $key) {
                 [$scope, $ip] = explode('/', $key, 2);
-                self::add($hosts, $scope, $ip, self::$org);
+                $hosts[$key] ??= self::hostRow($scope, $ip, self::$org);
             }
             return $subnets;
         }

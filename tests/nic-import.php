@@ -133,6 +133,10 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
         setEndpoint($directory, $path, [nicObservation(NIC_A, $a), nicObservation(NIC_B, $b)], pageTwoStatus: $pageTwoStatus);
     };
     try {
+        foreach ([$vdc, SECOND_VDC] as $datacenter) {
+            setEndpoint($directory, "/datacenters/$datacenter/natgateways", []);
+            setEndpoint($directory, "/datacenters/$datacenter/networkloadbalancers", []);
+        }
         setEndpoint($directory, $servers, $observers);
         setEndpoint($directory, $otherServers, $otherObservers);
         setEndpoint($directory, "/datacenters/$vdc/lans", [
@@ -251,13 +255,17 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
         $a['name'] = 'Renamed fixture NIC';
         $a['mac'] = '02:00:00:18:00:09';
         $a['lan'] = 2;
-        $a['ips'] = array_reverse($a['ips']);
+        $a['ips'] = array_values(array_filter(array_reverse($a['ips']), static fn (string $ip): bool => $ip !== NIC_SHARED.'/24'));
         $a['ipv6Ips'] = array_reverse($a['ipv6Ips']);
+        $a['ipv6Ips'][] = NIC_IP6_B.'/0';
         $publish($a, $b);
         runCollector($directory, true);
+        $initial[NIC_SHARED]['prefix'] = null;
+        $initial[NIC_IP6_B]['prefix'] = 0;
         verify(nicObject(NIC_A)->GetKey() == $aId && nicObject(NIC_A)->Get('name') === $a['name']
             && nicObject(NIC_A)->Get('macaddress') === $a['mac'] && (int) nicObject(NIC_A)->Get('cloud_lan_id') === $lanTwo
-            && nicAddresses($aId, $bridge) === $initial, 'Rename, MAC change, LAN move or address ordering changed identity.');
+            && nicAddresses($aId, $bridge) === $initial,
+            'Rename, MAC change, LAN move and address reorder must preserve IDs. A cleared prefix must stay distinct from /0.');
 
         if ($bridge) {
             // Current TeemIP prohibits duplicate hosts on insert. Exercise a complete reply for pre-existing duplicates.
@@ -375,10 +383,12 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
         runCollector($directory, true);
         verify(MetaModel::GetObject('LogicalInterface', $aId, false) !== null, 'Disappearance retains the NIC before its full-load interval.');
         ageNicReplica('LogicalInterface', $aId, $period);
+        ageNicReplica($addressClass, $lastUse, $period);
         runCollector($directory, true);
         verify(MetaModel::GetObject('LogicalInterface', $aId, false) === null && nicObject(NIC_B)->GetKey() == $bId
             && nicObject(NIC_D)->GetKey() == $dId && MetaModel::GetObject('LogicalInterface', $manual, false) !== null
             && vmByIdentity($cloud, NIC_SERVER)->GetKey() == $vm && vmByIdentity($cloud, NIC_SERVER)->Get('status') === 'production'
+            && MetaModel::GetObject($addressClass, $lastUse, false) === null && nicReplica($addressClass, $lastUse)->Count() === 0
             && nicAddresses($bId, $bridge)[NIC_MOVING] === $moved, 'Withdrawal must delete only the missing source-created NIC and its children.');
         if ($bridge) {
             verify(MetaModel::GetObject('IPv4Address', $sharedHost)->Get('status') === 'allocated'
@@ -390,11 +400,12 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
             setEndpoint($directory, $endpoint, []);
             ageNicReplica('LogicalInterface', $interface, $period);
         }
+        ageNicReplica($addressClass, $moved['id'], $period);
         runCollector($directory, true);
         runCollector($directory, true);
         verify(nicReplica('LogicalInterface', $bId)->Count() === 0 && nicObject(NIC_B)->GetKey() == $bId
             && MetaModel::GetObject('LogicalInterface', $dId, false) === null
-            && MetaModel::GetObject('LogicalInterface', $cId, false) === null,
+            && MetaModel::GetObject('LogicalInterface', $cId, false) === null && !isset(nicAddresses($bId, $bridge)[NIC_MOVING]),
             'Complete empty NIC inventory must remove the last source-created NIC and only the replica of the reserved NIC.');
         if ($bridge) {
             verify(nicAddresses($bId, true)[NIC_CONTESTED]['id'] === $adoptedLink

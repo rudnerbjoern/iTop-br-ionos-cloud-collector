@@ -9,6 +9,7 @@ use Utils;
 
 require_once __DIR__ . '/CheckedTargetRead.php';
 require_once __DIR__ . '/TeemIpHostQueries.php';
+require_once __DIR__ . '/VmInventory.php';
 
 /** Resolve the NIC source and its per-family host and assignment sources in dependency order. */
 final class NicSync
@@ -357,7 +358,7 @@ final class NicSync
                     throw new RuntimeException("Native interface ID changed for NIC $providerId during host synchronization.");
                 }
                 $rows[] = ['primary_key' => "$nic/$host", 'ipinterface_id' => $nic, 'ipaddress_id' => $host,
-                    'cloud_prefix_length' => $address['prefix']];
+                    'cloud_prefix_length' => (string) $address['prefix']];
             }
             return $rows;
         } catch (RuntimeException $error) {
@@ -380,7 +381,7 @@ final class NicSync
                 $nic = $address['interface_id'];
                 $ip = $address['address'];
                 $rows[] = ['primary_key' => "$nic/ipv$family/$ip", 'interface_id' => $nic, 'family' => "ipv$family",
-                    'address' => $ip, 'prefix_length' => $address['prefix']];
+                    'address' => $ip, 'prefix_length' => (string) $address['prefix']];
             }
         }
         return $rows;
