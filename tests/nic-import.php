@@ -438,20 +438,23 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
         }
     }
     if ($bridge) {
-        verifyNicWithoutIpv6($directory, $vdc, $provider);
+        verifyNicWithoutIpv6($directory, $provider);
     }
     echo "Native NIC placement, prefixes, address authority, replay, ownership and withdrawals passed.\n";
 }
 
 /** Exercise a Bridge capability reply without IPv6 Management while retaining real native IPv4 synchronization. */
-function verifyNicWithoutIpv6(string $directory, string $vdc, int $provider): void
+function verifyNicWithoutIpv6(string $directory, int $provider): void
 {
     $configPath = "$directory/conf/params.local.xml";
+    $pagesPath = "$directory/pages.json";
     $previous = file_get_contents($configPath);
+    $previousPages = file_get_contents($pagesPath);
     $config = simplexml_load_string($previous);
     $org = natFixtureObject('Organization', ['name' => 'NIC fixture without IPv6']);
-    $config->ionos_org_id = (string) $org;
-    $config->asXML($configPath);
+    $vdc = 'f97c6ba0-91a5-43d2-8b90-ba890a718000';
+    $server = 'f97c6ba0-91a5-43d2-8b90-ba890a718001';
+    $vdcPath = "/datacenters/$vdc";
     $records = [];
     $models = ["br-cloud-datamodel", "br-cloud-datamodel-bridge-for-teemip", "br-ionos-cloud-datamodel"];
     $installations = new DBObjectSet(DBObjectSearch::FromOQL(
@@ -467,13 +470,24 @@ function verifyNicWithoutIpv6(string $directory, string $vdc, int $provider): vo
     $stateFile = "$directory/nic-target-state.json";
     file_put_contents($stateFile, json_encode(['modules' => ['code' => 0, 'message' => 'Found: 3', 'objects' => $records]], JSON_THROW_ON_ERROR));
     try {
+        $config->ionos_org_id = (string) $org;
+        $config->asXML($configPath);
+        // The native Cloud reconciliation identity uses the provider and VDC UUID across customers.
+        setEndpoint($directory, '/datacenters', [['id' => $vdc, 'properties' => [
+            'name' => 'IPv4-only capability test VDC', 'location' => 'de/txl',
+            'secAuthProtection' => false, 'ipv6CidrBlock' => null,
+        ]]]);
+        setLan($directory, $vdc, 'IPv4-only capability test LAN', false);
+        setEndpoint($directory, "$vdcPath/natgateways", []);
+        setEndpoint($directory, "$vdcPath/networkloadbalancers", []);
+        setEndpoint($directory, "$vdcPath/servers", [vmServer($server, 'IPv4-only capability test VM')]);
         runCollector($directory, true);
         $cloud = one('SELECT Cloud WHERE provider_resource_id = :id AND org_id = :org AND provider_id = :p',
             ['id' => $vdc, 'org' => $org, 'p' => $provider]);
         $block = nicBlock($org, '10.78.0.0', '10.78.0.255', 'IPv4-only capability test block');
         $subnet = nicSubnet($org, $block, '10.78.0.0', '255.255.255.0', 'IPv4-only capability test subnet');
         manualIpLink((int) $cloud->GetKey(), $subnet);
-        $path = "/datacenters/$vdc/servers/".NIC_SERVER.'/nics';
+        $path = "$vdcPath/servers/$server/nics";
         $uuid = '94743218-1b98-43ef-93ec-2b4576b39005';
         setEndpoint($directory, $path, [nicObservation($uuid, ['name' => 'NIC with no IPv6 capability', 'lan' => 1,
             'ips' => ['10.78.0.20'], 'ipv6Ips' => [NIC_IP6.'/64'], 'ipv6CidrBlock' => '2001:db8:dd18:1010:1::/80'])]);
@@ -486,9 +500,9 @@ function verifyNicWithoutIpv6(string $directory, string $vdc, int $provider): vo
             && array_keys(nicAddresses($interface, true)) === ['10.78.0.20']
             && array_keys(nicAddresses($interface)) === [NIC_IP6] && nicAddresses($interface)[NIC_IP6]['prefix'] === 64,
             'Bridge without advertised IPv6 must resolve IPv4 and expose IPv6 literals without making IPv6 native reads or sources.');
-        setEndpoint($directory, $path, []);
     } finally {
         unlink($stateFile);
         file_put_contents($configPath, $previous);
+        file_put_contents($pagesPath, $previousPages);
     }
 }

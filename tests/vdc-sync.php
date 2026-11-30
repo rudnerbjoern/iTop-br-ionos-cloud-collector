@@ -697,6 +697,8 @@ try {
     require_once __DIR__ . '/nic-import.php';
     verifyNicImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(),
         (int) $provider->GetKey(), $bridge);
+    // Apply the restored default configuration to the shared sources before the VM fixture checks it.
+    runCollector($directory, true, '--configure_only');
     verifyVmImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey());
     echo 'VDC and LAN synchronization '.($bridge ? 'with' : 'without')." TeemIP: create, rename, scope and partial-read checks passed.\n";
 } finally {
