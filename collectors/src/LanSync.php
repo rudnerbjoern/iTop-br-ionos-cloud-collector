@@ -40,6 +40,7 @@ final class LanSync
                     'name' => trim($name) === '' ? 'LAN ' . $id : $name,
                     'org_id' => $vdc['org_id'],
                     'public' => $public ? '1' : '0',
+                    'status' => 'production',
                 ];
             }
         }

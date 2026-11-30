@@ -223,7 +223,7 @@ final class VdcMappingTest extends TestCase
         $report = ['complete' => true, 'scopes' => [self::VDC_SCOPE, self::LAN_SCOPE]];
         self::assertSame([[
             'primary_key' => self::UUID . '/1', 'cloud_id' => self::UUID,
-            'provider_resource_id' => '1', 'name' => 'LAN 1', 'org_id' => 27, 'public' => '0',
+            'provider_resource_id' => '1', 'name' => 'LAN 1', 'org_id' => 27, 'public' => '0', 'status' => 'production',
         ]], LanSync::rows($report, [self::PARENT]));
     }
 

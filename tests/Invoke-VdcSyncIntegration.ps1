@@ -3,6 +3,8 @@
 Checks the collector against a generic-only installation and IONOS installations with and without the IPv6 bridge.
 .PARAMETER AllocationOnly
 Run the VDC IPv6 allocation fixture, including native link reconciliation with TeemIP.
+.PARAMETER LanOnly
+Run the VDC and LAN fixture, including native LAN retirement, retained relationships and reactivation.
 .PARAMETER VmOnly
 Run the VM synchronization fixture after provisioning its Cloud dependencies.
 .PARAMETER NatOnly
@@ -24,6 +26,7 @@ Sibling provider-neutral cloud data model repository, including the optional Tee
 param(
     [Parameter(Mandatory)][string]$BasePath,
     [switch]$AllocationOnly,
+    [switch]$LanOnly,
     [switch]$VmOnly,
     [switch]$NatOnly,
     [switch]$NlbOnly,
@@ -34,6 +37,7 @@ param(
     [string]$CloudDatamodelPath = "$PSScriptRoot/../../iTop-br-cloud-datamodel"
 )
 $ErrorActionPreference = 'Stop'
+if ($LanOnly -and ($AllocationOnly -or $VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Run the LAN fixture separately.' }
 if ($VmOnly -and ($NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Select either the VM fixture or the network fixtures.' }
 if ($AllocationOnly -and ($VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Run the VDC IPv6 fixture separately.' }
 $base = (Resolve-Path -LiteralPath $BasePath).Path
@@ -46,6 +50,7 @@ $inputs = Join-Path $cloudBundle '.dev'
 $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf", "$inputs/module"
 
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
+if ($LanOnly) { [IO.File]::WriteAllText("$inputs/lan-only", '1') }
 if ($VmOnly) { [IO.File]::WriteAllText("$inputs/vm-only", '1') }
 if ($NatOnly) { [IO.File]::WriteAllText("$inputs/nat-only", '1') }
 if ($NlbOnly) { [IO.File]::WriteAllText("$inputs/nlb-only", '1') }
