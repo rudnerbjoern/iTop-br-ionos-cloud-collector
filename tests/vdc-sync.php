@@ -58,13 +58,14 @@ function serveIonos(string $directory): void
         }
         $url = explode(' ', trim((string) $request))[1] ?? '';
         parse_str(parse_url($url, PHP_URL_QUERY) ?: '', $query);
-        $pages = json_decode(file_get_contents("$directory/pages.json"), true, flags: JSON_THROW_ON_ERROR);
+        // Keep provider JSON objects distinct from arrays through the fixture transport.
+        $pages = (array) json_decode(file_get_contents("$directory/pages.json"), flags: JSON_THROW_ON_ERROR);
         $path = parse_url($url, PHP_URL_PATH);
-        $response = $pages[$host.$path] ?? $pages[$path] ?? ['status' => 404, 'items' => []];
+        $response = (array) ($pages[$host.$path] ?? $pages[$path] ?? ['status' => 404, 'items' => []]);
         $embedded = $pages["$path/networkloadbalancers"] ?? null;
         if ($embedded !== null && ($query['depth'] ?? null) === '2') {
             $response = ['status' => 200, 'items' => [], 'entities' => ['networkloadbalancers' => [
-                'items' => array_map(static fn ($item) => ['id' => $item['id']], $embedded['items']),
+                'items' => array_map(static fn ($item) => ['id' => $item->id], $embedded->items),
             ]]];
         }
         $offset = (int) ($query['offset'] ?? 0);
@@ -163,7 +164,7 @@ function manualIpLink(int $cloudId, int $objectId): int
 function setEndpoint(string $directory, string $path, array $items, int $status = 200, ?int $pageTwoStatus = null): void
 {
     $file = "$directory/pages.json";
-    $pages = is_file($file) ? json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR) : [];
+    $pages = is_file($file) ? (array) json_decode(file_get_contents($file), flags: JSON_THROW_ON_ERROR) : [];
     $pages[$path] = ['status' => $status, 'items' => $items, 'pageTwoStatus' => $pageTwoStatus];
     if (str_ends_with($path, '/servers')) {
         foreach ($items as $item) {

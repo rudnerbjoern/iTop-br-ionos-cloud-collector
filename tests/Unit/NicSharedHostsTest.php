@@ -101,13 +101,14 @@ final class NicSharedHostsTest extends TestCase
         $parents = [['provider_resource_id' => $reportedCloud, 'org_id' => 29]];
         $lans = [['cloud_id' => $reportedCloud, 'provider_resource_id' => '1', 'public' => '0']];
         $observations = NicInventory::observations($report, $parents, $lans);
-        $read = new CheckedTargetRead(static function (string $class, string $query): array {
+        $publicSubnet = 16;
+        $read = new CheckedTargetRead(static function (string $class, string $query) use (&$publicSubnet): array {
             return match ($class) {
                 'Cloud' => RestResponse::one($class, 11),
                 'VirtualMachine' => RestResponse::one($class, 12),
                 'CloudLan' => RestResponse::one($class, 13),
                 'LogicalInterface' => RestResponse::one($class, 14, ['virtualmachine_id' => '12', 'cloud_lan_id' => '13']),
-                'IPv6Subnet' => RestResponse::one($class, str_contains($query, 'lnkCloudToIPObject') ? 16 : 19),
+                'IPv6Subnet' => RestResponse::one($class, str_contains($query, 'lnkCloudToIPObject') ? 16 : $publicSubnet),
                 'IPv6Address', 'SynchroReplica', 'lnkIPInterfaceToIPAddress' => ['code' => 0, 'message' => 'Found: 0', 'objects' => null],
             } + ['message' => 'Found: 1'];
         });
@@ -125,8 +126,14 @@ final class NicSharedHostsTest extends TestCase
         $expected = $hosts;
         self::assertSame([$key => 16], NetworkIpSources::includeNicHosts(6, $hosts));
         self::assertSame($expected, $hosts, 'The same case-normalized IPv6 assignment must use the existing flat row.');
-        self::assertSame([], $sync->hostRows(6, [7 => "public/$host"]));
-        self::assertSame('64', $sync->literalRows(6)[0]['prefix_length']);
+        $sparse = array_filter([$key, "public/$host"], static fn (string $request): bool => str_starts_with($request, 'public/'));
+        self::assertSame([$key => 16], $sync->hostRows(6, $sparse), 'A filtered request for the same subnet must share the canonical host.');
+        $publicSubnet = 19;
+        self::assertSame([], $sync->hostRows(6, $sparse));
+        $literals = $sync->literalRows(6);
+        self::assertCount(1, $literals);
+        self::assertSame(['primary_key' => "14/ipv6/$host", 'interface_id' => 14, 'family' => 'ipv6',
+            'address' => $host, 'prefix_length' => '64'], $literals[0]);
     }
 }
 

@@ -343,8 +343,13 @@ function verifyNicImport(string $directory, string $vdc, int $cloud, int $otherC
             'An omitted family must preserve aged data while an explicit empty array expires aged rows only.');
         $unknown['ips'] = (object) [];
         $publish($unknown, $b);
-        runCollector($directory, true);
-        verify(nicAddresses($aId, $bridge) === $after, 'An empty JSON object must leave the entire IPv4 source untouched.');
+        $output = runCollector($directory, true);
+        $current = nicAddresses($aId, $bridge);
+        $isIpv4 = static fn (string $address): bool => !str_contains($address, ':');
+        verify(str_contains($output, 'omitted or malformed IPv4 host array')
+            && array_filter($current, $isIpv4, ARRAY_FILTER_USE_KEY) === array_filter($after, $isIpv4, ARRAY_FILTER_USE_KEY),
+            'An empty JSON object must leave the entire IPv4 source untouched.');
+        $after = $current;
 
         ageNicReplica('LogicalInterface', $aId, $period);
         $publish($a, $b, 403);
