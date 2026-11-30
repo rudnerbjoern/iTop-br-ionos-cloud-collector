@@ -55,12 +55,13 @@ final class NetworkSourceDefinitionTest extends TestCase
         self::assertSame('create', $definition['action_on_zero']);
         self::assertSame('update', $definition['action_on_one']);
         self::assertSame('error', $definition['action_on_multiple']);
-        self::assertSame('ignore', $definition['delete_policy']);
+        self::assertSame($target === 'CloudLan' ? 'update' : 'ignore', $definition['delete_policy']);
+        self::assertSame($target === 'CloudLan' ? 'status:obsolete' : '', $definition['delete_policy_update']);
         $fields = array_column($definition['attribute_list'], null, 'attcode');
         $reconcile = array_filter($fields, static fn (array $field): bool => $field['reconcile'] === '1');
         self::assertEqualsCanonicalizing($keys, array_keys($reconcile));
         $locked = match ($target) {
-            'CloudLan' => ['cloud_id', 'provider_resource_id', 'org_id', 'public', 'name'],
+            'CloudLan' => ['cloud_id', 'provider_resource_id', 'org_id', 'public', 'name', 'status'],
             'CloudNatGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name'],
             'CloudNetworkLoadBalancer' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'listener_lan_id', 'backend_lan_id'],
             'CloudIpsecGateway', 'CloudWireGuardGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'ionos_tier',
@@ -75,7 +76,7 @@ final class NetworkSourceDefinitionTest extends TestCase
         foreach (array_diff($keys, $locked) as $code) {
             self::assertSame('write_if_empty', $fields[$code]['update_policy'], $code);
         }
-        if (isset($fields['status'])) {
+        if (in_array($target, ['IPv4Address', 'IPv6Address'], true)) {
             self::assertSame('write_if_empty', $fields['status']['update_policy']);
         }
         self::assertArrayNotHasKey('ionos_source_key', $fields);

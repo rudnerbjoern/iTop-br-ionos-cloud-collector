@@ -133,7 +133,13 @@ block stops the import. Standalone inventory records the provider prefix indepen
 The LAN source resolves its parent within the configured provider, then matches
 `CloudLan.cloud_id` and the LAN's local `provider_resource_id`. It imports the
 LAN name, the customer organization of the Cloud and the public flag.
-An unnamed LAN is displayed as `LAN <ID>`. LANs work with both installation variants.
+A manually created LAN defaults to `implementation`. An unnamed provider LAN is
+displayed as `LAN <ID>`. Each observed LAN receives the locked
+status `production`. A successful full synchronization, including an empty LAN
+inventory, marks a LAN missing past the configured interval as `obsolete`.
+An incomplete VDC or LAN list stops the import. If the same VDC reports the
+LAN again, its original CI returns to `production` with its links intact.
+The same lifecycle applies with and without TeemIP.
 [Upstream Base](https://github.com/Combodo/itop-data-collector-base/tree/1.5.1)
 
 ### Virtual machines and reservations

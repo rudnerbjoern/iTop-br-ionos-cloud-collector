@@ -74,7 +74,7 @@ these fields and the additional fields shown while the CI is synchronized.
 | iTop class                 | Initial match fields                         | Additional `master_locked` fields                                   |
 | -------------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
 | `Cloud`                    | `provider_resource_id`, `provider_id`        | `name`, `org_id`, `location_id`, `ionos_sec_auth_protection`        |
-| `CloudLan`                 | `cloud_id`, `provider_resource_id`           | `name`, `org_id`, `public`                                          |
+| `CloudLan`                 | `cloud_id`, `provider_resource_id`           | `name`, `org_id`, `public`, `status`                                |
 | `CloudNatGateway`          | `cloud_id`, `provider_resource_id`, `org_id` | `name`                                                              |
 | `CloudNetworkLoadBalancer` | `cloud_id`, `provider_resource_id`, `org_id` | `name`, `listener_lan_id`, `backend_lan_id`                         |
 | `CloudIpsecGateway`        | `cloud_id`, `provider_resource_id`           | `org_id`, `name`, `ike_version`, `ionos_tier`, `public_endpoint`    |
@@ -88,9 +88,10 @@ use `write_if_empty` for organization, subnet, address and status.
 
 All source definitions take `full_load_periodicity` from
 `json_placeholders/full_load_interval` (default 604800 seconds, seven days).
-A missing Cloud, LAN, gateway, load balancer, topology assignment or shared
-TeemIP host stays in iTop (`delete_policy=ignore`). The two exceptions are:
+A missing Cloud, gateway, load balancer, topology assignment or shared
+TeemIP host stays in iTop (`delete_policy=ignore`). The following sources handle absence explicitly.
 
+- **Cloud LANs.** A manually created LAN starts in `implementation`. Each observed LAN supplies `status=production`. A complete synchronization, including an empty LAN inventory, sets a LAN missing past the configured interval to `obsolete` (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete VDC or LAN list stops the import. When the same Cloud and local LAN ID reappear, the existing CI returns to `production` with its gateway relationships.
 - **Virtual machines.** Each observed server supplies `status=production` independently of its power state. Once the interval has elapsed, a successful VM synchronization, including a complete empty listing, marks a missing VM obsolete (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete server listing stops the VM source. The native mass-disappearance guard applies. A returning server restores the same CI to `production`.
 - **VDC IPv6 allocation links.** With the bridge and IPv6 management, each observed VDC gets a source for `lnkCloudToIPObject`. A reported allocation must match an existing customer IPv6 block at both boundaries of the /56. A new prefix or explicit null lets the source retire its own previous link after the interval (`delete_policy=delete`). A missing VDC keeps its links. An omitted allocation field or an unresolved block stops the import. Pre-existing manual links survive, including a manual link that already satisfies the allocation. The Cloud source omits the IP object list.
 

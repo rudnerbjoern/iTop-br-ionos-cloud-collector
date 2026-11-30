@@ -17,7 +17,7 @@ The [synchronization entry point](../collectors/main.php), [launch sequence](../
 
 **Implemented.** The neutral model repository contains all twelve English arc42 chapters, embedded template help, a class index, collector phase and capability tables, and a renderer for the project and help editions. The chapters trace an IPsec gateway from the regional API through native synchronization to the installed gateway. The VM reservation decision is also maintained there. [Chapter index and build instructions](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/README.md)
 
-**Remaining review.** Reconcile the class-index summary with the current XML. The checked-out neutral and IONOS modules define or extend 16 distinct class IDs, and the bridge brings the total to 17. The index introduction still quotes the earlier counts of 14 and 15. Review the chapters against their help blocks and record the results of the following checks.
+**Remaining review.** The class index includes the shared `CloudNetworkResource` parent. Review the chapters against their help blocks and record the results of the following checks.
 
 - Check that chapters 1–4 identify the stakeholders, constraints, boundaries and solution strategy. Chapters 5–8 should trace the successful and partial gateway import, both deployment profiles and the rules for identity and ownership.
 - Check that chapters 9–12 distinguish implemented decisions from proposals such as DB-1 and describe observable quality scenarios, current risks and consistent terminology.

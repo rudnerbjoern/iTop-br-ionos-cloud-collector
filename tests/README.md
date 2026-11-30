@@ -23,6 +23,13 @@ The IPv6 allocation scenarios cover prefix changes, explicit release and
 preservation of manually assigned IP objects, including a manual link to the exact reported block.
 Use `-Variant Both -AllocationOnly` to run the focused allocation scenarios with and without TeemIP.
 
+Use `-Variant Bare -LanOnly` to run the LAN lifecycle fixture. It checks
+that a failed listing preserves the inventory and that a complete empty
+listing retires an expired LAN while retaining its NAT gateway attachment.
+When the LAN returns, its original CI and attachment remain linked. The
+fixture also checks that a recently seen LAN stays in production and that a
+manual LAN keeps its default `implementation` status without acquiring a replica.
+
 The NAT fixtures in [nat-import.php](nat-import.php) create a gateway with
 two public addresses and the private host `192.0.2.33/25` on LAN 1. Repeated
 imports check native replica keys, adoption of a matching reservation, renames,

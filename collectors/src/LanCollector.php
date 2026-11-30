@@ -63,6 +63,12 @@ namespace BR\IonosCloud\Collector {
             $aLineData[$this->cloudColumn] = $this->clouds[$uuid] ??= (self::$resolveCloud)($uuid);
         }
 
+        /** Apply native disappearance rules even when the complete LAN inventory is empty. */
+        protected function hasRowsToSynchronize(array $rows): bool
+        {
+            return true;
+        }
+
         /** Use the VDC UUID and local LAN ID together for the replica identity. */
         protected function replicaKey(array $row): ?string
         {
