@@ -65,8 +65,11 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
 - `itop_token` or `itop_login` and `itop_password` — iTop credentials. A populated iTop token takes precedence. Keep credentials in the private deployment configuration.
 - `itop_login_mode` — Leave empty for the Base to select `token` or `form` from the credentials.
 - `collectors_launch_sequence` — Base synchronization order. The defaults run VDCs (1), LANs (2),
-  TeemIP IPv4 hosts (7), TeemIP IPv6 hosts (8), NAT gateways (22), network load balancers (23) and VPN gateways (24).
+  VDC IPv6 allocations (3), TeemIP IPv4 and IPv6 hosts (7 and 8), NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
+  NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
+  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30) and VMs (31).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
+- `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
 - `max_chunk_size`, `itop_synchro_timeout`, `stop_on_synchro_error` — Rows per batch, request timeout in seconds and whether to stop on synchronization errors. The module defaults are 1,000, 600 and `yes`.
 - `data_path`, `date_format` — Base staging directory and date format for synchronization data. Local inventory reports use `.tmp/inventory/`.
@@ -88,34 +91,23 @@ php exec.php --collect_only
 This command and the standalone script read inventory independently of iTop.
 A partial inventory returns a failure and saves its coverage report.
 
-### Synchronize virtual datacenters and network inventory
+### Synchronize virtual datacenters, virtual machines and network inventory
 
-Install both model extensions at version 0.3.0 or later in the target iTop.
+Install both model extensions in the target iTop.
 
-- `iTop-br-cloud-datamodel` provides the `br-cloud-datamodel` module, the LAN, NAT gateway, VPN gateway and network load balancer classes and the optional TeemIP bridge.
-- `iTop-br-ionos-cloud-datamodel` provides the `br-ionos-cloud-datamodel` module. It adds IONOS access protection, network inventory ownership and optional provider and location samples.
+- `iTop-br-cloud-datamodel` 0.3.0 or later provides the `br-cloud-datamodel` module, the VM provider resource ID, the network inventory classes and the optional TeemIP bridge.
+- `iTop-br-ionos-cloud-datamodel` 0.4.0 or later provides the `br-ionos-cloud-datamodel` module. It adds the IONOS VM server type, access protection, VPN metadata, and optional provider and location samples.
 
-The collector checks both modules before configuring either synchronization source.
-Give the service account
-the `REST Services User` profile and permission to read module installations
-and referenced objects, administer both synchronization sources and import Clouds and LANs.
-NAT inventory also requires REST read, create, update and delete access to
-`CloudNatGateway`, `CloudNatGatewayLan`, `CloudNatGatewayLanAddress` and
-`CloudNatGatewayPublicAddress`. Network load balancer inventory requires those
-permissions for `CloudNetworkLoadBalancer`, `CloudNetworkLoadBalancerListenerAddress`
-and `CloudNetworkLoadBalancerBackendAddress`. VPN inventory requires those permissions for
-`CloudVpnGateway`, `CloudVpnGatewayLan`, `CloudVpnGatewayLanAddress` and
-`CloudVpnGatewayInterfaceAddress`. The account needs read access to the customer’s
-Clouds and LANs. With the TeemIP bridge, grant read access to the customer's
-addresses, subnets, blocks and Cloud-to-IP-object links, and create access to
-`IPv4Address` and, when IPv6 management is installed, `IPv6Address`.
-For IPv6 allocation import, grant the account access to read TeemIP IPv6 blocks
-and to manage individual `lnkCloudToIPObject` records.
+All inventory writes must use [native iTop synchronization](docs/design.md#mandatory-itop-synchronization-interface).
+The vSphere pattern uses Base module checks and read-only reference lookups
+during preparation. The Base may use REST for these operations and for managing
+synchronization sources.
+
 Fill in the iTop credentials and organization IDs in the private parameters.
 The IONOS product and endpoint selection must include the Compute Cloud API v6.
 
-- `php exec.php --configure_only` detects target modules and creates or updates both synchronization sources.
-- `php exec.php` reads the VDC list, each VDC's LAN, NAT gateway and network load balancer lists, and the selected VPN gateway lists. It imports Clouds and LANs through the two data sources, then reconciles their network inventory through the iTop REST API.
+- `php exec.php --configure_only` detects target modules and creates or updates the shared synchronization sources. Each VDC-specific IPv6 allocation source is initialized when the default import observes its VDC.
+- `php exec.php` reads the VDC list, each VDC's servers, LANs, NAT gateways and network load balancers, and the selected VPN gateway lists. Native sources synchronize Clouds, LANs, VMs, gateways, load balancers and their individual attachments and addresses. The network sources share TeemIP hosts when the bridge is installed.
 
 The Cloud source matches the IONOS provider and VDC UUID
 (`provider_id` and `provider_resource_id`). It owns the UUID, name, customer, provider, location and additional
@@ -128,11 +120,14 @@ independently of the presence of the bridge.
 
 With the neutral TeemIP bridge and TeemIP IPv6 Management installed, the collector
 matches the VDC prefix to an existing customer-owned IPv6 block by both boundaries
-of the /56. It updates individual links in `Cloud.ip_objects_list`. It marks each
-link it creates with its source key. A matching manual link already satisfies
-the allocation and stays manual. A prefix change or an explicit null allocation
-can remove only this source's previous link for that VDC. Manual IPv4 blocks,
-IPv6 blocks and subnets stay in the list. An omitted allocation or unresolved
+of the /56. Each observed VDC has its own native source for `lnkCloudToIPObject`,
+scoped by customer, provider, optional contract and VDC UUID. iTop records
+whether the source created each link. A matching manual link already
+satisfies the allocation and survives release. Links created by older collector
+versions before native synchronization are also treated as pre-existing links. A prefix change or an explicit null allocation
+can remove only this source's previous link for that VDC once the full load interval since its last sighting has elapsed. Manual IPv4 blocks,
+IPv6 blocks and subnets stay in the list. A VDC absent from the inventory keeps
+its links. An omitted allocation field on a reported VDC or an unresolved
 block stops the import. Standalone inventory records the provider prefix independently.
 
 The LAN source resolves its parent within the configured provider, then matches
@@ -140,6 +135,32 @@ The LAN source resolves its parent within the configured provider, then matches
 LAN name, the customer organization of the Cloud and the public flag.
 An unnamed LAN is displayed as `LAN <ID>`. LANs work with both installation variants.
 [Upstream Base](https://github.com/Combodo/itop-data-collector-base/tree/1.5.1)
+
+### Virtual machines and reservations
+
+To reserve a VM before IONOS reports it, create a native `VirtualMachine` with
+the expected server name, customer organization and hosting Cloud. You can
+leave the provider resource ID and server type empty. On first import iTop updates a single matching VM
+in place or creates a VM if none matches. If several VMs match all three fields,
+iTop reports a reconciliation error for that row. Check those VMs for duplicate
+reservations before retrying.
+
+After import, the VM's `provider_resource_id` holds the IONOS server UUID.
+The hosting Cloud's `provider_resource_id` holds the virtual datacenter UUID.
+The source locks the VM's provider resource ID, server type, hosting Cloud,
+organization, CPU, RAM and name.
+A server rename keeps the same CI and its existing links.
+
+Each reported VM receives the iTop status `production`, including an adopted
+reservation. The native source locks this field while it manages the VM.
+After seven days without a sighting, the next successful VM synchronization
+marks the VM `obsolete` with the default full load interval.
+A complete empty inventory also applies this policy. An incomplete server
+listing stops the VM source. iTop's native mass-disappearance guard applies.
+When the server reappears, the same CI returns to `production` with its
+existing relationships. This status is independent of the server's power state.
+
+[VM reservation decision in the shared architecture](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-reservation-adoption)
 
 ### VPN gateway inventory
 
@@ -150,17 +171,35 @@ synchronization. Select `compute,vpn` to include VPN, and use
 provider and optional contract settings stable, and use distinct settings for
 different VPN accounts.
 
-The parent Cloud tab shows imported VPN gateways. Gateway details show the
-public IPv4 endpoint, protocol and connected LANs. Each LAN attachment has
-its own host addresses and prefixes. WireGuard interface addresses appear
-separately. With TeemIP, link the private LAN and interface networks to the
-Cloud before import and ensure the customer's public endpoint can be resolved
-in IPAM.
+The parent Cloud lists both gateway types and provides their location. Both
+types have a public IPv4 endpoint and connected LANs. IPsec gateways expose
+the IKE version. WireGuard gateways expose the listen port and their interface
+addresses. Each LAN attachment has its own host addresses and prefixes. With
+TeemIP, link the private LAN and interface networks to the Cloud before import
+and ensure the customer's public endpoint can be resolved in IPAM.
 
-An incomplete regional list or an invalid gateway reference preserves the
-previous observation for that region and protocol. Other selected, complete
-regional lists still reconcile. The collector reports the failed scopes and
-returns an unsuccessful run.
+The IPsec and WireGuard API lists feed separate native sources targeting
+`CloudIpsecGateway` and `CloudWireGuardGateway`. To reserve a gateway before
+import, create it in the corresponding class with its parent Cloud and provider
+resource ID. iTop uses those two fields for reconciliation. The replica key is
+`VDC-UUID/gateway-ID`. The LAN and address replica keys extend this key.
+The API region and protocol identify the collection when a fetch fails.
+Provisioning status is available only in the local VPN inventory report.
+Three further native sources track LAN attachments, LAN addresses and
+WireGuard interface addresses. If a private parameter file overrides
+`collectors_launch_sequence`, use the two gateway entries and their ranks
+from the distributed template.
+
+Missing records stay in the CMDB. After import, iTop locks the Cloud, provider
+resource ID, organization, name, IONOS tier and public endpoint on both gateway
+types. It also locks the IPsec IKE version and the WireGuard listen port.
+When IONOS changes the public endpoint, the source updates the address or
+TeemIP reference. The previously referenced host remains in IPAM.
+
+An incomplete regional list or invalid provider connection contributes no
+new rows for that region and protocol. Other complete lists can refresh
+their objects. The run reports rejected scopes as errors. When iTop executes
+a shared source, it may retry pending replicas staged in an earlier run.
 
 ### NAT gateway inventory
 
@@ -169,26 +208,28 @@ Each attachment lists the gateway’s private host addresses and their reported
 prefix lengths. Source NAT rules and flow log settings remain in the inventory
 report. This import uses the existing customer, provider and contract settings.
 
-A complete inventory can remove a withdrawn NAT record created by the same
-collector configuration. Without TeemIP, assignments store the host as an IP
-literal. With the bridge, each assignment references a TeemIP address. The IP
-collector reuses an existing host or creates one in a uniquely matching customer
-subnet. Private addresses require a subnet or its parent block linked to the
-VDC. NAT withdrawal preserves manual assignments and the shared IPAM objects.
-[NAT reconciliation and ownership](docs/design.md#nat-gateway-reconciliation)
+iTop matches each gateway within its Cloud, each LAN attachment within its gateway,
+and each address within its gateway or LAN attachment. A unique match adopts the
+existing record and a repeat import updates the same CI. Missing NAT rows are retained.
+
+Without TeemIP, address assignments store the host IP. With the bridge, they link
+to the TeemIP host imported by the IPv4 or IPv6 source. A new host needs a unique
+customer subnet. For a LAN-side host the subnet or its parent block must be linked
+to the VDC. [NAT reconciliation](docs/design.md#nat-gateway-reconciliation)
 
 ### Network load balancer inventory
 
 Open **Network load balancers** on the Cloud. The load balancer shows its
 listener and backend LANs and the host addresses on each LAN. The backend
 list holds the load balancer's own host addresses and their reported prefix
-lengths. Updates preserve the load balancer ID, manual assignments and shared
-TeemIP address objects.
+lengths. Each of the three sources updates a unique existing match and keeps the
+same CI across imports. Missing balancers and assignments stay in the CMDB.
 
 The optional TeemIP bridge resolves private listener and backend hosts in
 the customer's networks associated with the Cloud. Public listener hosts
-resolve in the customer's IP space. Keep `BRIonosNlbCollector` enabled after
-`BRIonosLanCollector` when customizing the launch sequence.
+resolve in the customer's IP space. NAT and load balancer assignments can share
+the same TeemIP host. Keep the balancer after the LAN source and its two address
+sources after the balancer when customizing the launch sequence.
 [Load balancer reconciliation](docs/design.md#network-load-balancer-reconciliation)
 
 ## Development

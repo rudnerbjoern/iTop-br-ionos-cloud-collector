@@ -42,7 +42,11 @@ final class VdcSync
                 throw new RuntimeException('Ambiguous IONOS module installation records.');
             }
             $version = $object['fields']['version'] ?? '';
-            $minimum = $name === $ipv6 ? '0.1.0' : '0.3.0';
+            $minimum = match ($name) {
+                $ionos => '0.4.0',
+                $ipv6 => '0.1.0',
+                default => '0.3.0',
+            };
             if (!is_string($version) || !preg_match('/^\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?$/D', $version)
                 || version_compare($version, $minimum, '<')) {
                 throw new RuntimeException("Incompatible iTop module $name. Version $minimum or later is required.");
@@ -117,6 +121,22 @@ final class VdcSync
             $rows[] = $row;
         }
         return $rows;
+    }
+
+    /** Read the seen count from a complete native allocation import and execution summary. */
+    public static function allocationRowsSeen(string $response, int $sourceId, int $expectedRows): int
+    {
+        // iTop's CLI-like web page wraps its statistics in HTML and indents individual lines.
+        $lines = preg_split('~<br\s*/?>|\R~i', $response);
+        $summary = implode("\n", array_map(static fn (string $line): string => trim(strip_tags($line)), $lines));
+        if (!preg_match('/^#Data Source: ' . $sourceId . '$/m', $summary)
+            || !preg_match('/^#Data Lines: ' . $expectedRows . '$/m', $summary)
+            || !preg_match('/^#Replica disappeared, no action taken: \d+$/m', $summary)
+            || !preg_match('/^#Replicas touched since last synchro: (\d+)$/m', $summary, $matches)
+            || str_contains($summary, 'ERROR:')) {
+            throw new RuntimeException("Incomplete or unsuccessful IPv6 allocation summary for source $sourceId.");
+        }
+        return (int) $matches[1];
     }
 
     /**

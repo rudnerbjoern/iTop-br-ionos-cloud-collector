@@ -33,11 +33,51 @@ final class VdcMappingTest extends TestCase
         'complete' => true, 'items' => [['id' => '1', 'attributes' => ['public' => false]]],
     ];
 
+    /** Synthetic iTop 3.3 HTML statistics from a complete allocation import. */
+    private const ALLOCATION_SUMMARY = <<<'HTML'
+        <div>#Data Source: 42<br/>
+          #Data Lines: 1<br/>
+          #Issues (before synchro): 0<br/>
+          #Replicas touched since last synchro: 1<br/>
+          #Objects reconciliation errors: 0<br/>
+          #Replica disappeared, no action taken: 0<br/>
+        </div>
+        HTML;
+
+    /** Read the native count of seen replicas across HTML indentation and line endings. */
+    public function testReadIndentedAllocationStatistics(): void
+    {
+        self::assertSame(1, VdcSync::allocationRowsSeen(self::ALLOCATION_SUMMARY, 42, 1));
+        $windows = str_replace("\n", "\r\n", self::ALLOCATION_SUMMARY);
+        self::assertSame(1, VdcSync::allocationRowsSeen($windows, 42, 1));
+        $withdrawal = str_replace('Data Lines: 1', 'Data Lines: 0', self::ALLOCATION_SUMMARY);
+        self::assertSame(1, VdcSync::allocationRowsSeen($withdrawal, 42, 0));
+    }
+
+    /** @return iterable<string,array{string,int,int}> Unconfirmed results cannot trigger a successful retirement. */
+    public static function unconfirmedAllocationSummaries(): iterable
+    {
+        yield 'missing response' => ['', 42, 1];
+        yield 'wrong source' => [self::ALLOCATION_SUMMARY, 4, 1];
+        yield 'wrong row count' => [self::ALLOCATION_SUMMARY, 42, 0];
+        yield 'incomplete execution' => [str_replace('#Replica disappeared', '', self::ALLOCATION_SUMMARY), 42, 1];
+        yield 'native failure' => [self::ALLOCATION_SUMMARY . '<p>ERROR: synchronization failed</p>', 42, 1];
+    }
+
+    /** Reject incomplete or failed results before reporting a VDC's native import as complete. */
+    #[DataProvider('unconfirmedAllocationSummaries')]
+    public function testRejectUnconfirmedAllocationSummary(string $response, int $source, int $rows): void
+    {
+        $this->expectException(RuntimeException::class);
+        VdcSync::allocationRowsSeen($response, $source, $rows);
+    }
+
     /** @return array<string,mixed> A single native module installation record. */
-    private static function module(string $name, string $version = '0.3.0'): array
+    private static function module(string $name, ?string $version = null): array
     {
         return ['code' => 0, 'class' => 'ModuleInstallation', 'fields' => [
-            'name' => $name, 'version' => $version, 'installed' => '2026-11-26 07:15:00',
+            'name' => $name, 'version' => $version ?? ($name === self::IONOS ? '0.4.0' : '0.3.0'),
+            'installed' => '2026-11-26 07:15:00',
         ]];
     }
 
@@ -109,6 +149,27 @@ final class VdcMappingTest extends TestCase
         self::assertArrayNotHasKey('ip_objects_list', $rows[0]);
         self::assertArrayNotHasKey('ipv6_block_id', $rows[0]);
         self::assertSame('unknown', $rows[0]['ionos_sec_auth_protection']);
+    }
+
+    /** iTop reconciles the exact link pair and owns retirement through its native replicas. */
+    public function testAllocationSourceReconcilesBothLinkEnds(): void
+    {
+        $definition = json_decode(file_get_contents(__DIR__ . '/../../collectors/VdcIpv6AllocationCollector.json'),
+            true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('lnkCloudToIPObject', $definition['scope_class']);
+        self::assertSame('use_attributes', $definition['reconciliation_policy']);
+        self::assertSame('create', $definition['action_on_zero']);
+        self::assertSame('update', $definition['action_on_one']);
+        self::assertSame('error', $definition['action_on_multiple']);
+        self::assertSame('delete', $definition['delete_policy']);
+        self::assertSame('$full_load_interval$', $definition['full_load_periodicity']);
+        $fields = array_column($definition['attribute_list'], null, 'attcode');
+        self::assertEqualsCanonicalizing(['cloud_id', 'ipobject_id'], array_keys($fields));
+        foreach ($fields as $field) {
+            self::assertSame('SynchroAttExtKey', $field['finalclass']);
+            self::assertSame('1', $field['reconcile']);
+            self::assertSame('write_if_empty', $field['update_policy']);
+        }
     }
 
     /** Unobserved IPv6 properties cannot cause an implicit allocation release. */

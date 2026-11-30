@@ -10,7 +10,7 @@ use SimpleXMLElement;
 
 const NAT_UPGRADE_GATEWAY = 'f5b164d2-9631-4acb-a71d-32391b442ccd';
 
-/** Record IDs, organizational and Cloud/LAN relations, IPAM references and ownership markers. */
+/** Record native IDs, organizational and Cloud/LAN relations, and host address references. */
 function natUpgradeSnapshot(int $cloud, bool $bridge): array
 {
     $gateway = one('SELECT CloudNatGateway WHERE cloud_id = :cloud AND provider_resource_id = :resource',
@@ -18,7 +18,7 @@ function natUpgradeSnapshot(int $cloud, bool $bridge): array
     $attachment = one('SELECT CloudNatGatewayLan WHERE nat_gateway_id = :gateway', ['gateway' => $gateway->GetKey()]);
     $private = one('SELECT CloudNatGatewayLanAddress WHERE attachment_id = :attachment', ['attachment' => $attachment->GetKey()]);
     $public = one('SELECT CloudNatGatewayPublicAddress WHERE nat_gateway_id = :gateway', ['gateway' => $gateway->GetKey()]);
-    $reference = $bridge ? ['ipaddress_id', 'ionos_synced_ip_id'] : ['address'];
+    $reference = $bridge ? ['ipaddress_id'] : ['address'];
     $rows = [
         [$gateway, ['org_id', 'cloud_id', 'provider_resource_id', 'name']],
         [$attachment, ['nat_gateway_id', 'cloud_lan_id']],
@@ -27,15 +27,12 @@ function natUpgradeSnapshot(int $cloud, bool $bridge): array
     ];
     $snapshot = [];
     foreach ($rows as [$row, $fields]) {
-        $source = (string) $row->Get('ionos_source_key');
-        verify($source !== '', 'The NAT upgrade fixture must establish collector ownership.');
-        $properties = ['id' => (int) $row->GetKey(), 'ionos_source_key' => $source];
+        $properties = ['id' => (int) $row->GetKey()];
         foreach ($fields as $field) {
             $properties[$field] = (string) $row->Get($field);
         }
         if ($bridge && isset($properties['ipaddress_id'])) {
-            verify((int) $properties['ipaddress_id'] > 0 && $properties['ipaddress_id'] === $properties['ionos_synced_ip_id'],
-                'Expected a collector-owned TeemIP reference.');
+            verify((int) $properties['ipaddress_id'] > 0, 'Expected a resolved TeemIP reference.');
         }
         $snapshot[] = $properties;
     }
@@ -47,7 +44,7 @@ function verifyUpgradedNatSnapshot(string $path): void
 {
     $snapshot = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
     verify(MetaModel::IsValidClass('CloudVpnGateway')
-        && MetaModel::IsValidAttCode('CloudVpnGateway', 'ionos_source_key')
+        && !MetaModel::IsValidAttCode('CloudNatGateway', 'ionos_source_key')
         && MetaModel::IsValidAttCode('CloudVpnGateway', 'public_endpoint_id') === $snapshot['bridge'],
         'Expected the candidate models to be compiled with the original bridge selection.');
     verify(natUpgradeSnapshot($snapshot['cloud'], $snapshot['bridge']) === $snapshot['rows'],
@@ -93,7 +90,7 @@ function verifyNatUpgrade(string $root, string $directory, string $uuid, int $cl
     $snapshot = "$directory/nat-upgrade-snapshot.json";
     verify(file_put_contents($snapshot, json_encode(['cloud' => $cloud, 'bridge' => $bridge, 'rows' => $rows],
         JSON_THROW_ON_ERROR)) !== false, 'Cannot store the baseline NAT assertions.');
-    echo 'Baseline NAT import and ownership snapshot passed.'.PHP_EOL;
+    echo 'Baseline NAT import and identity snapshot passed.'.PHP_EOL;
 
     foreach (['br-cloud-datamodel', 'br-cloud-datamodel-bridge-for-teemip', 'br-ionos-cloud-datamodel'] as $module) {
         $copy = startService(['cp', '-R', "$input/$module/.", $root."extensions/$module"]);
@@ -131,7 +128,7 @@ function verifyNatUpgrade(string $root, string $directory, string $uuid, int $cl
         'Could not install the candidate collector with the synthetic API plan.');
     runCollector($directory, true);
     assertNatInFreshProcess($snapshot);
-    echo 'NAT baseline import, iTop Setup upgrade, ID and ownership preservation and candidate resynchronization passed.'.PHP_EOL;
+    echo 'NAT baseline import, iTop Setup upgrade, identity preservation and candidate resynchronization passed.'.PHP_EOL;
 }
 
 /** Keep the post-Setup audit separate from the old in-memory PHP datamodel. */

@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector\Tests\Unit;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/** Verify native network inventory reconciliation and retention in each supported address model. */
+final class NetworkSourceDefinitionTest extends TestCase
+{
+    /** @return array<string,array{string,string,list<string>}> File, target and natural key per source. */
+    public static function definitions(): array
+    {
+        $definitions = [
+            'LAN' => ['LanCollector', 'CloudLan', ['cloud_id', 'provider_resource_id']],
+            'gateway' => ['NatGatewayCollector', 'CloudNatGateway', ['cloud_id', 'org_id', 'provider_resource_id']],
+            'load balancer' => ['NlbCollector', 'CloudNetworkLoadBalancer', ['cloud_id', 'org_id', 'provider_resource_id']],
+            'VPN LAN' => ['VpnLanCollector', 'CloudVpnGatewayLan', ['vpn_gateway_id', 'cloud_lan_id']],
+            'attachment' => ['NatGatewayLanCollector', 'CloudNatGatewayLan', ['nat_gateway_id', 'cloud_lan_id']],
+        ];
+        foreach ([4, 6] as $family) {
+            $definitions["IPv$family host"] = ["NatIpv{$family}Collector", "IPv{$family}Address", ['org_id', 'subnet_id', 'ip']];
+        }
+        foreach (['' => 'address', 'TeemIp' => 'ipaddress_id'] as $variant => $field) {
+            $definitions["IPsec gateway $field"] = ['VpnIpsecGatewayCollector' . $variant,
+                'CloudIpsecGateway', ['cloud_id', 'provider_resource_id']];
+            $definitions["WireGuard gateway $field"] = ['VpnWireGuardGatewayCollector' . $variant,
+                'CloudWireGuardGateway', ['cloud_id', 'provider_resource_id']];
+            $definitions["VPN LAN $field"] = ['VpnLanAddressCollector' . $variant,
+                'CloudVpnGatewayLanAddress', ['attachment_id', $field]];
+            $definitions["VPN interface $field"] = ['VpnInterfaceAddressCollector' . $variant,
+                'CloudVpnGatewayInterfaceAddress', ['vpn_gateway_id', $field]];
+            $definitions["private $field"] = ['NatGatewayLanAddressCollector' . $variant,
+                'CloudNatGatewayLanAddress', ['attachment_id', $field]];
+            $definitions["NLB listener $field"] = ['NlbListenerAddressCollector' . $variant,
+                'CloudNetworkLoadBalancerListenerAddress', ['load_balancer_id', $field]];
+            $definitions["NLB backend $field"] = ['NlbBackendAddressCollector' . $variant,
+                'CloudNetworkLoadBalancerBackendAddress', ['load_balancer_id', $field]];
+            $definitions["public $field"] = ['NatGatewayPublicAddressCollector' . $variant,
+                'CloudNatGatewayPublicAddress', ['nat_gateway_id', $field]];
+        }
+        return $definitions;
+    }
+
+    /** The source accounts for identity, keeps absent CIs and exposes a single address representation. */
+    #[DataProvider('definitions')]
+    public function testSourcePolicy(string $file, string $target, array $keys): void
+    {
+        $path = __DIR__ . '/../../collectors/' . $file . '.json';
+        $definition = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame($target, $definition['scope_class']);
+        self::assertSame('use_attributes', $definition['reconciliation_policy']);
+        self::assertSame('create', $definition['action_on_zero']);
+        self::assertSame('update', $definition['action_on_one']);
+        self::assertSame('error', $definition['action_on_multiple']);
+        self::assertSame('ignore', $definition['delete_policy']);
+        $fields = array_column($definition['attribute_list'], null, 'attcode');
+        $reconcile = array_filter($fields, static fn (array $field): bool => $field['reconcile'] === '1');
+        self::assertEqualsCanonicalizing($keys, array_keys($reconcile));
+        $locked = match ($target) {
+            'CloudLan' => ['cloud_id', 'provider_resource_id', 'org_id', 'public', 'name'],
+            'CloudNatGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name'],
+            'CloudNetworkLoadBalancer' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'listener_lan_id', 'backend_lan_id'],
+            'CloudIpsecGateway', 'CloudWireGuardGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'ionos_tier',
+                str_ends_with($file, 'TeemIp') ? 'public_endpoint_id' : 'public_endpoint',
+                $target === 'CloudIpsecGateway' ? 'ike_version' : 'listen_port'],
+            default => array_intersect($keys, ['provider_resource_id']),
+        };
+        foreach ($locked as $code) {
+            self::assertSame('1', $fields[$code]['update'], $code);
+            self::assertSame('master_locked', $fields[$code]['update_policy'], $code);
+        }
+        foreach (array_diff($keys, $locked) as $code) {
+            self::assertSame('write_if_empty', $fields[$code]['update_policy'], $code);
+        }
+        if (isset($fields['status'])) {
+            self::assertSame('write_if_empty', $fields['status']['update_policy']);
+        }
+        self::assertArrayNotHasKey('ionos_source_key', $fields);
+        self::assertArrayNotHasKey('ionos_synced_ip_id', $fields);
+        if (in_array($target, ['CloudIpsecGateway', 'CloudWireGuardGateway'], true)) {
+            self::assertArrayNotHasKey('protocol', $fields);
+            $ipsec = $target === 'CloudIpsecGateway';
+            self::assertArrayHasKey($ipsec ? 'ike_version' : 'listen_port', $fields);
+            self::assertArrayNotHasKey($ipsec ? 'listen_port' : 'ike_version', $fields);
+            self::assertArrayNotHasKey('ionos_region', $fields);
+            self::assertArrayNotHasKey('ionos_status', $fields);
+            self::assertArrayNotHasKey('source_namespace', $fields);
+            self::assertCount(1, array_intersect(['public_endpoint', 'public_endpoint_id'], array_keys($fields)));
+            self::assertSame('write_if_empty', $fields['description']['update_policy']);
+        }
+        if ($target === 'CloudNetworkLoadBalancerBackendAddress') {
+            self::assertSame('1', $fields['prefix_length']['update']);
+            self::assertSame('master_unlocked', $fields['prefix_length']['update_policy']);
+        }
+        if (str_starts_with($target, 'Cloud') && str_ends_with($target, 'Address')) {
+            self::assertCount(1, array_intersect(['address', 'ipaddress_id'], array_keys($fields)));
+        }
+    }
+}

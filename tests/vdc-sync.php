@@ -23,6 +23,17 @@ function verify(bool $ok, string $message): void
     }
 }
 
+/** Verify the source binding and stable provider key in iTop's native replica table. */
+function verifyNativeReplica(string $class, int $id, string $expectedKey): void
+{
+    $replica = one('SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id', ['class' => $class, 'id' => $id]);
+    $source = MetaModel::GetObject('SynchroDataSource', $replica->Get('sync_source_id'));
+    $data = $replica->LoadExtendedDataFromTable($source->GetDataTable());
+    verify($source->Get('scope_class') === $class && $source->Get('reconciliation_policy') === 'use_attributes'
+        && $source->Get('delete_policy') === 'ignore' && $replica->Get('status') === 'synchronized'
+        && $data['primary_key'] === $expectedKey, "Unexpected native source, policy or replica key for $class.");
+}
+
 /** Serve pages over authenticated local TLS for the actual IONOS HTTP client. */
 function serveIonos(string $directory): void
 {
@@ -36,7 +47,11 @@ function serveIonos(string $directory): void
         }
         $request = fgets($client);
         $authenticated = false;
+        $host = '';
         while (($header = fgets($client)) !== false && trim($header) !== '') {
+            if (stripos($header, 'Host:') === 0) {
+                $host = strtolower(trim(substr($header, 5)));
+            }
             if (trim($header) === 'Authorization: Bearer '.getenv('IONOS_TOKEN')) {
                 $authenticated = true;
             }
@@ -45,7 +60,7 @@ function serveIonos(string $directory): void
         parse_str(parse_url($url, PHP_URL_QUERY) ?: '', $query);
         $pages = json_decode(file_get_contents("$directory/pages.json"), true, flags: JSON_THROW_ON_ERROR);
         $path = parse_url($url, PHP_URL_PATH);
-        $response = $pages[$path] ?? ['status' => 404, 'items' => []];
+        $response = $pages[$host.$path] ?? $pages[$path] ?? ['status' => 404, 'items' => []];
         $embedded = $pages["$path/networkloadbalancers"] ?? null;
         if ($embedded !== null && ($query['depth'] ?? null) === '2') {
             $response = ['status' => 200, 'items' => [], 'entities' => ['networkloadbalancers' => [
@@ -108,6 +123,32 @@ function ipLinks(int $cloudId): array
     return $links;
 }
 
+/** Check link ownership recorded by the native iTop synchronization engine. */
+function verifyAllocationReplica(int $linkId, bool $created, string $sourceName, string $key): void
+{
+    $replica = one('SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id', [
+        'class' => 'lnkCloudToIPObject', 'id' => $linkId,
+    ]);
+    $source = MetaModel::GetObject('SynchroDataSource', $replica->Get('sync_source_id'));
+    $row = $replica->LoadExtendedDataFromTable($source->GetDataTable());
+    verify($source->Get('name') === $sourceName && $source->Get('scope_class') === 'lnkCloudToIPObject'
+        && $row['primary_key'] === $key && $replica->Get('status') === 'synchronized'
+        && (bool) $replica->Get('status_dest_creator') === $created,
+        'Unexpected native VDC allocation link ownership or replica status.');
+}
+
+/** Place a native allocation replica just beyond the specified full-load interval. */
+function ageAllocationReplica(int $linkId, int $period): void
+{
+    $replica = one('SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id', [
+        'class' => 'lnkCloudToIPObject', 'id' => $linkId,
+    ]);
+    $seen = \SynchroExecution::GetDataBaseCurrentDateTime();
+    $seen->modify('-'.($period + 60).' seconds');
+    $replica->Set('status_last_seen', $seen->format('Y-m-d H:i:s'));
+    $replica->DBUpdate();
+}
+
 /** Create a manual link whose identity must survive subsequent synchronizations. */
 function manualIpLink(int $cloudId, int $objectId): int
 {
@@ -127,17 +168,18 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
     file_put_contents($file, json_encode($pages, JSON_THROW_ON_ERROR));
 }
 
-/** Supply two VDCs so a provider LAN ID may legitimately occur twice. */
+/** Supply VDCs in two locations so LAN IDs can repeat across Clouds. */
 function setPage(string $directory, string $uuid, string $name, bool $protection, int $status = 200,
-    ?string $cidr = '2001:db8:abcd:1200::/56'): void
+    ?string $cidr = '2001:db8:abcd:1200::/56', string $otherName = 'Other VDC', ?string $otherCidr = null): void
 {
     $item = ['id'=>$uuid, 'type'=>'datacenter', 'metadata'=>['state'=>'BUSY'],
         'properties'=>['name'=>$name, 'description'=>'Fixture VDC', 'location'=>'de/txl',
         'secAuthProtection'=>$protection, 'ipv6CidrBlock'=>$cidr]];
     $other = $item;
     $other['id'] = SECOND_VDC;
-    $other['properties']['name'] = 'Other VDC';
-    $other['properties']['ipv6CidrBlock'] = null;
+    $other['properties']['name'] = $otherName;
+    $other['properties']['location'] = 'de/fra/2';
+    $other['properties']['ipv6CidrBlock'] = $otherCidr;
     setEndpoint($directory, '/datacenters', [$item, $other], $status);
 }
 
@@ -195,8 +237,9 @@ $listOptions = ['offset' => true, 'depth' => 1];
 $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
     'resources'=>['/datacenters'=>$listOptions, '/datacenters/{datacenterId}/lans'=>$listOptions,
         '/datacenters/{datacenterId}/natgateways'=>['offset'=>false, 'depth'=>1],
-        '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers']]]];
-$fixturePlan['vpn'] = ['bases' => ['https://vpn.de-txl.localhost:8443'], 'resources' => [
+        '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers'],
+        '/datacenters/{datacenterId}/servers'=>$listOptions]]];
+$fixturePlan['vpn'] = ['bases' => ['https://vpn.de-txl.localhost:8443', 'https://vpn.de-fra.localhost:8443'], 'resources' => [
     '/ipsecgateways' => ['offset' => true], '/wireguardgateways' => ['offset' => true],
 ]];
 file_put_contents("$directory/collectors/resources.json", json_encode($fixturePlan, JSON_THROW_ON_ERROR));
@@ -245,7 +288,7 @@ $xml->asXML("$directory/conf/params.local.xml");
 putenv('IONOS_TOKEN='.bin2hex(random_bytes(24)));
 $cert = startService(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
     '-keyout', "$directory/key.pem", '-out', "$directory/cert.pem", '-subj', '/CN=127.0.0.1',
-    '-addext', 'subjectAltName=IP:127.0.0.1,DNS:vpn.de-txl.localhost', '-days', '1']);
+    '-addext', 'subjectAltName=IP:127.0.0.1,DNS:vpn.de-txl.localhost,DNS:vpn.de-fra.localhost', '-days', '1']);
 verify(proc_close($cert) === 0, 'Could not create ephemeral TLS identity.');
 $web = startService([PHP_BINARY, '-S', '127.0.0.1:8082', '-t', $root]);
 $ionos = startService([PHP_BINARY, __FILE__, 'serve-ionos', $directory]);
@@ -271,6 +314,8 @@ try {
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/natgateways", []);
     setEndpoint($directory, "/datacenters/$uuid/networkloadbalancers", []);
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/networkloadbalancers", []);
+    setEndpoint($directory, "/datacenters/$uuid/servers", []);
+    setEndpoint($directory, "/datacenters/".SECOND_VDC."/servers", []);
     if ($genericOnly) {
         $sourceSearch = DBObjectSearch::FromOQL('SELECT SynchroDataSource');
         $sourcesBefore = (new DBObjectSet($sourceSearch))->Count();
@@ -328,9 +373,31 @@ try {
     $cloud = one($lookup, ['uuid'=>$uuid, 'provider'=>$provider->GetKey()]);
     $id = $cloud->GetKey();
     $otherCloud = one($lookup, ['uuid' => SECOND_VDC, 'provider' => $provider->GetKey()]);
+    if (($argv[1] ?? '') === 'vm-only' || is_file("$inputs/vm-only")) {
+        $xml->ionos_page_size = '1';
+        $xml->asXML($configPath);
+        require_once __DIR__ . '/vm-import.php';
+        verifyVmImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey());
+        return;
+    }
     $lan = one($lanLookup, ['cloud' => $id]);
+    foreach (['cloud_id', 'provider_resource_id', 'org_id', 'public', 'name'] as $code) {
+        $reasons = [];
+        verify(($lan->GetSynchroReplicaFlags($code, $reasons) & OPT_ATT_SLAVE) !== 0,
+            "The native LAN replica must lock CloudLan.$code.");
+    }
     $otherLan = one($lanLookup, ['cloud' => $otherCloud->GetKey()]);
     $unrelated = one($lookup, ['uuid' => $uuid, 'provider' => $foreignProvider->GetKey()]);
+    foreach (['provider_resource_id', 'provider_id', 'org_id', 'location_id', 'ionos_sec_auth_protection', 'name'] as $code) {
+        $reasons = [];
+        verify(($cloud->GetSynchroReplicaFlags($code, $reasons) & OPT_ATT_SLAVE) !== 0,
+            "The native VDC replica must lock Cloud.$code.");
+        verify(($unrelated->GetSynchroReplicaFlags($code, $reasons) & OPT_ATT_SLAVE) === 0,
+            "An unmanaged Cloud must be free of synchronization locks on $code.");
+    }
+    verify($unrelated->Get('provider_resource_id') === $uuid
+        && ($unrelated->GetAttributeFlags('provider_resource_id') & (OPT_ATT_SLAVE | OPT_ATT_READONLY)) === 0,
+        'A manually entered provider resource ID must remain editable on an unmanaged Cloud.');
     verify($unrelated->GetKey() == $foreignCloud->GetKey() && $unrelated->Get('name') === 'Other provider same ID'
         && $unrelated->Get('cloud_lans_list')->Count() === 0, 'The collector modified a Cloud owned by another provider.');
     verify($lan->GetKey() != $otherLan->GetKey() && $lan->Get('name') === 'Internal LAN'
@@ -350,9 +417,25 @@ try {
         'First synchronization must create the VDC with the configured ownership and protection.');
     verify($cloud->Get('location_id') == one('SELECT Location WHERE name = :name AND org_id = :provider',
         ['name'=>'de/txl', 'provider'=>$provider->GetKey()])->GetKey(), 'Wrong provider location.');
+    if (is_dir(__DIR__ . '/nat-upgrade-inputs')) {
+        require_once __DIR__ . '/nat-upgrade.php';
+        verifyNatUpgrade($root, $directory, $uuid, (int) $id, (int) $lan->GetKey(), (int) $customer->GetKey(), $bridge, $modules);
+        return;
+    }
+    $allocationSources = new DBObjectSet(DBObjectSearch::FromOQL("SELECT SynchroDataSource WHERE scope_class = 'lnkCloudToIPObject'"));
+    verify(($allocationSources->Count() > 0) === $bridge, 'Native VDC allocation sources must follow TeemIP availability.');
     if ($bridge) {
         $initial = ipLinks((int) $id);
         verify(array_keys($initial) === [$blockId], 'The first import must create only the allocated IPv6 link.');
+        $allocationSourceName = 'IONOS VDC IPv6 - org '.$customer->GetKey().' - provider '.$provider->GetKey().' - VDC '.$uuid;
+        verifyAllocationReplica($initial[$blockId], true, $allocationSourceName, "$uuid/$blockId");
+        $defaultPeriod = 604800;
+        $allocationScope = ['name' => $allocationSourceName];
+        $sourceLookup = 'SELECT SynchroDataSource WHERE name = :name';
+        verify((int) one($sourceLookup, $allocationScope)->Get('full_load_periodicity') === $defaultPeriod
+            && (int) $source->Get('full_load_periodicity') === $defaultPeriod,
+            'VDC and allocation sources must both use the default seven-day interval.');
+        $foreignLinkId = manualIpLink((int) $foreignCloud->GetKey(), $blockId);
         $manual4 = MetaModel::NewObject('IPv4Block');
         $manual4->Set('name', 'Manual IPv4 block');
         $manual4->Set('org_id', $customer->GetKey());
@@ -372,6 +455,23 @@ try {
         ksort($manual);
         $combined = $manual + $initial;
         ksort($combined);
+    }
+    $natOnly = is_file("$inputs/nat-only");
+    $nlbOnly = is_file("$inputs/nlb-only");
+    $vpnOnly = is_file("$inputs/vpn-only");
+    if ($natOnly || $nlbOnly || $vpnOnly) {
+        if ($natOnly) {
+            verifyNatImport($directory, $uuid, (int) $id, (int) $lan->GetKey(), (int) $customer->GetKey(), $bridge);
+        }
+        if ($nlbOnly) {
+            require_once __DIR__ . '/nlb-import.php';
+            verifyNlbImport($directory, $uuid, (int) $id, (int) $lan->GetKey(), (int) $customer->GetKey(), $bridge);
+        }
+        if ($vpnOnly) {
+            require_once __DIR__ . '/vpn-import.php';
+            verifyVpnImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), $bridge);
+        }
+        return;
     }
     $cloud->Set('status', 'implementation');
     $cloud->DBUpdate();
@@ -404,24 +504,89 @@ try {
         $unchanged = one($lookup, ['uuid'=>$uuid, 'provider'=>$provider->GetKey()]);
         verify(ipLinks((int) $id) === $combined && $unchanged->Get('name') === 'VDC after rename',
             'An unresolved IPv6 allocation must preserve the previous VDC.');
-        setPage($directory, $uuid, 'VDC without allocation', true, 200, null);
+        $pages = json_decode(file_get_contents("$directory/pages.json"), true, flags: JSON_THROW_ON_ERROR);
+        setEndpoint($directory, '/datacenters', [$pages['/datacenters']['items'][1]]);
+        runCollector($directory, true);
+        verify(ipLinks((int) $id) === $combined, 'An absent VDC must retain all of its allocations.');
+
+        $replacement = MetaModel::NewObject('IPv6Block');
+        $replacement->Set('name', 'Replacement IPv6 block');
+        $replacement->Set('org_id', $customer->GetKey());
+        $replacement->Set('firstip', '2001:db8:abcd:5600::');
+        $replacement->Set('lastip', '2001:db8:abcd:56ff:ffff:ffff:ffff:ffff');
+        $replacement->DBInsert();
+        setPage($directory, $uuid, 'VDC with replacement allocation', true, 200, '2001:db8:abcd:5600::/56',
+            otherCidr: '2001:db8:abcd:1200::/56');
+        runCollector($directory, true);
+        $replaced = ipLinks((int) $id);
+        $replacementId = (int) $replacement->GetKey();
+        verify(isset($replaced[$replacementId]) && array_diff_key($replaced, [$replacementId => true]) === $combined,
+            'A new allocation must appear immediately while the previous allocation and manual links remain.');
+        verifyAllocationReplica($replaced[$replacementId], true, $allocationSourceName, "$uuid/$replacementId");
+        $otherLinks = ipLinks((int) $otherCloud->GetKey());
+        verify(array_keys($otherLinks) === [$blockId], 'Both observed VDCs must receive their own reported allocation.');
+        // The old allocation is older than two days but remains valid under the seven-day default.
+        $overridePeriod = 172800;
+        ageAllocationReplica($initial[$blockId], $overridePeriod);
+        runCollector($directory, true);
+        verify(ipLinks((int) $id) === $replaced, 'The old allocation must survive within the default interval.');
+        $overrideConfig = simplexml_load_file($configPath);
+        $overrideConfig->json_placeholders->full_load_interval = (string) $overridePeriod;
+        $overrideConfig->asXML($configPath);
+        try {
+            runCollector($directory, true);
+            verify((int) one($sourceLookup, $allocationScope)->Get('full_load_periodicity') === $overridePeriod
+                && (int) one($sourceLookup, ['name' => $source->Get('name')])->Get('full_load_periodicity') === $overridePeriod,
+                'Both sources must apply the configured full-load interval.');
+            $afterExpiry = $replaced;
+            unset($afterExpiry[$blockId]);
+            verify(ipLinks((int) $id) === $afterExpiry, 'The shorter interval must retire only the expired imported link.');
+        } finally {
+            $xml->asXML($configPath);
+        }
+        setPage($directory, $uuid, 'VDC without allocation', true, 200, null, otherCidr: '2001:db8:abcd:1200::/56');
         runCollector($directory, true);
         $cleared = one($lookup, ['uuid' => $uuid, 'provider' => $provider->GetKey()]);
-        verify(ipLinks((int) $id) === $manual && $cleared->Get('name') === 'VDC without allocation',
-            'An explicitly unallocated VDC must remove only its imported link.');
+        verify(ipLinks((int) $otherCloud->GetKey()) === $otherLinks, 'Clearing one VDC must preserve the link of the other VDC.');
+        verify(ipLinks((int) $id) === $afterExpiry && $cleared->Get('name') === 'VDC without allocation',
+            'An explicitly empty allocation list must retain recently seen links until expiry.');
+        ageAllocationReplica($replaced[$replacementId], $defaultPeriod);
+        runCollector($directory, true);
+        verify(ipLinks((int) $id) === $manual && ipLinks((int) $otherCloud->GetKey()) === $otherLinks,
+            'An empty snapshot must remove only expired imported links in its own VDC.');
         setPage($directory, $uuid, 'VDC with allocation', true);
         runCollector($directory, true);
-        verify(isset(ipLinks((int) $id)[$blockId]), 'A recurring allocation must recreate its link.');
+        $recurring = ipLinks((int) $id);
+        verify(isset($recurring[$blockId]), 'A recurring allocation must recreate its link.');
         setPage($directory, $uuid, 'VDC matching manual allocation', true, 200, '2001:db8:abcd:3400::/56');
         runCollector($directory, true);
-        verify(ipLinks((int) $id) === $manual, 'A prefix change must keep the existing manual link and retire the previous imported one.');
+        verify(ipLinks((int) $id) === $recurring, 'Matching a manual link must retain the previous imported link within the interval.');
+        $manualBlockId = (int) $manual6->GetKey();
+        verifyAllocationReplica($manual[$manualBlockId], false, $allocationSourceName, "$uuid/$manualBlockId");
+        ageAllocationReplica($recurring[$blockId], $defaultPeriod);
+        ageAllocationReplica($manual[$manualBlockId], $defaultPeriod);
         setPage($directory, $uuid, 'VDC after manual match', true, 200, null);
         runCollector($directory, true);
         verify(ipLinks((int) $id) === $manual, 'A matching manual link must never become importer-owned.');
+        $overrideConfig->json_placeholders->full_load_interval = '0';
+        $overrideConfig->asXML($configPath);
+        try {
+            setPage($directory, $uuid, 'VDC with immediate allocation', true);
+            runCollector($directory, true);
+            verify(isset(ipLinks((int) $id)[$blockId]), 'An interval of zero must still import the allocation.');
+            setPage($directory, $uuid, 'VDC with immediate withdrawal', true, 200, null);
+            runCollector($directory, true);
+            verify((int) one($sourceLookup, $allocationScope)->Get('full_load_periodicity') === 0
+                && ipLinks((int) $id) === $manual,
+                'An interval of zero must withdraw the reported link immediately and preserve manual links.');
+        } finally {
+            $xml->asXML($configPath);
+        }
+        verify(ipLinks((int) $foreignCloud->GetKey()) === [$blockId => $foreignLinkId],
+            'A Cloud with the same provider resource ID under a different provider must retain its original link.');
     }
-    if (is_dir(__DIR__ . '/nat-upgrade-inputs')) {
-        require_once __DIR__ . '/nat-upgrade.php';
-        verifyNatUpgrade($root, $directory, $uuid, (int) $id, (int) $lan->GetKey(), (int) $customer->GetKey(), $bridge, $modules);
+    if (is_file("$inputs/allocation-only")) {
+        echo 'VDC IPv6 allocation fixture passed '.($bridge ? 'with' : 'without')." TeemIP.\n";
         return;
     }
     verifyNatImport($directory, $uuid, (int) $id, (int) $lan->GetKey(), (int) $customer->GetKey(), $bridge);
@@ -429,6 +594,10 @@ try {
     verifyNlbImport($directory, $uuid, (int) $id, (int) $lan->GetKey(), (int) $customer->GetKey(), $bridge);
     require_once __DIR__ . '/vpn-import.php';
     verifyVpnImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), $bridge);
+    $xml->ionos_page_size = '1';
+    $xml->asXML($configPath);
+    require_once __DIR__ . '/vm-import.php';
+    verifyVmImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey());
     echo 'VDC and LAN synchronization '.($bridge ? 'with' : 'without')." TeemIP: create, rename, scope and partial-read checks passed.\n";
 } finally {
     foreach ([$web, $ionos] as $service) {

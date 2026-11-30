@@ -31,9 +31,109 @@ final class VpnInventoryTest extends TestCase
                 'peers' => ['discarded']]];
     }
 
+    /** Return an IPsec gateway from the fixture VDC with its own resource ID and IKE version. */
+    private static function ipsec(): array
+    {
+        return ['id' => 'ipsec-2', 'properties' => [
+            'name' => 'IPsec fixture', 'gatewayIP' => '203.0.113.12', 'version' => 'IKEv2',
+            'connections' => [['datacenterId' => self::VDC, 'lanId' => '2', 'ipv4CIDR' => '10.20.0.9/24']],
+        ]];
+    }
+
+    /** Read the two protocol-specific resource lists as independent provider observations. */
+    private static function gatewayReport(): array
+    {
+        return (new Inventory(static fn (string $base, string $path) =>
+            ['totalCount' => 1, 'items' => [$path === '/ipsecgateways' ? self::ipsec() : self::wireGuard()]]))
+            ->collect(self::plan('/ipsecgateways', '/wireguardgateways'));
+    }
+
     private static function plan(string ...$paths): array
     {
         return ['vpn' => ['bases' => [self::BASE], 'resources' => array_fill_keys($paths, ['offset' => true])]];
+    }
+
+    /** Route each gateway to its concrete type while keeping its VDC-scoped identity. */
+    public function testSnapshotUsesVdcAndGatewayIdAndRejectsDuplicateScopes(): void
+    {
+        $report = self::gatewayReport();
+        $vdcs = [['provider_resource_id' => self::VDC]];
+        $lans = [['cloud_id' => self::VDC, 'provider_resource_id' => 2]];
+        $errors = [];
+        $error = static function (string $message) use (&$errors): void { $errors[] = $message; };
+        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error);
+        self::assertSame([], $errors);
+        self::assertSame(['ipsec', 'wireguard'], array_column($rows, 'protocol'));
+        self::assertSame('IKEv2', $rows[0]['fields']['ike_version']);
+        self::assertArrayNotHasKey('listen_port', $rows[0]['fields']);
+        self::assertArrayNotHasKey('ike_version', $rows[1]['fields']);
+        foreach ($rows as $row) {
+            self::assertArrayNotHasKey('protocol', $row['fields']);
+        }
+        self::assertSame([self::VDC . '/ipsec-2', self::VDC . '/gateway-1'], array_column($rows, 'key'));
+        self::assertSame(['de-txl/ipsec', 'de-txl/wireguard'], array_column($rows, 'scope'));
+        $report['scopes'][] = $report['scopes'][0];
+        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error);
+        self::assertSame([self::VDC . '/gateway-1'], array_column($rows, 'key'));
+        self::assertCount(1, $errors);
+        self::assertStringContainsString('de-txl/ipsec: Duplicate VPN collection', $errors[0]);
+    }
+
+    /** The same gateway ID in two clouds denotes two CIs. A conflicting observation of one CI is ambiguous. */
+    public function testRegionalReadsRespectVdcIdentity(): void
+    {
+        $report = self::gatewayReport();
+        $frankfurt = $report['scopes'][0];
+        $frankfurt['base'] = 'https://vpn.de-fra.ionos.com';
+        $frankfurt['items'][0]['attributes']['connections'][0]['datacenterId'] = self::OTHER;
+        $report['scopes'][] = $frankfurt;
+        $vdcs = [['provider_resource_id' => self::VDC], ['provider_resource_id' => self::OTHER]];
+        $lans = [['cloud_id' => self::VDC, 'provider_resource_id' => 2], ['cloud_id' => self::OTHER, 'provider_resource_id' => 2]];
+        $errors = [];
+        $error = static function (string $message) use (&$errors): void { $errors[] = $message; };
+
+        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error);
+        self::assertSame([], $errors);
+        self::assertEqualsCanonicalizing([
+            self::VDC . '/ipsec-2', self::VDC . '/gateway-1', self::OTHER . '/ipsec-2',
+        ], array_column($rows, 'key'));
+
+        // Simulate a contradictory response: Berlin's IPsec and WireGuard endpoints report the same CI.
+        $conflicting = $report;
+        $conflicting['scopes'][1]['items'][0]['id'] = 'ipsec-2';
+        self::assertSame([self::OTHER . '/ipsec-2'],
+            array_column(VpnInventory::snapshot($conflicting, $vdcs, $lans, $error), 'key'));
+        self::assertNotEmpty($errors);
+        $errors = [];
+
+        $report['scopes'][2]['items'][0]['attributes']['connections'][0]['datacenterId'] = self::VDC;
+        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error);
+        self::assertNotEmpty($errors);
+        self::assertSame([self::VDC . '/gateway-1'], array_column($rows, 'key'));
+    }
+
+    /** A disabled gateway source contributes neither rows nor errors for its regional request. */
+    public function testDisabledGatewayTypeIsSkipped(): void
+    {
+        $report = self::gatewayReport();
+        $report['scopes'][0]['complete'] = false;
+        $errors = [];
+        $rows = VpnInventory::snapshot($report, [['provider_resource_id' => self::VDC]],
+            [['cloud_id' => self::VDC, 'provider_resource_id' => 2]],
+            static function (string $message) use (&$errors): void { $errors[] = $message; }, ['wireguard']);
+        self::assertSame([], $errors);
+        self::assertSame([self::VDC . '/gateway-1'], array_column($rows, 'key'));
+    }
+
+    /** The provider LAN list cannot authorize arbitrary strings as numeric VPN attachment IDs. */
+    public function testRejectsANonnumericLanEvenWhenPresentInTheInventory(): void
+    {
+        $item = self::wireGuard();
+        $item['properties']['connections'][0]['lanId'] = 'synthetic-lan';
+        $report = (new Inventory(static fn () => ['totalCount' => 1, 'items' => [$item]]))
+            ->collect(self::plan('/wireguardgateways'));
+        $this->expectExceptionMessage('unresolved or duplicate LAN connection');
+        VpnInventory::gateways($report['scopes'][0], [self::VDC => true], [self::VDC => ['synthetic-lan' => true]]);
     }
 
     public function testProjectsOnlyGatewayFieldsAndKeepsAddressRolesAndPrefixes(): void
@@ -49,7 +149,8 @@ final class VpnInventoryTest extends TestCase
         self::assertSame('203.0.113.11', $rows[0]['endpoint']);
         self::assertSame(['172.16.0.1' => 30, '2001:db8::6' => 64], $rows[0]['interface']);
         self::assertSame([2 => ['10.20.0.8' => 24, '2001:db8:20::8' => 64]], $rows[0]['attachments']);
-        self::assertSame('AVAILABLE', $rows[0]['fields']['ionos_status']);
+        self::assertSame('AVAILABLE', $report['scopes'][0]['items'][0]['attributes']['providerStatus']);
+        self::assertArrayNotHasKey('ionos_status', $rows[0]['fields']);
         self::assertSame(51820, $rows[0]['fields']['listen_port']);
     }
 

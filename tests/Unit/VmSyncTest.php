@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector\Tests\Unit;
+
+use BR\IonosCloud\Collector\Inventory;
+use BR\IonosCloud\Collector\InventoryError;
+use BR\IonosCloud\Collector\VmInventory;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../../collectors/src/Run.php';
+
+final class VmSyncTest extends TestCase
+{
+    private const VDC = '75e9542b-a995-4e65-afad-27cd64ba18da';
+    private const OTHER = '54a4aa66-9a8e-4bd9-8086-678e4247a80e';
+    private const SERVER = '7dafe90e-5696-4bfb-bddf-69923e126a79';
+    private const PATH = '/datacenters/' . self::VDC . '/servers';
+
+    public function testInventoryReadsAuthoritativeServerPropertiesAndIsolatesIncompletePage(): void
+    {
+        $options = ['offset' => true, 'serverSync' => true];
+        $get = static function ($base, $path, $query): array {
+            if ($path === '/datacenters') {
+                return ['items' => [['id' => self::VDC], ['id' => self::OTHER]]];
+            }
+            if ($path === self::PATH && $query['offset'] === 1) {
+                throw new InventoryError('synthetic_page_failure');
+            }
+            return ['items' => [['id' => self::SERVER, 'type' => 'server', 'ram' => 4096,
+                'properties' => ['type' => 'CUBE', 'name' => 'Fixture server', 'cores' => 4]]],
+                'totalCount' => $path === self::PATH ? 2 : 1];
+        };
+        $inventory = new Inventory($get, 1);
+        $report = $inventory->collect(['compute' => ['bases' => ['https://api.example.test'],
+            'resources' => ['/datacenters' => ['offset' => false], VmInventory::TEMPLATE => $options]]]);
+        $errors = [];
+        $rows = VmInventory::rows($report,
+            [['provider_resource_id' => self::VDC, 'org_id' => 5], ['provider_resource_id' => self::OTHER, 'org_id' => 5]],
+            static function ($error) use (&$errors): void { $errors[] = $error; });
+        self::assertStringContainsString('synthetic_page_failure', $errors[0]);
+        self::assertCount(1, $rows);
+        $vm = $rows[0];
+        self::assertSame(self::OTHER . '/' . self::SERVER, $vm['primary_key']);
+        self::assertSame(self::OTHER, $vm['virtualhost_id']);
+        self::assertSame(self::SERVER, $vm['provider_resource_id']);
+        self::assertArrayNotHasKey('ionos_server_id', $vm);
+        self::assertArrayNotHasKey('ionos_vdc_id', $vm);
+        self::assertSame('production', $vm['status']);
+        self::assertSame('CUBE', $vm['ionos_server_type']);
+        self::assertSame('4', $vm['cpu']);
+        self::assertNull($vm['ram']);
+    }
+
+    /** The source can only distinguish incoming names within the same host and customer. */
+    public function testTwoDifferentServersCannotClaimOneNameInTheSameCloud(): void
+    {
+        $scope = ['product' => 'compute', 'template' => VmInventory::TEMPLATE,
+            'path' => self::PATH, 'complete' => true, 'items' => [
+                ['id' => self::SERVER, 'attributes' => ['name' => 'Reserved VM', 'type' => 'ENTERPRISE']],
+                ['id' => self::OTHER, 'attributes' => ['name' => 'reserved vm', 'type' => 'ENTERPRISE']],
+            ]];
+        $errors = [];
+        $rows = VmInventory::rows(['scopes' => [$scope]], [['provider_resource_id' => self::VDC, 'org_id' => 5]],
+            static function (string $error) use (&$errors): void { $errors[] = $error; });
+        self::assertSame([], $rows);
+        self::assertCount(1, $errors);
+        self::assertStringContainsString('same name in this VDC', $errors[0]);
+    }
+
+    /** The source definition leaves matching, creation and field updates to iTop. */
+    public function testNativeVmSourcePolicy(): void
+    {
+        $path = __DIR__ . '/../../collectors/VmCollector.json';
+        $source = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('VirtualMachine', $source['scope_class']);
+        self::assertSame('use_attributes', $source['reconciliation_policy']);
+        self::assertSame('create', $source['action_on_zero']);
+        self::assertSame('update', $source['action_on_one']);
+        self::assertSame('error', $source['action_on_multiple']);
+        self::assertSame('$full_load_interval$', $source['full_load_periodicity']);
+        self::assertSame('update', $source['delete_policy']);
+        self::assertSame('status:obsolete', $source['delete_policy_update']);
+        $attributes = array_column($source['attribute_list'], null, 'attcode');
+        foreach (['provider_resource_id', 'ionos_server_type', 'virtualhost_id', 'org_id', 'cpu', 'ram', 'name', 'status'] as $code) {
+            self::assertSame('1', $attributes[$code]['update'], $code);
+            self::assertSame('master_locked', $attributes[$code]['update_policy'], $code);
+        }
+        self::assertArrayNotHasKey('ionos_server_id', $attributes);
+        $matches = array_filter($source['attribute_list'], static fn (array $field): bool => $field['reconcile'] === '1');
+        self::assertEqualsCanonicalizing(['virtualhost_id', 'org_id', 'name'], array_column($matches, 'attcode'));
+        self::assertNotContains('ionos_vdc_id', array_column($source['attribute_list'], 'attcode'));
+        self::assertNotContains('ionos_source_key', array_column($source['attribute_list'], 'attcode'));
+    }
+}

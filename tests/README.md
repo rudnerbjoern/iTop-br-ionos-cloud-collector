@@ -2,7 +2,7 @@
 
 From the repository root, run `composer install` with PHP 8.3, then
 `composer test` to run the offline PHPUnit suite. To run a single test class,
-use `composer test -- --filter CloudIpLinkSyncTest`. The existing
+use `composer test -- --filter VdcMappingTest`. The existing
 `php tests/run.php` entry point also runs this suite.
 Synthetic fixtures cover numeric and opaque pagination, duplicate resources,
 missing permissions, empty results, partial parents, native VDC relationship
@@ -21,32 +21,45 @@ It tests the generic model and the IONOS add-on in four combinations with
 and without TeemIP, using synthetic VDCs, overlapping IDs and test credentials.
 The IPv6 allocation scenarios cover prefix changes, explicit release and
 preservation of manually assigned IP objects, including a manual link to the exact reported block.
+Use `-Variant Both -AllocationOnly` to run the focused allocation scenarios with and without TeemIP.
 
 The NAT fixtures in [nat-import.php](nat-import.php) create a gateway with
 two public addresses and the private host `192.0.2.33/25` on LAN 1. Repeated
-imports exercise a rename, a prefix change, a manual public assignment and,
-with TeemIP, creation and reuse of IPAM hosts and preservation of a manually changed reference. A denied NAT list verifies that an
-incomplete inventory cannot retire records. A complete withdrawal verifies
-that a gateway survives while a manual assignment still needs it.
+imports check native replica keys, adoption of a matching reservation, renames,
+prefix changes and retention of unrelated manual assignments. With TeemIP,
+they also check creation and reuse of scoped IPv4 and IPv6 hosts. A denied
+NAT list must leave the previous inventory intact. A complete empty list
+retains gateways and assignments according to the native source policy.
+Use `-Variant Both -NatOnly` to run the focused integration in both modes.
 
 Use `composer test -- --filter Nat` for focused offline checks of NAT
 inventory validation, IP preparation and NAT assignment reconciliation with both models.
 
+The [VM fixture](vm-import.php) runs the real Base command against native
+synchronization sources. It checks initial adoption and creation, stable scoped
+source keys, rename, existing relationships and omitted metrics. An incomplete
+VDC listing also prevents a pending replica from changing its VM. Duplicate
+source names and ambiguous target reservations each have a failure case.
+Use `-Variant Bridge -VmOnly` or `-Variant Bare -VmOnly` to run this fixture
+after its Cloud prerequisites.
+
 The same [network load balancer fixture](nlb-import.php) runs in the `Bare`
-and `Bridge` variants. It verifies both LAN roles, two listener addresses,
-two backend addresses with prefixes, stable IDs on repeat import, a rename and
-address replacement, a manual assignment and a denied inventory fetch. The
-bridge variant also checks TeemIP host reuse and retention after withdrawal.
-Use `-Variant Both` to run these two variants alone, or
-`composer test -- --filter Nlb` for offline checks.
+and `Bridge` variants. It checks adoption of existing CIs, independent replicas
+for identical load balancer IDs in two VDCs, LAN roles, renames, prefix updates
+and retention of omitted assignments and unrelated manual rows. A failed fetch
+must preserve both VDC inventories. With TeemIP, it exercises IPv4 and IPv6
+hosts and a public address shared with a NAT gateway.
+Use `-Variant Both -NlbOnly` for the load balancer fixture. Add `-NatOnly` to
+run the NAT fixture in the same installations. Use `composer test -- --filter Nlb`
+for offline checks.
 
 The [VPN fixture](vpn-import.php) runs the regional HTTPS lists against the
-installed iTop target in the same two variants. It checks public endpoints,
-LAN-side host and prefix pairs, WireGuard interface addresses, duplicate source
-IDs in different protocols, duplicate LAN IDs in different Clouds, repeat
-imports, a rename and manual ownership. It simulates a second-page failure and
+installed iTop target in the same two variants. It checks the IPsec and WireGuard
+source classes, reservation adoption, public endpoints, LAN-side addresses and
+prefixes, WireGuard interface addresses and VDC-scoped replica keys. Repeated
+imports exercise regional and protocol failures, a rename and retention of missing and manual entries. It simulates a second-page failure and
 an unresolved LAN while a complete list for the other protocol reconciles.
-Run `composer test -- --filter Vpn` for focused offline checks.
+Use `-Variant Both -VpnOnly` for both Docker targets, and `composer test -- --filter Vpn` for focused offline checks.
 
 ## NAT model upgrade
 
@@ -59,7 +72,7 @@ Include the normal Base and bridge-mode inputs. From the candidate revisions,
 copy the three model module directories and `collectors` into
 `.dev/tests/nat-upgrade-inputs/`. Run the test package in both `Bare` and
 `Bridge`. The fixture imports NAT using the baseline collector, takes an
-ID and ownership snapshot, installs the candidate modules through unattended
+identity and reference snapshot, installs the candidate modules through unattended
 iTop Setup, and checks the snapshot in a new process before and after
 rerunning NAT with the candidate collector.
 
