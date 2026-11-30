@@ -74,14 +74,13 @@ require_once __DIR__ . '/src/VdcSync.php';
 require_once __DIR__ . '/src/VdcCollector.php';
 require_once __DIR__ . '/src/LanSync.php';
 require_once __DIR__ . '/src/LanCollector.php';
-require_once __DIR__ . '/src/CloudIpLinkSync.php';
-require_once __DIR__ . '/src/LinkRestClient.php';
+require_once __DIR__ . '/src/VdcIpv6AllocationCollector.php';
 require_once __DIR__ . '/src/NatInventory.php';
-require_once __DIR__ . '/src/NatSync.php';
-require_once __DIR__ . '/src/NatIpResolver.php';
+require_once __DIR__ . '/src/NatCollectors.php';
+require_once __DIR__ . '/src/NetworkIpSources.php';
 require_once __DIR__ . '/src/NlbInventory.php';
-require_once __DIR__ . '/src/NlbSync.php';
-require_once __DIR__ . '/src/VpnSync.php';
+require_once __DIR__ . '/src/NlbCollectors.php';
+require_once __DIR__ . '/src/VpnCollectors.php';
 require_once __DIR__ . '/src/VmCollector.php';
 
 $org = filter_var(Utils::GetConfigurationValue('ionos_org_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
@@ -100,7 +99,7 @@ if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
 }
 register_shutdown_function(static function () use ($lock): void { fclose($lock); });
 
-$client = new LinkRestClient();
+$client = new \RestClient();
 $capabilities = VdcSync::targetCapabilities($client->Get(...));
 $resolver = new VdcResolver($client->Get(...));
 $resolver->organization($org);
@@ -111,9 +110,10 @@ if ($contract !== '' && !ctype_digit($contract)) {
     throw new RuntimeException('Invalid IONOS contract number.');
 }
 $sourceScope = "org $org - provider $provider" . ($contract === '' ? '' : " - contract $contract");
-$vdcs = $lans = [];
+$vdcs = $lans = $gateways = $balancers = [];
 $servers = $serverErrors = [];
-$syncLinks = $syncNatIpv4 = $syncNatIpv6 = $syncNat = $syncNlb = $syncVpn = null;
+$vpnGateways = $vpnErrors = [];
+$useVpn = $configureOnly;
 $resolveCloud = static fn (string $uuid): int => $resolver->cloud($provider, $org, $uuid);
 if (!$configureOnly) {
     $report = Run::read(APPROOT, $config, true);
@@ -127,47 +127,40 @@ if (!$configureOnly) {
     }
     $compute['complete'] = true;
     $vdcs = VdcSync::rows($compute, $resolver, $org, $provider);
-    $servers = VmInventory::scopes($report, $vdcs, static function (string $error) use (&$serverErrors): void {
+    $servers = VmInventory::rows($report, $vdcs, static function (string $error) use (&$serverErrors): void {
         $serverErrors[] = $error;
     });
     $lans = LanSync::rows($compute, $vdcs);
     $gateways = NatInventory::gateways($compute, $vdcs);
     $balancers = NlbInventory::loadBalancers($compute, $vdcs, $lans);
-    $ipam = $capabilities['ipam'] ? new NatIpResolver($client->Get(...), $client->Create(...), $capabilities['ipv6']) : null;
-    $resolveIp = $ipam === null ? null : $ipam->resolve(...);
-    $store = new InventoryStore($client->Get(...), $client->Create(...), $client->updateInventoryRecord(...),
-        $client->deleteInventoryRecord(...));
-    $nat = new NatSync($store, "IONOS NAT - $sourceScope", $resolveIp);
-    $nlb = new NlbSync($store, "IONOS NLB - $sourceScope", $resolveIp);
-    if ($resolveIp !== null) {
-        $syncNatIpv4 = static fn () => $nat->prepareAddresses($gateways, $resolveCloud, 4);
-        if ($capabilities['ipv6']) {
-            $syncNatIpv6 = static fn () => $nat->prepareAddresses($gateways, $resolveCloud, 6);
-        }
-    }
-    $syncNat = static fn () => $nat->apply($gateways, $vdcs, $resolveCloud);
-    $syncNlb = static fn () => $nlb->apply($balancers, $vdcs, $resolveCloud);
-    $vpn = new VpnSync($store, $sourceScope, $org, $ipam);
-    if (in_array('vpn', $report['products'], true)) {
-        $syncVpn = static fn () => $vpn->apply($report, $vdcs, $lans, $resolveCloud,
-            static fn (string $message) => Utils::Log(LOG_ERR, $message));
-    }
-    if ($capabilities['ipam'] && $capabilities['ipv6']) {
-        $allocations = VdcSync::ipv6Allocations($report['scopes'][0]['items'], $resolver, $org);
-        $links = new CloudIpLinkSync($client->Get(...), $client->Create(...), $client->deleteLink(...));
-        $syncLinks = static fn () => $links->apply($allocations, $resolveCloud, "IONOS VDC IPv6 - $sourceScope");
-    }
+    $useVpn = in_array('vpn', $report['products'], true);
 }
-VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope", $syncLinks);
+VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope");
 LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
-VmCollector::setContext($servers, $serverErrors, "IONOS VMs - $sourceScope", $resolveCloud);
+VmCollector::setContext($servers, $serverErrors, "IONOS VMs - $sourceScope", $org, $provider);
 require_once __DIR__ . '/src/IonosCollectionPlan.php';
-NatIpv4Collector::setOperation($syncNatIpv4);
-NatIpv6Collector::setOperation($syncNatIpv6);
-NatGatewayCollector::setOperation($syncNat);
-NlbCollector::setOperation($syncNlb);
-VpnCollector::setOperation($syncVpn);
-IonosCollectionPlan::$useVpn = $syncVpn !== null || $configureOnly;
+NatSources::setContext($gateways, $sourceScope, $org, $provider, $capabilities['ipam']);
+NlbSources::setContext($balancers, $sourceScope, $org, $provider, $capabilities['ipam']);
+IonosCollectionPlan::$useVpn = $useVpn;
 IonosCollectionPlan::$useIpam = $capabilities['ipam'];
 IonosCollectionPlan::$useIpv6 = $capabilities['ipv6'];
 Orchestrator::UseCollectionPlan(IonosCollectionPlan::class);
+$plan = IonosCollectionPlan::GetPlan();
+$enabled = array_column($plan->GetSortedLaunchSequence(), 'enable', 'name');
+if ($capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosVdcIpv6AllocationCollector'] ?? 'no') === 'yes') {
+    $allocations = $configureOnly ? [] : VdcSync::ipv6Allocations($report['scopes'][0]['items'], $resolver, $org);
+    \BRIonosVdcIpv6AllocationCollector::setContext($allocations, "IONOS VDC IPv6 - $sourceScope", $org, $provider);
+}
+if ($plan->lastVpnSource !== null) {
+    if (!$configureOnly) {
+        $protocols = array_keys(array_filter(VpnSources::GATEWAY_COLLECTORS, static fn ($name) => ($enabled[$name] ?? 'no') === 'yes'));
+        $vpnGateways = VpnInventory::snapshot($report, $vdcs, $lans,
+            static function (string $error) use (&$vpnErrors): void { $vpnErrors[] = $error; }, $protocols);
+    }
+    VpnSources::setContext($vpnGateways, $sourceScope, $org, $provider, $capabilities['ipam']);
+    VpnTargetScopes::configure($vpnGateways, $org, $provider, $capabilities['ipam'], $capabilities['ipv6'], $enabled);
+    VpnSources::reportErrorsAfter($plan->lastVpnSource, $vpnErrors);
+}
+if ($capabilities['ipam']) {
+    NetworkIpSources::setContext($gateways, $balancers, $sourceScope, $org, $provider, $capabilities['ipv6'], $enabled, $vpnGateways);
+}

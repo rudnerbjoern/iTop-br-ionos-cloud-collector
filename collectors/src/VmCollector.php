@@ -1,131 +1,100 @@
 <?php
 
+/** Import native VirtualMachine objects through Combodo Data Collector Base. */
+
 declare(strict_types=1);
 
-namespace BR\IonosCloud\Collector;
+namespace BR\IonosCloud\Collector {
+    use LookupTable;
+    use RuntimeException;
 
-use RestClient;
-use RuntimeException;
-use Throwable;
-use Utils;
+    require_once __DIR__ . '/InventorySyncCollector.php';
 
-require_once __DIR__ . '/InventorySyncCollector.php';
-require_once __DIR__ . '/VmSync.php';
-
-/** Configure the VM source in Base and reconcile only the rows authorized for this import. */
-final class VmCollector extends InventorySyncCollector
-{
-    private static array $scopes;
-
-    private static array $inventoryErrors;
-
-    private static \Closure $resolveCloud;
-
-    public static function setContext(array $scopes, array $errors, string $source, callable $resolveCloud): void
+    /** Stage provider rows and resolve their parent after the Cloud source has synchronized. */
+    abstract class VmCollectorBase extends InventorySyncCollector
     {
-        parent::setSnapshot([], $source);
-        self::$scopes = $scopes;
-        self::$inventoryErrors = $errors;
-        self::$resolveCloud = \Closure::fromCallable($resolveCloud);
-    }
+        /** @var list<string> Errors that make the shared VM snapshot incomplete. */
+        private static array $inventoryErrors;
+        private static int $organizationId;
+        private static int $providerId;
+        private LookupTable $clouds;
 
-    public function GetSynchroDataSourceDefinitionFile(): string
-    {
-        return dirname(__DIR__) . '/VmCollector.json';
-    }
-
-    protected function replicaKey(array $row): ?string
-    {
-        return isset($row['primary_key']) && ctype_digit($row['primary_key']) ? $row['primary_key'] : null;
-    }
-
-    public function Collect($iMaxChunkSize = 0): bool
-    {
-        // Decisions and CSV generation require the synchronized Cloud identities.
-        return true;
-    }
-
-    public function Synchronize($iMaxChunkSize = 0): bool
-    {
-        if ((int) $this->iSourceId < 1) {
-            throw new RuntimeException('The native IONOS VM synchronization source is unavailable.');
+        /**
+         * Supply the current snapshot and the organization scope for the Base parent lookup.
+         *
+         * @param list<array> $rows Native VM import rows.
+         * @param list<string> $errors Incomplete or ambiguous provider scopes.
+         */
+        public static function setContext(array $rows, array $errors, string $source, int $org, int $provider): void
+        {
+            parent::setSnapshot($errors === [] ? $rows : [], $source);
+            self::$inventoryErrors = $errors;
+            self::$organizationId = $org;
+            self::$providerId = $provider;
         }
-        $client = new RestClient();
-        foreach (self::$inventoryErrors as $error) {
-            Utils::Log(LOG_ERR, $error);
-        }
-        $sync = new VmSync($client->Get(...), $client->Create(...), self::$resolveCloud, $this->import(...),
-            static fn (string $error) => Utils::Log(LOG_ERR, $error));
-        if (array_filter(self::$scopes) !== []) {
-            $this->verifySource($client);
-        }
-        $sync->apply(self::$scopes, $this->sSourceName, (int) $this->iSourceId);
-        if (self::$inventoryErrors !== []) {
-            throw new RuntimeException('Some IONOS server listings could not be synchronized.');
-        }
-        return true;
-    }
 
-    private function verifySource(RestClient $client): void
-    {
-        $expected = json_decode($this->GetSynchroDataSourceDefinition(), true, flags: JSON_THROW_ON_ERROR);
-        try {
-            $result = $client->Get('SynchroDataSource', (int) $this->iSourceId);
-            $current = $result['objects']['SynchroDataSource::' . $this->iSourceId]['fields'] ?? null;
-            if (($result['code'] ?? null) !== 0 || !is_array($current) || !is_array($current['attribute_list'] ?? null)
-                || !RestClient::GetFullSynchroDataSource($current, $this->iSourceId)) {
-                throw new RuntimeException('Cannot read the native VM source policies.');
-            }
-        } catch (Throwable) {
-            throw new RuntimeException('Cannot verify the native VM synchronization source.');
+        /** Locate the managed attribute and reconciliation policies. */
+        public function GetSynchroDataSourceDefinitionFile(): string
+        {
+            return dirname(__DIR__) . '/VmCollector.json';
         }
-        foreach (['name', 'scope_class', 'scope_restriction', 'status', 'full_load_periodicity', 'delete_policy',
-            'reconciliation_policy', 'action_on_zero', 'action_on_one', 'action_on_multiple'] as $field) {
-            if ((string) ($current[$field] ?? null) !== (string) $expected[$field]) {
-                throw new RuntimeException("Unexpected VM synchronization source policy $field.");
+
+        /** A server's stable key includes its provider VDC identity. */
+        protected function replicaKey(array $row): ?string
+        {
+            return self::isVdcId($row['virtualhost_id']) && self::isVdcId($row['provider_resource_id'])
+                ? $row['virtualhost_id'] . '/' . $row['provider_resource_id'] : null;
+        }
+
+        /** SQL NULL in staging tells iTop to leave an unreported metric alone. */
+        public function AttributeIsNullified($sAttCode): bool
+        {
+            return in_array($sAttCode, ['cpu', 'ram'], true) || parent::AttributeIsNullified($sAttCode);
+        }
+
+        /** Resolve parent references in the Base preprocessing pass. */
+        protected function MustProcessBeforeSynchro(): bool
+        {
+            return true;
+        }
+
+        /** Limit visible parents to this source's provider and customer. */
+        protected function InitProcessBeforeSynchro(): void
+        {
+            $query = sprintf('SELECT Cloud WHERE provider_id = %d AND org_id = %d', self::$providerId, self::$organizationId);
+            $this->clouds = new LookupTable($query, ['provider_resource_id'], false);
+        }
+
+        /** Map the provider VDC UUID to the native virtualhost_id for each data row. */
+        protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
+        {
+            if (!$this->clouds->Lookup($aLineData, ['virtualhost_id'], 'virtualhost_id', $iLineIndex)) {
+                throw new RuntimeException('Cannot resolve the VM parent Cloud in the configured provider and organization.');
             }
         }
-        $wanted = array_column($expected['attribute_list'], null, 'attcode');
-        $seen = [];
-        foreach ($current['attribute_list'] as $attribute) {
-            $code = $attribute['attcode'];
-            if (isset($seen[$code]) || !empty($attribute['reconcile'])
-                || (bool) $attribute['update'] !== isset($wanted[$code])
-                || (isset($wanted[$code]) && array_diff_assoc($wanted[$code], $attribute) !== [])) {
-                throw new RuntimeException("Unexpected VM synchronization attribute policy for $code.");
+
+        /** A confirmed empty VM inventory must also apply the native disappearance policy. */
+        protected function hasRowsToSynchronize(array $rows): bool
+        {
+            return true;
+        }
+
+        /** A source-wide execution can process pending replicas. Only execute with complete input. */
+        public function Synchronize($iMaxChunkSize = 0): bool
+        {
+            if (self::$inventoryErrors !== []) {
+                throw new RuntimeException(implode("\n", self::$inventoryErrors));
             }
-            $seen[$code] = true;
+            return parent::Synchronize($iMaxChunkSize);
         }
-        if (array_diff_key($wanted, $seen) !== []) {
-            throw new RuntimeException('The native VM synchronization source is missing managed attributes.');
-        }
+    }
+}
+
+namespace {
+    /** The Base uses the concrete class name for CSV filenames. */
+    final class BRIonosVmCollector extends \BR\IonosCloud\Collector\VmCollectorBase
+    {
     }
 
-    private function import(string $csv, int $expectedRows): void
-    {
-        $login = Utils::GetLoginMode();
-        try {
-            $response = self::CallItopViaHttp("/synchro/synchro_import.php?login_mode=$login", [
-                'data_source_id' => $this->iSourceId, 'synchronize' => '1', 'no_stop_on_import_error' => '0',
-                'output' => 'summary', 'charset' => 'UTF-8', 'separator' => ';', 'csvdata' => $csv,
-            ]);
-        } catch (Throwable) {
-            throw new RuntimeException('The native IONOS VM import request failed.');
-        }
-        $summary = strip_tags($response);
-        $counts = [];
-        foreach (['Created (before synchro)', 'Updated (before synchro)', 'Issues (before synchro)',
-            'Replicas touched since last synchro', 'Objects reconciliation errors', 'Objects update errors',
-            'Objects creation errors', 'Objects created'] as $field) {
-            if (!preg_match('/#' . preg_quote($field, '/') . ':\s*([0-9]+)\b/', $summary, $match)) {
-                throw new RuntimeException("The native VM import summary is missing $field.");
-            }
-            $counts[] = (int) $match[1];
-        }
-        [$created, $updated, $issues, $seen, $reconciliationErrors, $updateErrors, $creationErrors, $objectsCreated] = $counts;
-        if ($created + $updated !== $expectedRows || $seen !== $expectedRows || $issues || $reconciliationErrors
-            || $updateErrors || $creationErrors || $objectsCreated) {
-            throw new RuntimeException('iTop did not process exactly the expected VMs in the native import.');
-        }
-    }
+    class_alias(BRIonosVmCollector::class, 'BR\IonosCloud\Collector\VmCollector');
 }

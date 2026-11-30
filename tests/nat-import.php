@@ -1,5 +1,5 @@
 <?php
-/** Exercise NAT inventory through the real Base CLI and the installed iTop REST API. */
+/** Exercise native NAT synchronization through the real Base CLI on an installed iTop. */
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;
@@ -19,7 +19,17 @@ function natFixtureObject(string $class, array $fields): int
     return (int) $object->GetKey();
 }
 
-/** Test imports, manual ownership, scoped IPAM matches, retries and withdrawal. */
+/** Check which fields iTop locks through a reservation's native replica. */
+function verifyGatewayFieldLocks(\DBObject $object, array $fields, bool $locked): void
+{
+    foreach ($fields as $code) {
+        $reasons = [];
+        $flags = $object->GetSynchroReplicaFlags($code, $reasons);
+        verify((($flags & OPT_ATT_SLAVE) !== 0) === $locked, 'Unexpected synchronization lock for '.get_class($object).'.'.$code);
+    }
+}
+
+/** Test adoption, native replicas, scoped IPAM matches, retries and retention. */
 function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $org, bool $bridge): void
 {
     $natUuid = 'f0ea7840-01e1-428e-ac33-e33b99cd4971';
@@ -67,17 +77,47 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
         $properties['lans'][0]['gatewayIps'][] = '2001:db8:abcd:3412::1234/64';
         $v6Lookup = "SELECT IPv6Address WHERE org_id = :org AND ip_text = '2001:0db8:abcd:3412:0000:0000:0000:1234'";
         // The collector must create the private hosts and the second public host.
-        $manualIp = natFixtureObject('IPv4Address', ['org_id'=>$org, 'ip'=>'203.0.113.12', 'subnet_id'=>$publicSubnet]);
-        $alternateIp = natFixtureObject('IPv4Address', ['org_id'=>$org, 'ip'=>'203.0.113.13', 'subnet_id'=>$publicSubnet]);
+        natFixtureObject('IPv4Address', ['org_id'=>$org, 'ip'=>'203.0.113.12', 'subnet_id'=>$publicSubnet]);
+        natFixtureObject('IPv4Address', ['org_id'=>$org, 'ip'=>'203.0.113.13', 'subnet_id'=>$publicSubnet]);
+        $alternateIp = natFixtureObject('IPv4Address', ['org_id'=>$org, 'ip'=>'203.0.113.14', 'subnet_id'=>$publicSubnet]);
     }
+    foreach (['CloudNatGateway', 'CloudNatGatewayLan', 'CloudNatGatewayLanAddress', 'CloudNatGatewayPublicAddress'] as $class) {
+        verify(!MetaModel::IsValidAttCode($class, 'ionos_source_key'), "Native NAT ownership belongs on the replica for $class.");
+    }
+    $parent = MetaModel::GetObject('Cloud', $cloud);
+    foreach ([4, 6] as $family) {
+        $hostSource = new DBObjectSet(DBObjectSearch::FromOQL('SELECT SynchroDataSource WHERE name = :name'), [], [
+            'name' => "IONOS NAT IPv$family addresses - org $org - provider ".$parent->Get('provider_id'),
+        ]);
+        verify($hostSource->Count() === (int) $bridge, 'Native TeemIP host sources must follow the installed modules.');
+    }
+    $other = one('SELECT Cloud WHERE provider_resource_id = :vdc AND org_id = :org AND provider_id = :provider',
+        ['vdc' => SECOND_VDC, 'org' => $org, 'provider' => $parent->Get('provider_id')]);
+    setEndpoint($dir, '/datacenters/'.SECOND_VDC.'/natgateways', [['id' => $natUuid, 'type' => 'natgateway',
+        'properties' => ['name' => 'Gateway in second VDC', 'publicIps' => [], 'lans' => []]]]);
+    $reserved = natFixtureObject('CloudNatGateway', ['org_id' => $org, 'cloud_id' => $cloud,
+        'provider_resource_id' => $natUuid, 'name' => 'Reserved NAT gateway']);
+    $lockedFields = ['cloud_id', 'provider_resource_id', 'org_id', 'name'];
+    verifyGatewayFieldLocks(MetaModel::GetObject('CloudNatGateway', $reserved), $lockedFields, false);
     $publish($properties);
     runCollector($dir, true);
     $gateway = one($gatewayLookup, ['cloud'=>$cloud, 'resource'=>$natUuid]);
     $gid = (int) $gateway->GetKey();
+    verifyGatewayFieldLocks($gateway, $lockedFields, true);
+    verify($gid === $reserved && $gateway->Get('name') === $properties['name'], 'Expected adoption of the reserved NAT gateway.');
     $retired = one($gatewayLookup, ['cloud'=>$cloud, 'resource'=>$retiredUuid]);
     $attachment = one('SELECT CloudNatGatewayLan WHERE nat_gateway_id = :g AND cloud_lan_id = :l', ['g'=>$gid, 'l'=>$lan]);
     $private = one($addressLookup, ['attachment'=>$attachment->GetKey(), 'host'=>$key('192.0.2.33')]);
     $public = one($publicLookup, ['gateway'=>$gid, 'host'=>$key('203.0.113.10')]);
+    $secondGateway = one($gatewayLookup, ['cloud' => $other->GetKey(), 'resource' => $natUuid]);
+    verify($secondGateway->GetKey() != $gid && $secondGateway->Get('name') === 'Gateway in second VDC',
+        'Identical gateway UUIDs in two VDCs must resolve to separate CIs.');
+    verifyNativeReplica('CloudNatGateway', (int) $secondGateway->GetKey(), SECOND_VDC."/$natUuid");
+    $gatewayKey = "$uuid/$natUuid";
+    verifyNativeReplica('CloudNatGateway', $gid, $gatewayKey);
+    verifyNativeReplica('CloudNatGatewayLan', (int) $attachment->GetKey(), "$gatewayKey/1");
+    verifyNativeReplica('CloudNatGatewayLanAddress', (int) $private->GetKey(), "$gatewayKey/1/192.0.2.33");
+    verifyNativeReplica('CloudNatGatewayPublicAddress', (int) $public->GetKey(), "$gatewayKey/203.0.113.10");
     verify((int) $private->Get('prefix_length') === 25 && $gateway->Get('public_addresses_list')->Count() === 2,
         'Expected two public addresses and the reported host prefix on the LAN.');
     if ($bridge) {
@@ -88,6 +128,9 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
             'A discovered IPv6 host must be created and linked in the VDC subnet.');
         $privateIp = $key('192.0.2.33');
         $createdIp = $key('203.0.113.11');
+        verifyNativeReplica('IPv4Address', $privateIp, "$org/$privateSubnet/192.0.2.33");
+        verifyNativeReplica('IPv4Address', $createdIp, "$org/$publicSubnet/203.0.113.11");
+        verifyNativeReplica('IPv6Address', $v6Key, "$org/$v6Subnet/2001:db8:abcd:3412::1234");
         verify((int) $public->Get('ipaddress_id') === $publicIp && (int) $private->Get('ipaddress_id') === $privateIp
             && (int) MetaModel::GetObject('IPv4Address', $privateIp)->Get('subnet_id') === $privateSubnet
             && (int) MetaModel::GetObject('IPv4Address', $createdIp)->Get('subnet_id') === $publicSubnet,
@@ -96,8 +139,9 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
         $public->DBUpdate();
     }
     $manual = natFixtureObject('CloudNatGatewayPublicAddress', ['nat_gateway_id'=>$gid, $field=>$key('203.0.113.12')]);
+    $adopted = natFixtureObject('CloudNatGatewayPublicAddress', ['nat_gateway_id'=>$gid, $field=>$key('203.0.113.13')]);
     $properties['name'] = 'Renamed fixture gateway';
-    $properties['publicIps'] = ['203.0.113.10','203.0.113.12'];
+    $properties['publicIps'] = ['203.0.113.10','203.0.113.13'];
     $properties['lans'][0]['gatewayIps'][0] = '192.0.2.33/26';
     $publish($properties);
     runCollector($dir, true);
@@ -108,16 +152,20 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
         && $updated->GetKey() == $private->GetKey() && (int) $updated->Get('prefix_length') === 26,
         'Expected an in-place rename and prefix update on repeated import.');
     $survivor = one($publicLookup, ['gateway'=>$gid, 'host'=>$key('203.0.113.12')]);
-    verify((int) $survivor->GetKey() === $manual && (string) $survivor->Get('ionos_source_key') === ''
-        && $current->Get('public_addresses_list')->Count() === ($bridge ? 3 : 2), 'An existing manual assignment must stay manual.');
+    $manualReplicas = new DBObjectSet(DBObjectSearch::FromOQL(
+        "SELECT SynchroReplica WHERE dest_class = 'CloudNatGatewayPublicAddress' AND dest_id = :id"), [], ['id'=>$manual]);
+    verify((int) $survivor->GetKey() === $manual && $manualReplicas->Count() === 0
+        && $current->Get('public_addresses_list')->Count() === 4, 'An unrelated manual assignment must stay unmanaged.');
+    verifyNativeReplica('CloudNatGatewayPublicAddress', $adopted, "$gatewayKey/203.0.113.13");
     if ($bridge) {
         verify((int) one($v6Lookup, ['org'=>$org])->GetKey() === $v6Key
             && one($addressLookup, ['attachment'=>$attachment->GetKey(), 'host'=>$v6Key])->GetKey() == $v6Assignment->GetKey(),
             'Repeated imports must reuse the same IPv6 host and its LAN assignment.');
+        $public->Reload();
+        verify((int) $public->Get('ipaddress_id') === $alternateIp,
+            'A bound native replica must preserve a manually reassigned IP reference.');
         verify((int) $updated->Get('ipaddress_id') === $privateIp,
             'Changing the reported prefix must keep the unique host associated with the VDC.');
-        $public->Reload();
-        verify((int) $public->Get('ipaddress_id') === $alternateIp, 'A manual IPAM reassignment was overwritten.');
     }
     setEndpoint($dir, "/datacenters/".SECOND_VDC."/natgateways", [], 403);
     $properties['name'] = 'Incomplete inventory';
@@ -131,16 +179,14 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
     verify(MetaModel::GetObject('CloudNatGatewayPublicAddress', $manual, false) !== null
         && MetaModel::GetObject('CloudNatGateway', $gid, false) !== null,
         'A withdrawn gateway with a manual child must retain that assignment.');
-    verify(MetaModel::GetObject('CloudNatGateway', $retired->GetKey(), false) === null,
-        'A withdrawn gateway with only imported addresses should be retired with its children.');
+    verify(MetaModel::GetObject('CloudNatGateway', $retired->GetKey(), false) !== null,
+        'The native ignore policy must retain a gateway absent from the next inventory.');
     if ($bridge) {
-        $preserved = one($publicLookup, ['gateway'=>$gid, 'host'=>$alternateIp]);
-        verify($preserved->GetKey() == $public->GetKey()
-            && $key('203.0.113.11') === $createdIp && $key('192.0.2.33') === $privateIp,
-            'Withdrawal must retain shared IPAM hosts and a manually reassigned reference.');
-
+        verify($key('203.0.113.11') === $createdIp && $key('192.0.2.33') === $privateIp,
+            'The native NAT sources must retain shared IPAM hosts.');
     }
     $privateSet = new DBObjectSet(DBObjectSearch::FromOQL($addressLookup), [], ['attachment'=>$attachment->GetKey(), 'host'=>$key('192.0.2.33')]);
-    verify($privateSet->Count() === 0, 'The withdrawn private assignment should be retired.');
-    echo "NAT import, prefix change, rename, manual ownership, repeat import and withdrawal passed.\n";
+    verify($privateSet->Count() === 1 && $privateSet->Fetch()->GetKey() == $private->GetKey(),
+        'An omitted private assignment must retain its identity.');
+    echo "Native NAT adoption, replica keys, rename, prefix changes, scoped IPs, retries and retention passed.\n";
 }

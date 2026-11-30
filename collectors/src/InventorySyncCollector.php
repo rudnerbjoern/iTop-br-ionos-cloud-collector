@@ -67,6 +67,14 @@ abstract class InventorySyncCollector extends Collector
         $context = self::$contexts[static::class] ?? throw new RuntimeException('IONOS synchronization context is missing.');
         $this->sSynchroDataSourceDefinitionFile = $this->GetSynchroDataSourceDefinitionFile();
         $definition = json_decode(file_get_contents($this->sSynchroDataSourceDefinitionFile), true, flags: JSON_THROW_ON_ERROR);
+        $intervalKey = $definition['full_load_periodicity'];
+        if (isset($aPlaceHolders[$intervalKey])) {
+            $seconds = filter_var($aPlaceHolders[$intervalKey], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($seconds === false) {
+                throw new RuntimeException('The full load interval must be a nonnegative number of seconds.');
+            }
+            $definition['full_load_periodicity'] = (string) $seconds;
+        }
         $definition['name'] = $context['name'];
         $definition['user_id'] = (int) ($aPlaceHolders['$synchro_user$'] ?? 0);
         $definition['notify_contact_id'] = (int) ($aPlaceHolders['$contact_to_notify$'] ?? 0);
@@ -113,10 +121,16 @@ abstract class InventorySyncCollector extends Collector
         if (!$this->collected) {
             throw new RuntimeException('IONOS synchronization requires a successful collection in this process.');
         }
-        if (self::$contexts[static::class]['rows'] !== [] && !parent::Synchronize($iMaxChunkSize)) {
+        if ($this->hasRowsToSynchronize(self::$contexts[static::class]['rows']) && !parent::Synchronize($iMaxChunkSize)) {
             throw new RuntimeException('IONOS synchronization failed.');
         }
         return true;
+    }
+
+    /** Execute the native source only when the current run has eligible rows. */
+    protected function hasRowsToSynchronize(array $rows): bool
+    {
+        return $rows !== [];
     }
 
     /**

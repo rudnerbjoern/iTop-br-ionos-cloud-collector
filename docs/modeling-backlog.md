@@ -1,44 +1,47 @@
 # IONOS inventory modeling backlog
 
-The shared arc42 architecture (ARC-1) and native virtual machines (VM-1) establish the base for **NET-1, network interfaces**, **VOL-1, block volumes**, and **DB-1, managed database services**, in that order. Start DB-1 with MariaDB, followed by PostgreSQL.
+**NET-1 (VM interfaces)** is the next modeling task, followed by **VOL-1 (block volumes)** and **DB-1 (managed databases)**. Start DB-1 with MariaDB, then PostgreSQL. The native VM import is implemented. The shared architecture exists and has a remaining review item.
 
 ## What is already available
 
-The collector imports VDCs as `Cloud`, their LANs, NAT gateways, network load balancers and VPN gateways. NAT includes public addresses and LAN attachments. Network load balancers include listener and backend LANs and their own addresses. IPsec and WireGuard gateways include public endpoints, LAN attachments and applicable interface addresses. The optional TeemIP bridge links supported addresses to IP objects. [Current import](../README.md#itop-target-and-synchronization)
+- **VDC and LAN.** The collector imports VDCs as native `Cloud` objects and LANs as `CloudLan` under their VDC. With the bridge and IPv6 Management, each observed VDC can have a native source for its /56 allocation. A matching manually created block link survives withdrawal.
+- **VM.** Native `VirtualMachine` objects appear under the hosting Cloud. A matching reservation can keep its iTop ID and existing relationships.
+- **Gateways and load balancers.** NAT includes public addresses, LAN attachments and LAN-side addresses. Network load balancers include listener and backend LANs and address assignments. IPsec and WireGuard use separate concrete classes and native sources. Both have public endpoints and LAN attachments. WireGuard also has interface addresses.
+- **TeemIP.** With the optional bridge, the network sources share IPv4 hosts and, when available, IPv6 hosts. Without the bridge, the supported gateway and load balancer address fields hold their literal values.
 
-The remaining items below are proposed work. The IDs are stable references for issue descriptions. The groups express a suggested order. Each item names a visible result and an acceptance example. A resource listed in the [read plan](../collectors/resources.json) can already appear in the local report while its iTop import is still open. Check the [resource catalog](resource-catalog.md) for source coverage and the [design](design.md) for mandatory attributes before choosing a new class.
+The [synchronization entry point](../collectors/main.php), [launch sequence](../collectors/params.distrib.xml) and [target configuration](../README.md#itop-target-and-synchronization) identify the active imports. `--configure_only` prepares the shared sources. VDC-specific allocation sources are initialized when the default import observes the VDC. The wider [read plan](../collectors/resources.json) supplies the standalone inventory report. The [synchronization selection](../collectors/src/Run.php) selects only the collection paths used by the active imports.
 
-## Next task
+## Existing architecture and VM implementation
 
 ### ARC-1 · Complete the shared cloud inventory architecture
 
-**Deliverable.** Document the architecture of the provider-neutral cloud model, its optional TeemIP bridge, the IONOS extension and the collector in the existing twelve English AsciiDoc chapters. Use the shared document in the cloud model repository as the source for all three projects. Verify descriptions against the model definitions, collector entry points, configuration and integration tests. Identify proposed designs such as the shared database service class as planned work. [Chapter index and build instructions](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/README.md)
+**Implemented.** The neutral model repository contains all twelve English arc42 chapters, embedded template help, a class index, collector phase and capability tables, and a renderer for the project and help editions. The chapters trace an IPsec gateway from the regional API through native synchronization to the installed gateway. The VM reservation decision is also maintained there. [Chapter index and build instructions](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/README.md)
 
-**Use the template help as the writing model.** For each chapter and applicable subsection, read its embedded `arc42help` guidance on content, motivation and form. Use its example tables, diagrams and scenarios to present the actual system. Keep the upstream help blocks intact and write project content outside them. For example, fill the stakeholder table with roles and their concerns, trace an incomplete import in the runtime view, and turn preservation of manual links into an observable quality scenario.
+**Remaining review.** Reconcile the class-index summary with the current XML. The checked-out neutral and IONOS modules define or extend 16 distinct class IDs, and the bridge brings the total to 17. The index introduction still quotes the earlier counts of 14 and 15. Review the chapters against their help blocks and record the results of the following checks.
 
-- **Chapters 1–4:** Describe stakeholder goals, constraints, business and technical context, and the reasons for the solution strategy. Show who supplies inventory, who maintains the CMDB, and which component reads or writes at each boundary.
-- **Chapters 5–8:** Show building blocks and their interfaces, a successful repeat import and a partial import, deployment with and without TeemIP, and the shared rules for identity, ownership and completeness. Trace one gateway and its address from an IONOS response to the iTop relationship visible to an operator.
-- **Chapters 9–12:** Record consequential decisions and their rationale, quality scenarios with verifiable outcomes, current risks and mitigations, and a glossary using the same terms as the model and collector.
-
-**Acceptance.** Review all twelve chapters against their own help blocks. Each applicable section must answer its architectural question with project-specific content. Where a subsection does not apply, explain why. Trace the gateway example across the context, building block, runtime and deployment views and check it against the implementation. Run `npm run docs:architecture` in the cloud model repository and open both HTML editions. Verify chapter navigation, diagrams and cross-references, and confirm that project content is visible in both editions and template guidance appears only in the help edition.
-
-## First modeling delivery
+- Check that chapters 1–4 identify the stakeholders, constraints, boundaries and solution strategy. Chapters 5–8 should trace the successful and partial gateway import, both deployment profiles and the rules for identity and ownership.
+- Check that chapters 9–12 distinguish implemented decisions from proposals such as DB-1 and describe observable quality scenarios, current risks and consistent terminology.
+- Build both editions with `npm run docs:architecture`. Check navigation, diagrams and cross-references in both outputs, with project content in each and template guidance only in the help edition.
 
 ### VM-1 · Virtual machines in their VDC
 
-The [default collector](../README.md#virtual-machines-and-reservations) imports
-native VMs under their Clouds and adopts uniquely matching unowned reservations
-in place. The [installed fixture](../tests/vm-import.php) checks VDC-local identity
-across renames, native ownership, preserved relationships, fields, and partial
-reads in the Bare and Bridge variants.
+**Implemented.** On first import iTop reconciles the VM name, customer and hosting Cloud. The replica key combines the VDC UUID and server UUID. The neutral `VirtualMachine.provider_resource_id` stores the server UUID, and `ionos_server_type` stores the IONOS type. A provider rename preserves the CI and existing interface links. Reported VMs enter `production`. After the full-load interval (seven days by default), a successful complete sync can mark a missing VM `obsolete`. A reappearing VM returns to `production` on the same CI. An incomplete server list stops the VM source. [Native source](../collectors/VmCollector.json) · [Reservation and lifecycle fixture](../tests/vm-import.php) · [Operator guide](../README.md#virtual-machines-and-reservations)
+
+The VM fixture uses a manually created logical interface to verify relationship preservation. Importing NICs from IONOS belongs to NET-1.
+
+## Next modeling deliveries
+
+All items from NET-1 onward describe open CMDB modeling or synchronization work. Their IDs and acceptance examples can be used in implementation issues. A read operation establishes source coverage. Check the [resource catalog](resource-catalog.md), [projected inventory attributes](../collectors/src/Inventory.php) and [iTop mapping analysis](design.md) before implementing an item.
 
 ### NET-1 · VM interfaces, LAN membership and addresses
 
+- **Available input.** The report collects `/datacenters/{datacenterId}/servers/{serverId}/nics`. It can project LAN, MAC and reported address fields. The default sync already imports the VM and LAN parents.
 - **Depends on** VM-1 and the existing LAN import. Map each server NIC to native `LogicalInterface`. Resolve its LAN number within its VDC. Preserve each reported address, family and supplied prefix. With TeemIP, resolve the host in the customer's matching address space.
 - **Accept when** a VM with two NICs on different LANs shows the correct LAN and reported IPv4 and IPv6 addresses on each NIC in the base model. Add a second VDC using the same LAN number and private address. Both VDCs must retain distinct NICs and LANs. With TeemIP, verify each host link resolves in the correct subnet or routing context. Remove the distinguishing context from the fixture and repeat the import. The reported address must remain visible on its NIC and the ambiguous host link must remain unresolved. [IP address management](design.md#ip-address-management)
 
 ### VOL-1 · Block volumes and VM attachments
 
+- **Available input.** The read plan collects both `/datacenters/{datacenterId}/volumes` and `/datacenters/{datacenterId}/servers/{serverId}/volumes`. The same volume can occur in both scopes.
 - **Depends on** the VDC import for volumes and VM-1 for attachments. Use the VDC volume list for identity and the server volume list for attachment. Record name, provider ID, capacity and tier when present. During design, check if the source can supply the storage system and LUN required by native `LogicalVolume`. If either is unknown, model a cloud volume under its VDC.
 - **Accept when** an attached volume and a detached volume are both visible under the VDC. Move the first volume to another VM. After import it retains its ID, its former attachment is gone and the detached volume is still present.
 
@@ -46,7 +49,7 @@ reads in the Bare and Bridge variants.
 
 **Model.** Use a shared, provider-neutral base class for managed database services wherever feasible. Check existing iTop classes first. Native `DBServer` requires a host through `SoftwareInstance.system_id`. For services whose backing host is hidden, a shared class derived from `FunctionalCI` in the generic cloud model is a candidate. Define customer organization, engine, provider resource ID and reported location once. Use the engine field to distinguish services. Introduce a subclass only for engine-specific attributes or relationships that need one. If an engine cannot use the common base, document the concrete constraint in its issue. [Existing iTop mapping analysis](design.md#other-managed-services)
 
-**Scope.** Use one issue per engine. Import clusters or replica sets and their reported backups or snapshots. Link individual databases where the API lists them and identifies the parent. For backups, require a cluster ID from the source that resolves to the parent in the customer's inventory. If the ID is missing or ambiguous, keep the backup's parent unresolved. The MariaDB and PostgreSQL backup records in the November 26, 2026 inventory contained only location and type as projected attributes. [Database inventory coverage](resource-catalog.md#databases-and-event-streaming)
+**Scope.** Use one issue per engine. Import clusters or replica sets and their reported backups or snapshots. Link individual databases where the API lists them and identifies the parent. For backups, resolve the parent from a verified cluster ID in the response or the explicit parent path. PostgreSQL v1 lists backups and databases under `/clusters/{clusterId}`. MariaDB and PostgreSQL v2 list backups separately. If the available attributes give only location and type, leave the parent unresolved. [Database inventory coverage](resource-catalog.md#databases-and-event-streaming)
 
 **Delivery order and acceptance by engine**
 
@@ -57,10 +60,10 @@ reads in the Bare and Bridge variants.
 
 ## Extend the network inventory
 
-Each item can start from a completed gateway, LAN or load balancer unless a dependency is listed.
+The read plan includes NAT rules, forwarding rules, target groups, VPN tunnels and peers, IP reservations, Private Cross Connect, security groups, classic load balancers and flow logs. These resources can appear in the standalone report. The current native sources handle gateway, LAN, load balancer and host inventory. The following items add their remaining relationships or new CI types.
 
 - **NLB-1 · Forwarding rules and targets.** Show listener IP, port, protocol, distribution algorithm and target IPs, ports and weights under each network load balancer. Accept a rule on port 443 with two targets on 8443. Remove one target and verify the rule, the other target and the load balancer's own backend addresses keep their identities.
-- **VPN-1 · IPsec tunnels and WireGuard peers.** Attach each tunnel or peer to its protocol-specific gateway and show its reported remote networks. Accept two gateways with overlapping remote prefixes. Removing a peer from one gateway affects only that peer. Use inventory fields that exclude keys and configuration exports.
+- **VPN-1 · IPsec tunnels and WireGuard peers.** Attach each tunnel or peer to its protocol-specific gateway and show its reported remote networks. Accept two gateways with overlapping remote prefixes. Removing a peer from one gateway affects only that peer. Use inventory fields that exclude keys and configuration exports. Verify the projection includes the remote networks required by this acceptance case.
 - **NAT-1 · NAT rules.** Show each rule under its gateway with its reported protocol, translation address and source or destination filters. Accept a rule referring to an external CIDR. Its filter remains readable and the customer's TeemIP allocations stay unchanged.
 - **NET-2 · Reserved IP pools.** Model a provider reservation and its member addresses. Reuse TeemIP objects when organization and address space resolve uniquely. Accept a reservation containing multiple addresses, one already referenced by a gateway. A repeat import preserves that host ID and its gateway link.
 - **NET-3 · Private Cross Connect.** Show the provider connection and its evidenced LAN endpoints. Accept two VDCs linked to the same connection. Removing one endpoint preserves the connection and its remaining endpoint.
@@ -70,6 +73,8 @@ Each item can start from a completed gateway, LAN or load balancer unless a depe
 - **LOG-1 · Flow log configurations.** Attach each configuration to its reported NIC, NAT gateway or load balancer as its parent model becomes available. Accept two parents with identically named configurations. Verify the destination and enabled state against the source for each.
 
 ## Compute, storage and managed services
+
+The read plan covers the resource families below. The [projection](../collectors/src/Inventory.php) selects fields explicitly. For example, DNS record contents and certificate validity dates are outside the current projection. Define the fields needed by each acceptance case before adding a native source.
 
 - **VM-2 · Auto Scaling groups and GPUs.** Depends on VM-1. Link scaling group members to existing VMs and record reported GPU attachments on their servers. Accept a VM observed in both the compute and scaling APIs as one CI. A membership change preserves the VM.
 - **VOL-2 · Snapshots, private images and mounted media.** Builds on VOL-1 and VM-1. Track customer snapshots and images, source volume references when supplied, and server media attachments. Accept a detached snapshot and one private image mounted by two servers. Unmounting the image on one server preserves the image.
@@ -85,7 +90,7 @@ Each item can start from a completed gateway, LAN or load balancer unless a depe
 
 ## Work that needs another inventory source
 
-- **S3-1 · Customer buckets.** The current management adapter lists regions. Add a read-only S3 bucket inventory first, then model bucket identity and ownership. Accept two customer buckets and a run without bucket-list permission. The latter leaves the known bucket inventory intact.
+- **S3-1 · Customer buckets.** The current management adapter lists regions. Add an S3 bucket-list reader with S3 credentials first, then model bucket identity and ownership. Accept two customer buckets and a run without bucket-list permission. The latter leaves the known bucket inventory intact.
 - **APP-1 · Running Kubernetes workloads.** After K8S-1, add a scoped Kubernetes workload reader. Link an observed deployment to its namespace, cluster and, where resolved, image digest from REG-1. Accept the same deployment name in two namespaces and verify two identities.
 
 Provider locations, hardware templates, public images, supported engine versions and AI Model Hub entries serve as reference data. Backup plans, protected workloads and recovery activity need separate backup-service evidence before they can be added to the backlog as implementation issues.
@@ -93,5 +98,5 @@ Provider locations, hardware templates, public images, supported engine versions
 ## Taking an item into implementation
 
 1. Open a collector issue with the backlog ID, selected read paths, parent scope, proposed iTop classes and acceptance example. Record which fields the inventory report already projects and which must be added.
-2. Put reusable classes and relationships in the [generic cloud model](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel), provider fields in the [IONOS extension](https://github.com/rudnerbjoern/iTop-br-ionos-cloud-datamodel), and API reads and reconciliation in this collector. An item that can use existing classes may need only a collector change.
+2. Put reusable classes and relationships in the [generic cloud model](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel), provider fields in the [IONOS extension](https://github.com/rudnerbjoern/iTop-br-ionos-cloud-datamodel), and provider reads, row preparation and native source definitions in this collector. The iTop synchronization engine reconciles and writes the submitted rows. An item that can use existing classes may need only a collector change.
 3. Run the acceptance example twice and compare object and link IDs. Exercise an incomplete source list and a manual record in the same scope. For address work, verify the base model and the TeemIP bridge. Record the tested commits and the visible result in the issue, then link the completed issue from this backlog.

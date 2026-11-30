@@ -32,6 +32,10 @@
          Empty falls back to itop_login. contact_to_notify is an existing contact's email. -->
     <synchro_user/>
     <contact_to_notify/>
+    <!-- Full load interval for all synchronization sources, in seconds (seven days by default). -->
+    <json_placeholders type="hash">
+        <full_load_interval>604800</full_load_interval>
+    </json_placeholders>
     <max_chunk_size>1000</max_chunk_size>
     <itop_synchro_timeout>600</itop_synchro_timeout>
     <stop_on_synchro_error>yes</stop_on_synchro_error>
@@ -61,6 +65,11 @@
             <rank>2</rank>
         </collector>
         <collector>
+            <name>BRIonosVdcIpv6AllocationCollector</name>
+            <enable>yes</enable>
+            <rank>3</rank>
+        </collector>
+        <collector>
             <name>BRIonosNatIpv4Collector</name>
             <enable>yes</enable>
             <rank>7</rank>
@@ -73,6 +82,21 @@
         <collector>
             <name>BRIonosNatGatewayCollector</name>
             <enable>yes</enable>
+            <rank>19</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNatGatewayLanCollector</name>
+            <enable>yes</enable>
+            <rank>20</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNatGatewayPublicAddressCollector</name>
+            <enable>yes</enable>
+            <rank>21</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNatGatewayLanAddressCollector</name>
+            <enable>yes</enable>
             <rank>22</rank>
         </collector>
         <collector>
@@ -81,14 +105,44 @@
             <rank>23</rank>
         </collector>
         <collector>
-            <name>BRIonosVpnCollector</name>
+            <name>BRIonosNlbListenerAddressCollector</name>
             <enable>yes</enable>
             <rank>24</rank>
         </collector>
         <collector>
-            <name>BRIonosVmCollector</name>
+            <name>BRIonosNlbBackendAddressCollector</name>
             <enable>yes</enable>
             <rank>25</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVpnIpsecGatewayCollector</name>
+            <enable>yes</enable>
+            <rank>26</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVpnWireGuardGatewayCollector</name>
+            <enable>yes</enable>
+            <rank>27</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVpnLanCollector</name>
+            <enable>yes</enable>
+            <rank>28</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVpnLanAddressCollector</name>
+            <enable>yes</enable>
+            <rank>29</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVpnInterfaceAddressCollector</name>
+            <enable>yes</enable>
+            <rank>30</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVmCollector</name>
+            <enable>yes</enable>
+            <rank>31</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>

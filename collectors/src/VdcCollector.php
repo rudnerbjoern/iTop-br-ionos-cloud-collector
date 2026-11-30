@@ -10,18 +10,14 @@ namespace BR\IonosCloud\Collector {
     /** Supply a VDC snapshot with the attributes installed on the target. */
     abstract class VdcCollectorBase extends InventorySyncCollector
     {
-        /** @var \Closure|null Apply source-owned IP associations once all parent Clouds exist. */
-        private static ?\Closure $syncLinks = null;
-
         /**
          * Accept a fully validated VDC snapshot or a configuration-only context.
          *
          * @param list<array<string,string|int|null>> $rows Resolved rows for the selected VDCs.
          */
-        public static function setContext(array $rows, string $sourceName, ?\Closure $syncLinks = null): void
+        public static function setContext(array $rows, string $sourceName): void
         {
             parent::setSnapshot($rows, $sourceName);
-            self::$syncLinks = $syncLinks;
         }
 
         /** Use the stable VDC UUID as its replica identity. */
@@ -34,16 +30,6 @@ namespace BR\IonosCloud\Collector {
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             return dirname(__DIR__) . '/VdcCollector.json';
-        }
-
-        /** Reconcile individual IPv6 links only after every VDC was synchronized successfully. */
-        public function Synchronize($iMaxChunkSize = 0): bool
-        {
-            parent::Synchronize($iMaxChunkSize);
-            if (self::$syncLinks !== null) {
-                (self::$syncLinks)();
-            }
-            return true;
         }
     }
 }

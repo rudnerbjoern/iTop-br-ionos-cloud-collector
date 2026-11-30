@@ -1,6 +1,16 @@
 <#
 .SYNOPSIS
 Checks the collector against a generic-only installation and IONOS installations with and without the IPv6 bridge.
+.PARAMETER AllocationOnly
+Run the VDC IPv6 allocation fixture, including native link reconciliation with TeemIP.
+.PARAMETER VmOnly
+Run the VM synchronization fixture after provisioning its Cloud dependencies.
+.PARAMETER NatOnly
+Run only the NAT source fixture after provisioning its Cloud and LAN dependencies.
+.PARAMETER NlbOnly
+Run the load balancer fixture after provisioning its Cloud and LAN dependencies. Combine with NatOnly to exercise both network imports.
+.PARAMETER VpnOnly
+Run the regional VPN synchronization fixture after provisioning its Cloud and LAN dependencies.
 .PARAMETER BasePath
 Extracted, unconfigured Combodo Data Collector Base 1.5.1 sources.
 .PARAMETER DevelopmentPath
@@ -13,12 +23,19 @@ Sibling provider-neutral cloud data model repository, including the optional Tee
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$BasePath,
+    [switch]$AllocationOnly,
+    [switch]$VmOnly,
+    [switch]$NatOnly,
+    [switch]$NlbOnly,
+    [switch]$VpnOnly,
     [string]$DevelopmentPath = "$PSScriptRoot/../../itop-development-3-3",
     [string]$DatamodelPath = "$PSScriptRoot/../../iTop-br-ionos-cloud-datamodel",
     [ValidateSet('All', 'Generic', 'GenericBridge', 'Both', 'Bare', 'Bridge')][string]$Variant = 'All',
     [string]$CloudDatamodelPath = "$PSScriptRoot/../../iTop-br-cloud-datamodel"
 )
 $ErrorActionPreference = 'Stop'
+if ($VmOnly -and ($NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Select either the VM fixture or the network fixtures.' }
+if ($AllocationOnly -and ($VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Run the VDC IPv6 fixture separately.' }
 $base = (Resolve-Path -LiteralPath $BasePath).Path
 $development = (Resolve-Path -LiteralPath $DevelopmentPath).Path
 $model = (Resolve-Path -LiteralPath $CloudDatamodelPath).Path
@@ -27,6 +44,12 @@ $scratch = Join-Path $development ('.tmp/vdc-sync-' + [guid]::NewGuid().ToString
 $cloudBundle = Join-Path $scratch 'cloud-bundle'
 $inputs = Join-Path $cloudBundle '.dev'
 $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf", "$inputs/module"
+
+if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
+if ($VmOnly) { [IO.File]::WriteAllText("$inputs/vm-only", '1') }
+if ($NatOnly) { [IO.File]::WriteAllText("$inputs/nat-only", '1') }
+if ($NlbOnly) { [IO.File]::WriteAllText("$inputs/nlb-only", '1') }
+if ($VpnOnly) { [IO.File]::WriteAllText("$inputs/vpn-only", '1') }
 
 function Copy-RuntimeBundle([string]$Source, [string]$Destination) {
     $descriptorPath = Join-Path $Source 'extension.xml'
@@ -47,9 +70,9 @@ Copy-Item -LiteralPath "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse
 Copy-Item -LiteralPath "$base/conf/params.distrib.xml" -Destination "$inputs/base/conf"
 # Only the public runtime is needed. Local parameters, exports and tokens stay outside the fixture.
-Copy-Item -LiteralPath "$collector/collectors/main.php", "$collector/collectors/params.distrib.xml", "$collector/collectors/VdcCollector.json",
-    "$collector/collectors/LanCollector.json", "$collector/collectors/VmCollector.json",
+Copy-Item -LiteralPath "$collector/collectors/main.php", "$collector/collectors/params.distrib.xml",
     "$collector/collectors/src" -Destination "$inputs/module" -Recurse
+Get-ChildItem -LiteralPath "$collector/collectors" -Filter '*Collector*.json' -File | Copy-Item -Destination "$inputs/module"
 $variants = switch ($Variant) {
     'All' { 'Generic', 'Bare', 'Bridge', 'GenericBridge' }
     'Both' { 'Bare', 'Bridge' }

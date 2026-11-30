@@ -11,8 +11,8 @@ final class VmInventory
 {
     public const TEMPLATE = '/datacenters/{datacenterId}/servers';
 
-    /** Return native VM fields keyed by VDC UUID, reporting incomplete or malformed scopes. */
-    public static function scopes(array $report, array $vdcs, callable $reportError): array
+    /** Return native source rows and report any incomplete scope or ambiguous provider observations. */
+    public static function rows(array $report, array $vdcs, callable $reportError): array
     {
         $scopes = [];
         foreach ($report['scopes'] as $scope) {
@@ -30,7 +30,9 @@ final class VmInventory
                 $reportError("Incomplete IONOS server listing for VDC $vdcId ($status).");
                 continue;
             }
+            $hostId = strtolower($vdcId);
             $rows = [];
+            $names = [];
             try {
                 foreach ($scope['items'] as $item) {
                     $id = self::uuid($item['id']);
@@ -40,10 +42,16 @@ final class VmInventory
                     if ($id === null || $name === null || $type === null || isset($rows[$id])) {
                         throw new RuntimeException('Invalid or repeated server identity, name or type.');
                     }
+                    $matchName = mb_strtolower($name);
+                    if (isset($names[$matchName])) {
+                        throw new RuntimeException('Multiple IONOS servers have the same name in this VDC.');
+                    }
+                    $names[$matchName] = true;
                     $cpu = self::measurement($attributes['cores'] ?? null);
                     $ram = self::measurement($attributes['ram'] ?? null);
                     $rows[$id] = [
-                        'ionos_vdc_id' => self::uuid($vdcId), 'ionos_server_id' => $id, 'name' => $name,
+                        'primary_key' => $hostId . '/' . $id, 'virtualhost_id' => $hostId,
+                        'provider_resource_id' => $id, 'name' => $name, 'status' => 'production',
                         'ionos_server_type' => $type, 'cpu' => $cpu, 'ram' => $ram !== null ? "$ram MB" : null,
                         'org_id' => $vdc['org_id'],
                     ];
@@ -52,7 +60,7 @@ final class VmInventory
                 $reportError("Invalid IONOS server listing for VDC $vdcId. {$error->getMessage()}");
                 continue;
             }
-            $result[$vdcId] = array_values($rows);
+            array_push($result, ...array_values($rows));
         }
         return $result;
     }
@@ -65,7 +73,7 @@ final class VmInventory
 
     private static function property(mixed $value): ?string
     {
-        return is_string($value) && $value !== '' && trim($value) === $value
+        return is_string($value) && $value !== '' && $value !== '<NULL>' && trim($value) === $value
             && mb_strlen($value) <= 255 && !preg_match('/[\x00-\x1F\x7F]/', $value) ? $value : null;
     }
 

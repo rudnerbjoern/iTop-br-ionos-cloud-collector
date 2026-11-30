@@ -1,6 +1,6 @@
 <?php
 
-/** Exercise regional VPN lists through the actual Base CLI and installed iTop REST model. */
+/** Exercise regional native VPN synchronization sources through the Combodo Base CLI. */
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;
@@ -9,30 +9,63 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
+/** Verify scope isolation, reconciliation, address representation and retention. */
 function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud, int $org, bool $bridge): void
 {
-    $gatewayId = '6b3f6803-be6e-4247-8431-1031ff09f688';
+    $ipsecResource = '6b3f6803-be6e-4247-8431-1031ff09f688';
+    $wireguardResource = '6c84528a-5f2c-4b56-9fa3-8445463bf7cc';
+    $frankfurtResource = 'c78ed266-f4ea-4977-bef5-700889215cf3';
+    $frankfurtWireGuardResource = 'e9be92bf-2fc3-407f-82a7-cd6055f166e8';
     $lans = [
         ['id' => '1', 'properties' => ['name' => 'Original LAN', 'public' => false]],
         ['id' => '2', 'properties' => ['name' => 'VPN LAN 2', 'public' => false]],
         ['id' => '3', 'properties' => ['name' => 'VPN LAN 3', 'public' => false]],
     ];
+    $natId = 'f27ffa77-d81f-4086-9994-7338d80def82';
+    setEndpoint($dir, "/datacenters/$uuid/natgateways", [['id' => $natId, 'type' => 'natgateway',
+        'properties' => ['name' => 'Shared VPN endpoint', 'publicIps' => ['203.0.113.10'], 'lans' => []]]]);
     setEndpoint($dir, "/datacenters/$uuid/networkloadbalancers", []);
+    setEndpoint($dir, '/datacenters/'.SECOND_VDC.'/networkloadbalancers', []);
     setEndpoint($dir, "/datacenters/$uuid/lans", $lans);
     setEndpoint($dir, '/datacenters/'.SECOND_VDC.'/lans', [$lans[0], $lans[1]]);
+    foreach (['CloudVpnGateway', 'CloudVpnGatewayLan', 'CloudVpnGatewayLanAddress', 'CloudVpnGatewayInterfaceAddress'] as $class) {
+        verify(!MetaModel::IsValidAttCode($class, 'ionos_source_key') && !MetaModel::IsValidAttCode($class, 'ionos_synced_ip_id'),
+            "VPN import ownership must stay in the native replica for $class.");
+    }
+    $classes = ['CloudIpsecGateway', 'CloudWireGuardGateway'];
+    verify(MetaModel::IsAbstract('CloudVpnGateway') && !MetaModel::IsValidAttCode('CloudVpnGateway', 'protocol')
+        && !MetaModel::IsValidAttCode('CloudVpnGateway', 'source_namespace'), 'Expected the abstract VPN gateway base.');
+    foreach ($classes as $class) {
+        $keys = MetaModel::GetReconcKeys($class);
+        sort($keys);
+        verify(!MetaModel::IsValidAttCode($class, 'ionos_status'), "The VPN inventory model must omit provider runtime status on $class.");
+        verify(!MetaModel::IsAbstract($class) && $keys === ['cloud_id', 'provider_resource_id'],
+            "Expected Cloud and provider resource ID to identify $class.");
+        verify(MetaModel::IsValidAttCode($class, 'public_endpoint_id') === $bridge
+            && MetaModel::IsValidAttCode($class, 'public_endpoint') === !$bridge,
+            "The public endpoint of $class must follow the installed address model.");
+    }
+    verify(MetaModel::GetAttributeDef('CloudVpnGatewayLan', 'vpn_gateway_id')->GetTargetClass() === 'CloudVpnGateway'
+        && MetaModel::GetAttributeDef('CloudVpnGatewayInterfaceAddress', 'vpn_gateway_id')->GetTargetClass() === 'CloudWireGuardGateway',
+        'LANs must support both gateway types and interface addresses must belong to WireGuard.');
+    verify(!MetaModel::IsValidAttCode('CloudWireGuardGateway', 'ike_version') && !MetaModel::IsValidAttCode('CloudIpsecGateway', 'listen_port')
+        && !MetaModel::IsValidAttCode('CloudIpsecGateway', 'interface_addresses_list'), 'Protocol attributes must belong to their concrete classes.');
+    verify(!MetaModel::IsValidAttCode('CloudVpnGateway', 'ionos_region'), 'Read VPN locations from the owning Cloud.');
     if ($bridge) {
-        foreach (['10.20.0.0', '10.30.0.0', '172.16.0.0'] as $first) {
+        foreach (['203.0.113.0', '10.20.0.0', '10.30.0.0', '10.40.0.0', '172.16.0.0'] as $first) {
             $subnets = new DBObjectSet(DBObjectSearch::FromOQL(
                 'SELECT IPv4Subnet WHERE org_id = :org AND ip = :ip'), [], ['org' => $org, 'ip' => $first]);
             if ($subnets->Count() === 1) {
-                continue; // Reuse the Cloud-linked subnet created by the load balancer fixture.
+                continue; // Earlier network fixtures can provide the same host subnet.
             }
             $last = substr($first, 0, -1).'255';
             $block = natFixtureObject('IPv4Block', ['org_id' => $org, 'name' => "VPN block $first",
                 'firstip' => $first, 'lastip' => $last]);
             natFixtureObject('IPv4Subnet', ['org_id' => $org, 'name' => "VPN subnet $first",
                 'ip' => $first, 'mask' => '255.255.255.0', 'block_id' => $block]);
-            manualIpLink($cloud, $block);
+            if ($first !== '203.0.113.0') {
+                manualIpLink($first === '10.40.0.0' ? $otherCloud : $cloud, $block);
+            }
         }
         $block = natFixtureObject('IPv6Block', ['org_id' => $org, 'name' => 'VPN IPv6 block',
             'firstip' => '2001:db8:20::', 'lastip' => '2001:db8:20:0:ffff:ffff:ffff:ffff']);
@@ -40,16 +73,16 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
             'ip' => '2001:db8:20::', 'mask' => 64, 'block_id' => $block]);
         manualIpLink($cloud, $subnet);
     }
-    $ipsec = ['id' => $gatewayId, 'metadata' => ['status' => 'AVAILABLE'], 'properties' => [
+    $ipsec = ['id' => $ipsecResource, 'metadata' => ['status' => 'AVAILABLE'], 'properties' => [
         'name' => 'Fixture IPsec', 'description' => 'Site-to-site fixture', 'gatewayIP' => '203.0.113.10',
         'version' => 'IKEv2', 'tier' => 'STANDARD', 'connections' => [
             ['datacenterId' => $uuid, 'lanId' => '2', 'ipv4CIDR' => '10.20.0.7/24'],
             ['datacenterId' => $uuid, 'lanId' => '3', 'ipv4CIDR' => '10.30.0.9/24'],
         ],
     ]];
-    $wireguard = ['id' => $gatewayId, 'metadata' => ['status' => 'AVAILABLE'], 'properties' => [
+    $wireguard = ['id' => $wireguardResource, 'metadata' => ['status' => 'AVAILABLE'], 'properties' => [
         'name' => 'Fixture WireGuard', 'gatewayIP' => '203.0.113.11', 'listenPort' => 51820,
-        'interfaceIPv4CIDR' => '172.16.0.1/30', 'tier' => 'STANDARD', 'connections' => [
+        'interfaceIPv4CIDR' => '172.16.0.1/30', 'tier' => 'ENHANCED', 'connections' => [
             ['datacenterId' => $uuid, 'lanId' => '2', 'ipv4CIDR' => '10.20.0.8/24',
                 'ipv6CIDR' => '2001:db8:20::8/64'],
         ],
@@ -60,20 +93,39 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
         setEndpoint($dir, $ipsecPath, [$ipsec]);
         setEndpoint($dir, $wireguardPath, [$wireguard]);
     };
+    $frankfurt = $ipsec;
+    $frankfurt['id'] = $frankfurtResource;
+    $frankfurt['properties']['name'] = 'Frankfurt IPsec';
+    $frankfurt['properties']['tier'] = 'STANDARD_HA';
+    $frankfurt['properties']['gatewayIP'] = '203.0.113.12';
+    $frankfurt['properties']['connections'] = [
+        ['datacenterId' => SECOND_VDC, 'lanId' => '2', 'ipv4CIDR' => '10.40.0.7/24'],
+    ];
+    setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$ipsecPath, [$frankfurt]);
+    $frankfurtWireGuard = $wireguard;
+    $frankfurtWireGuard['id'] = $frankfurtWireGuardResource;
+    $frankfurtWireGuard['properties']['name'] = 'Frankfurt WireGuard';
+    $frankfurtWireGuard['properties']['tier'] = 'PREMIUM';
+    $frankfurtWireGuard['properties']['gatewayIP'] = '203.0.113.13';
+    $frankfurtWireGuard['properties']['interfaceIPv4CIDR'] = '10.40.0.253/30';
+    $frankfurtWireGuard['properties']['connections'] = [
+        ['datacenterId' => SECOND_VDC, 'lanId' => '2', 'ipv4CIDR' => '10.40.0.8/24'],
+    ];
+    setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$wireguardPath, [$frankfurtWireGuard]);
     $conf = simplexml_load_file("$dir/conf/params.local.xml");
     $conf->ionos_products = 'compute,vpn';
-    $conf->ionos_api_bases = 'https://127.0.0.1:8443,https://vpn.de-txl.localhost:8443';
+    $conf->ionos_api_bases = 'https://127.0.0.1:8443,https://vpn.de-txl.localhost:8443,https://vpn.de-fra.localhost:8443';
     $conf->ionos_page_size = '1';
     $conf->asXML("$dir/conf/params.local.xml");
 
-    $gateway = static fn (string $protocol) => one(
-        'SELECT CloudVpnGateway WHERE cloud_id = :cloud AND protocol = :protocol AND provider_resource_id = :resource',
-        ['cloud' => $cloud, 'protocol' => $protocol, 'resource' => $gatewayId],
+    $gateway = static fn (string $resource, ?int $parent = null) => one(
+        'SELECT CloudVpnGateway WHERE cloud_id = :cloud AND provider_resource_id = :resource',
+        ['cloud' => $parent ?? $cloud, 'resource' => $resource],
     );
-    $lan = static fn (int $gateway, string $resource) => one(
+    $lan = static fn (int $gateway, string $resource, ?int $parent = null) => one(
         'SELECT CloudVpnGatewayLan AS a JOIN CloudLan AS l ON a.cloud_lan_id = l.id'
         .' WHERE a.vpn_gateway_id = :gateway AND l.cloud_id = :cloud AND l.provider_resource_id = :resource',
-        ['gateway' => $gateway, 'cloud' => $cloud, 'resource' => $resource],
+        ['gateway' => $gateway, 'cloud' => $parent ?? $cloud, 'resource' => $resource],
     );
     $key = static function (string $address) use ($bridge, $org): int|string {
         if (!$bridge) {
@@ -92,27 +144,78 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
         verify((int) $row->Get('prefix_length') === $prefix, "Expected the reported prefix for $host.");
         return (int) $row->GetKey();
     };
+    $reservedIpsec = natFixtureObject('CloudIpsecGateway', ['org_id' => $org, 'cloud_id' => $cloud,
+        'provider_resource_id' => $ipsecResource, 'name' => 'Reserved IPsec gateway']);
+    $reservedWireGuard = natFixtureObject('CloudWireGuardGateway', ['org_id' => $org, 'cloud_id' => $cloud,
+        'provider_resource_id' => $wireguardResource, 'name' => 'Reserved WireGuard gateway']);
+    $commonLocks = ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'ionos_tier', $endpoint];
+    $ipsecLocks = [...$commonLocks, 'ike_version'];
+    $wireGuardLocks = [...$commonLocks, 'listen_port'];
+    verifyGatewayFieldLocks(MetaModel::GetObject('CloudIpsecGateway', $reservedIpsec), $ipsecLocks, false);
+    verifyGatewayFieldLocks(MetaModel::GetObject('CloudWireGuardGateway', $reservedWireGuard), $wireGuardLocks, false);
     $publish();
     runCollector($dir, true);
-    $ipsecRow = $gateway('ipsec');
-    $wireguardRow = $gateway('wireguard');
+    $abstractSources = new DBObjectSet(DBObjectSearch::FromOQL("SELECT SynchroDataSource WHERE scope_class = 'CloudVpnGateway'"));
+    verify($abstractSources->Count() === 0, 'Only concrete gateway classes may have a native import source.');
+    foreach ($classes as $class) {
+        $source = one('SELECT SynchroDataSource WHERE scope_class = :class', ['class' => $class]);
+        $attributes = $source->Get('attribute_list');
+        $sourceKeys = [];
+        while ($attribute = $attributes->Fetch()) {
+            verify($attribute->Get('attcode') !== 'ionos_status', "Unexpected provider status mapping for $class.");
+            if ($attribute->Get('reconcile')) {
+                $sourceKeys[] = $attribute->Get('attcode');
+            }
+        }
+        sort($sourceKeys);
+        verify($sourceKeys === ['cloud_id', 'provider_resource_id'], "Expected native business keys for $class.");
+    }
+    $ipsecRow = $gateway($ipsecResource);
+    $wireguardRow = $gateway($wireguardResource);
     $ipsecId = (int) $ipsecRow->GetKey();
     $wireguardId = (int) $wireguardRow->GetKey();
+    verifyGatewayFieldLocks($ipsecRow, $ipsecLocks, true);
+    verifyGatewayFieldLocks($wireguardRow, $wireGuardLocks, true);
+    foreach ([$ipsecRow, $wireguardRow] as $managedGateway) {
+        verify(($managedGateway->GetAttributeFlags('description') & (OPT_ATT_SLAVE | OPT_ATT_READONLY)) === 0,
+            'A synchronized VPN gateway must allow manual description edits.');
+    }
     $lan2 = (int) $lan($ipsecId, '2')->GetKey();
     $lan3 = (int) $lan($ipsecId, '3')->GetKey();
     $wgLan2 = (int) $lan($wireguardId, '2')->GetKey();
-    verify($ipsecId !== $wireguardId
-        && $ipsecRow->Get('source_namespace') !== $wireguardRow->Get('source_namespace'),
-        'The same provider ID may occur in two protocol scopes on the same Cloud.');
-    verify(MetaModel::GetObject('Cloud', $cloud)->Get('cloud_vpn_gateways_list')->Count() === 2
-        && MetaModel::GetObject('Cloud', $otherCloud)->Get('cloud_vpn_gateways_list')->Count() === 0,
-        'Expected both gateways under the correct Cloud.');
+    $ipsecKey = "$uuid/$ipsecResource";
+    $wireguardKey = "$uuid/$wireguardResource";
+    $frankfurtKey = SECOND_VDC."/$frankfurtResource";
+    $frankfurtId = (int) $gateway($frankfurtResource, $otherCloud)->GetKey();
+    verify($reservedIpsec === $ipsecId && $reservedWireGuard === $wireguardId
+        && $ipsecRow->Get('name') === 'Fixture IPsec' && $wireguardRow->Get('name') === 'Fixture WireGuard'
+        && $gateway($frankfurtResource, $otherCloud)->Get('name') === 'Frankfurt IPsec'
+        && $gateway($frankfurtWireGuardResource, $otherCloud)->Get('name') === 'Frankfurt WireGuard',
+        'Both concrete sources must adopt their reservations and create the newly reported Frankfurt gateways.');
+    verifyNativeReplica('CloudIpsecGateway', $ipsecId, $ipsecKey);
+    verifyNativeReplica('CloudIpsecGateway', $frankfurtId, $frankfurtKey);
+    verifyNativeReplica('CloudWireGuardGateway', $wireguardId, $wireguardKey);
+    verifyNativeReplica('CloudVpnGatewayLan', $lan2, "$ipsecKey/2");
+    verifyNativeReplica('CloudVpnGatewayLan', (int) $lan($frankfurtId, '2', $otherCloud)->GetKey(),
+        "$frankfurtKey/2");
+    verify(get_class($ipsecRow) === 'CloudIpsecGateway' && get_class($wireguardRow) === 'CloudWireGuardGateway',
+        'A query on the abstract class must return both concrete gateway types.');
+    $berlinCloud = MetaModel::GetObject('Cloud', $ipsecRow->Get('cloud_id'));
+    $frankfurtCloud = MetaModel::GetObject('Cloud', $gateway($frankfurtResource, $otherCloud)->Get('cloud_id'));
+    verify($berlinCloud->Get('cloud_vpn_gateways_list')->Count() === 2
+        && $frankfurtCloud->Get('cloud_vpn_gateways_list')->Count() === 2
+        && MetaModel::GetObject('Location', $berlinCloud->Get('location_id'))->Get('name') === 'de/txl'
+        && MetaModel::GetObject('Location', $frankfurtCloud->Get('location_id'))->Get('name') === 'de/fra/2',
+        'Each VPN gateway must expose its site through its owning VDC and share that site with the connected LAN.');
     verify((string) $ipsecRow->Get($endpoint) === (string) $key('203.0.113.10')
         && (string) $wireguardRow->Get($endpoint) === (string) $key('203.0.113.11')
         && $ipsecRow->Get('ike_version') === 'IKEv2' && (int) $wireguardRow->Get('listen_port') === 51820
-        && $ipsecRow->Get('description') === $ipsec['properties']['description']
-        && $ipsecRow->Get('ionos_tier') === 'STANDARD' && $ipsecRow->Get('ionos_status') === 'AVAILABLE'
-        && $ipsecRow->Get('ionos_region') === 'de-txl', 'Expected endpoint roles, protocol details and provider metadata.');
+        && $ipsecRow->Get('description') === $ipsec['properties']['description'],
+        'Expected endpoint roles, protocol details and provider metadata.');
+    verify($ipsecRow->Get('ionos_tier') === 'STANDARD' && $wireguardRow->Get('ionos_tier') === 'ENHANCED'
+        && $gateway($frankfurtResource, $otherCloud)->Get('ionos_tier') === 'STANDARD_HA'
+        && $gateway($frankfurtWireGuardResource, $otherCloud)->Get('ionos_tier') === 'PREMIUM',
+        'Both gateway sources must preserve the reported tier codes on adopted and newly created CIs.');
     $lanAddress = 'CloudVpnGatewayLanAddress';
     $interface = 'CloudVpnGatewayInterfaceAddress';
     $oldIp = $key('10.20.0.7');
@@ -121,13 +224,34 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     $wgV4 = $assignment($lanAddress, 'attachment_id', $wgLan2, '10.20.0.8', 24);
     $wgV6 = $assignment($lanAddress, 'attachment_id', $wgLan2, '2001:db8:20::8', 64);
     $wgInterface = $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1', 30);
-    verify($ipsecRow->Get('interface_addresses_list')->Count() === 0
-        && $wireguardRow->Get('interface_addresses_list')->Count() === 1, 'Expected only WireGuard interface assignments.');
+    verifyNativeReplica($lanAddress, $old, "$ipsecKey/2/10.20.0.7");
+    verifyNativeReplica($lanAddress, $wgV6, "$wireguardKey/2/2001:db8:20::8");
+    verifyNativeReplica($interface, $wgInterface, "$wireguardKey/172.16.0.1");
+    if ($bridge) {
+        $nat = one('SELECT CloudNatGatewayPublicAddress AS a JOIN CloudNatGateway AS g ON a.nat_gateway_id = g.id'
+            .' WHERE g.cloud_id = :cloud AND g.provider_resource_id = :id', ['cloud' => $cloud, 'id' => $natId]);
+        verify((int) $nat->Get('ipaddress_id') === (int) $ipsecRow->Get($endpoint), 'VPN and NAT must share the same public host.');
+        $host = MetaModel::GetObject('IPv4Address', $oldIp);
+        verifyNativeReplica('IPv4Address', $oldIp, "$org/".$host->Get('subnet_id').'/10.20.0.7');
+    }
+    verify($wireguardRow->Get('interface_addresses_list')->Count() === 1, 'Expected one WireGuard interface assignment.');
 
     $ipsec['properties']['connections'] = array_reverse($ipsec['properties']['connections']);
+    $ipsec['metadata']['status'] = 'FAILED';
+    $wireguard['metadata']['status'] = 'FAILED';
+    $ipsec['properties']['tier'] = 'ENHANCED_HA';
+    $wireguard['properties']['tier'] = 'PREMIUM_HA';
+    $ipsec['properties']['description'] = 'Updated IPsec inventory';
+    $wireguard['properties']['description'] = 'Updated WireGuard inventory';
     $publish();
     runCollector($dir, true);
-    verify((int) $gateway('ipsec')->GetKey() === $ipsecId && (int) $gateway('wireguard')->GetKey() === $wireguardId
+    verify($gateway($ipsecResource)->Get('ionos_tier') === 'ENHANCED_HA'
+        && $gateway($wireguardResource)->Get('ionos_tier') === 'PREMIUM_HA',
+        'The native sources must update the tiers on the existing IPsec and WireGuard gateways.');
+    verify($gateway($ipsecResource)->Get('description') === 'Updated IPsec inventory'
+        && $gateway($wireguardResource)->Get('description') === 'Updated WireGuard inventory',
+        'Both sources must continue importing inventory when the provider reports a status change.');
+    verify((int) $gateway($ipsecResource)->GetKey() === $ipsecId && (int) $gateway($wireguardResource)->GetKey() === $wireguardId
         && (int) $lan($ipsecId, '2')->GetKey() === $lan2 && (int) $lan($ipsecId, '3')->GetKey() === $lan3
         && (int) $lan($wireguardId, '2')->GetKey() === $wgLan2
         && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.7', 24) === $old
@@ -139,28 +263,56 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
         'Reordering connections must retain the original CI, attachment, host and assignment IDs.');
 
     $manual = natFixtureObject($lanAddress, ['attachment_id' => $lan2, $field => $key('10.20.0.8'), 'prefix_length' => 25]);
+    $originalEndpoint = $key('203.0.113.11');
     if ($bridge) {
         $shared = natFixtureObject($interface, ['vpn_gateway_id' => $wireguardId, $field => $oldIp, 'prefix_length' => 24]);
-        $wireguardRow->Set($endpoint, $key('203.0.113.10'));
-        $wireguardRow->DBUpdate();
     }
+    $frankfurt['properties']['gatewayIP'] = '203.0.113.26';
+    setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$ipsecPath, [$frankfurt]);
+    $wireguard['properties']['gatewayIP'] = '203.0.113.25';
     $ipsec['properties']['name'] = 'Fixture IPsec renamed';
     $ipsec['properties']['connections'][1]['ipv4CIDR'] = '10.20.0.17/24';
+    $ipsec['properties']['connections'][0]['ipv4CIDR'] = '10.30.0.9/25';
     $publish();
     runCollector($dir, true);
     $new = $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17', 24);
     $manualRow = MetaModel::GetObject($lanAddress, $manual);
-    verify((int) $gateway('ipsec')->GetKey() === $ipsecId && $gateway('ipsec')->Get('name') === 'Fixture IPsec renamed'
-        && (string) $gateway('ipsec')->Get($endpoint) === (string) $key('203.0.113.10')
-        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9', 24) === $stable
-        && MetaModel::GetObject($lanAddress, $old, false) === null
-        && (int) $manualRow->Get('prefix_length') === 25 && (string) $manualRow->Get('ionos_source_key') === '',
+    verify((int) $gateway($ipsecResource)->GetKey() === $ipsecId && $gateway($ipsecResource)->Get('name') === 'Fixture IPsec renamed'
+        && (string) $gateway($ipsecResource)->Get($endpoint) === (string) $key('203.0.113.10')
+        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9', 25) === $stable
+        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.7', 24) === $old
+        && (int) $manualRow->Get('prefix_length') === 25,
         'Replacing an imported host must keep the gateway, the other LAN address and the manual assignment.');
+    $manualReplicas = new DBObjectSet(DBObjectSearch::FromOQL("SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id"),
+        [], ['class' => $lanAddress, 'id' => $manual]);
+    verify($manualReplicas->Count() === 0, 'An unrelated manual VPN address must stay unmanaged.');
+    verify((string) $gateway($wireguardResource)->Get($endpoint) === (string) $key('203.0.113.25')
+        && (string) $gateway($frankfurtResource, $otherCloud)->Get($endpoint) === (string) $key('203.0.113.26'),
+        'Each native VPN source must update the locked public endpoint when its provider address changes.');
     if ($bridge) {
-        verify((int) MetaModel::GetObject($interface, $shared)->Get('ipaddress_id') === $oldIp && $key('10.20.0.7') === $oldIp
-            && (int) $gateway('wireguard')->Get($endpoint) === $key('203.0.113.10'),
-            'Keep a shared IPAM host and a manually changed public endpoint.');
+        $natAddress = MetaModel::GetObject('CloudNatGatewayPublicAddress', $nat->GetKey());
+        verify((int) $natAddress->Get('ipaddress_id') === (int) $gateway($ipsecResource)->Get($endpoint)
+            && (int) MetaModel::GetObject($interface, $shared)->Get('ipaddress_id') === $oldIp
+            && $key('10.20.0.7') === $oldIp && $key('203.0.113.11') === $originalEndpoint,
+            'Unchanged NAT/IPsec references, manual assignments and previously reported TeemIP hosts must survive.');
     }
+
+    // Inject a contradictory API response to exercise scope isolation.
+    $conflict = $ipsec;
+    $conflict['properties']['name'] = 'Conflicting Berlin IPsec report';
+    setEndpoint($dir, $ipsecPath, [$conflict]);
+    $conflict['properties']['name'] = 'Conflicting Frankfurt IPsec report';
+    setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$ipsecPath, [$conflict]);
+    $wireguard['properties']['name'] = 'WireGuard during conflicting IPsec reports';
+    setEndpoint($dir, $wireguardPath, [$wireguard]);
+    $output = runCollector($dir, false);
+    verify(str_contains($output, 'de-fra/ipsec') && str_contains($output, 'de-txl/ipsec') && str_contains($output, $ipsecKey),
+        'Conflicting reports must identify both API collections and the shared gateway identity.');
+    verify($gateway($ipsecResource)->Get('name') === 'Fixture IPsec renamed'
+        && $gateway($frankfurtResource, $otherCloud)->Get('name') === 'Frankfurt IPsec'
+        && $gateway($wireguardResource)->Get('name') === 'WireGuard during conflicting IPsec reports',
+        'Conflicting reports of one gateway must preserve both IPsec inventories while WireGuard reconciles.');
+    setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$ipsecPath, [$frankfurt]);
 
     $incomplete = $ipsec;
     $incomplete['properties']['name'] = 'Incomplete IPsec';
@@ -172,8 +324,8 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     $output = runCollector($dir, false);
     verify(str_contains($output, 'de-txl/ipsec') && str_contains($output, '1 pages read'),
         'Expected an explicit second-page failure for IPsec.');
-    verify($gateway('ipsec')->Get('name') === 'Fixture IPsec renamed'
-        && $gateway('wireguard')->Get('name') === 'WireGuard after page failure',
+    verify($gateway($ipsecResource)->Get('name') === 'Fixture IPsec renamed'
+        && $gateway($wireguardResource)->Get('name') === 'WireGuard after page failure',
         'A failed page must preserve its scope while WireGuard still reconciles.');
 
     $incomplete['properties']['connections'][0]['lanId'] = '999';
@@ -181,13 +333,34 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     $wireguard['properties']['name'] = 'WireGuard after bad LAN';
     setEndpoint($dir, $wireguardPath, [$wireguard]);
     $output = runCollector($dir, false);
-    verify(str_contains($output, 'de-txl/ipsec') && str_contains($output, $gatewayId)
+    verify(str_contains($output, 'de-txl/ipsec') && str_contains($output, $ipsecResource)
         && str_contains($output, 'unresolved or duplicate LAN'), 'Expected the invalid gateway reference to be reported.');
-    verify($gateway('ipsec')->Get('name') === 'Fixture IPsec renamed'
+    verify($gateway($ipsecResource)->Get('name') === 'Fixture IPsec renamed'
         && (int) $lan($ipsecId, '2')->GetKey() === $lan2 && (int) $lan($ipsecId, '3')->GetKey() === $lan3
         && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17', 24) === $new
-        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9', 24) === $stable
-        && $gateway('wireguard')->Get('name') === 'WireGuard after bad LAN',
+        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9', 25) === $stable
+        && $gateway($wireguardResource)->Get('name') === 'WireGuard after bad LAN',
         'An invalid LAN must preserve its scope while WireGuard still reconciles.');
-    echo "VPN initial import, roles, repeat, rename, manual ownership and independent scopes passed.\n";
+    if ($bridge) {
+        $badSubnet = $ipsec;
+        $badSubnet['properties']['name'] = 'Invalid IPAM scope';
+        $badSubnet['properties']['connections'][0]['ipv4CIDR'] = '10.44.0.7/24';
+        setEndpoint($dir, $ipsecPath, [$badSubnet]);
+        $wireguard['properties']['name'] = 'WireGuard after missing subnet';
+        setEndpoint($dir, $wireguardPath, [$wireguard]);
+        $output = runCollector($dir, false);
+        verify(str_contains($output, 'de-txl/ipsec') && $gateway($ipsecResource)->Get('name') === 'Fixture IPsec renamed'
+            && $gateway($wireguardResource)->Get('name') === 'WireGuard after missing subnet', 'A missing private subnet must only block its VPN scope.');
+    }
+    setEndpoint($dir, $ipsecPath, []);
+    setEndpoint($dir, $wireguardPath, []);
+    setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$ipsecPath, []);
+    setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$wireguardPath, []);
+    runCollector($dir, true);
+    verify((int) $gateway($ipsecResource)->GetKey() === $ipsecId && (int) $gateway($wireguardResource)->GetKey() === $wireguardId
+        && (int) $gateway($frankfurtResource, $otherCloud)->GetKey() === $frankfurtId
+        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17', 24) === $new
+        && $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1', 30) === $wgInterface,
+        'A complete empty inventory must retain the gateways and their previous relationships.');
+    echo "Native VPN replicas, adoption, regional and protocol isolation, scoped hosts, retries and retention passed.\n";
 }

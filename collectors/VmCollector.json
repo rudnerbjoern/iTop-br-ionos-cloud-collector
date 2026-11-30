@@ -7,77 +7,70 @@
     "scope_class": "VirtualMachine",
     "database_table_name": "",
     "scope_restriction": "",
-    "full_load_periodicity": "0",
-    "reconciliation_policy": "use_primary_key",
-    "action_on_zero": "error",
+    "full_load_periodicity": "$full_load_interval$",
+    "reconciliation_policy": "use_attributes",
+    "action_on_zero": "create",
     "action_on_one": "update",
     "action_on_multiple": "error",
-    "delete_policy": "ignore",
-    "delete_policy_update": "",
+    "delete_policy": "update",
+    "delete_policy_update": "status:obsolete",
     "delete_policy_retention": "0",
     "attribute_list": [
         {
             "attcode": "name",
             "update": "1",
-            "reconcile": "0",
-            "update_policy": "master_unlocked",
+            "reconcile": "1",
+            "update_policy": "master_locked",
             "finalclass": "SynchroAttribute"
         },
         {
-            "attcode": "ionos_vdc_id",
+            "attcode": "status",
             "update": "1",
             "reconcile": "0",
-            "update_policy": "master_unlocked",
+            "update_policy": "master_locked",
             "finalclass": "SynchroAttribute"
         },
         {
-            "attcode": "ionos_server_id",
+            "attcode": "provider_resource_id",
             "update": "1",
             "reconcile": "0",
-            "update_policy": "master_unlocked",
-            "finalclass": "SynchroAttribute"
-        },
-        {
-            "attcode": "ionos_source_key",
-            "update": "1",
-            "reconcile": "0",
-            "update_policy": "master_unlocked",
+            "update_policy": "master_locked",
             "finalclass": "SynchroAttribute"
         },
         {
             "attcode": "ionos_server_type",
             "update": "1",
             "reconcile": "0",
-            "update_policy": "master_unlocked",
+            "update_policy": "master_locked",
             "finalclass": "SynchroAttribute"
         },
         {
             "attcode": "cpu",
             "update": "1",
             "reconcile": "0",
-            "update_policy": "master_unlocked",
+            "update_policy": "master_locked",
             "finalclass": "SynchroAttribute"
         },
         {
             "attcode": "ram",
             "update": "1",
             "reconcile": "0",
-            "update_policy": "master_unlocked",
+            "update_policy": "master_locked",
             "finalclass": "SynchroAttribute"
         },
         {
             "attcode": "org_id",
             "update": "1",
-            "reconcile": "0",
-            "update_policy": "master_unlocked",
+            "reconcile": "1",
+            "update_policy": "master_locked",
             "reconciliation_attcode": "",
             "finalclass": "SynchroAttExtKey"
         },
         {
             "attcode": "virtualhost_id",
             "update": "1",
-            "reconcile": "0",
-            "update_policy": "master_unlocked",
+            "reconcile": "1",
+            "update_policy": "master_locked",
             "reconciliation_attcode": "",
             "finalclass": "SynchroAttExtKey"
         }

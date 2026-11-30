@@ -1,12 +1,50 @@
 # Inventory and CMDB design
 
-This collector answers three separate questions. Which services does IONOS offer? Which resources can a particular credential see? Which observed resources can be reconciled safely with objects in iTop? The [resource catalog](resource-catalog.md), local inventory report and proposed mappings below address these questions in that order.
+The [resource catalog](resource-catalog.md) lists IONOS services. A local inventory report records what the configured credential could read. This document describes which observations the collector imports into iTop and how it reconciles them. Proposed mappings are tracked in the [modeling backlog](modeling-backlog.md). The [shared architecture](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/README.md) records decisions across the collector and both data models.
+
+## Mandatory iTop synchronization interface
+
+A collector MUST submit inventory objects and links through native iTop
+synchronization sources. Creation, updates, reconciliation and removal of
+inventory records belong to the synchronization engine. A collector MUST NEVER
+write inventory through general REST, direct SQL or a custom endpoint.
+
+Use the Combodo Data Collector Base for module checks and read-only reference
+resolution. The vSphere reference uses `Utils::CheckModuleInstallation()`
+and `LookupTable`. The IONOS collector reads the latest installation's
+`ModuleInstallation` records through the Base REST client to check required
+modules and select the optional bridge. Read-only lookups also resolve
+references while preparing source rows. The Base manages its synchronization
+source definitions. Collector code MUST NOT implement a parallel REST client
+or reconciliation workflow to bypass synchronization. The collector reads
+provider APIs to obtain inventory. [Target module checks](../collectors/src/VdcSync.php)
+
+The vSphere collection plan passes a Base REST client to the module check.
+Its logical interface collector uses a VM lookup to fill the parent key.
+Its VM collector looks up OS versions and TeemIP addresses. A comparable
+collector-side search across `SynchroReplica` for VM ownership was not found
+in the vSphere collector. [Module checks](https://github.com/Combodo/itop-data-collector-vsphere/blob/e4b35f5970f1a4a71f45919339780a7de1c5fa8a/src/vSphereCollectionPlan.class.inc.php#L26-L54) · [VM lookup](https://github.com/Combodo/itop-data-collector-vsphere/blob/e4b35f5970f1a4a71f45919339780a7de1c5fa8a/src/vSphereLogicalInterfaceCollector.class.inc.php#L103-L109) · [VM reference lookups](https://github.com/Combodo/itop-data-collector-vsphere/blob/e4b35f5970f1a4a71f45919339780a7de1c5fa8a/src/vSphereVirtualMachineCollector.class.inc.php#L569-L584) · [Base synchronization](https://github.com/Combodo/itop-data-collector-base/blob/8a79f3bd30d37d376c768516fda741be334ed432/core/collector.class.inc.php#L723-L752)
 
 ## Collection boundary
 
 The runtime is PHP 8.3 under the `BR\IonosCloud\Collector` namespace. It uses PHP cURL and JSON for the IONOS APIs. The `ionos_token_env` setting selects the bearer credential from the process or the ignored installation-root `.env`. Its default is `IONOS_TOKEN`. XML settings select products, API bases and request limits. The [deployment template](../conf/params.example.xml) also contains the native iTop connection and synchronization parameters. Credentials stay out of distributed files and inventory reports.
 
-Combodo's external Data Collector Base loads `collectors/main.php` from its own `exec.php`. The Azure and Intune collectors register a collection plan with the Base orchestrator. IONOS registers a collector with the same orchestrator and uses `--collect_only` for a local snapshot. The standalone PHP inventory command and the Base entry point share the same inventory engine. The default Base command synchronizes VDCs and their LANs through ordered data sources for `Cloud` and `CloudLan`. The Base reads `collectors_launch_sequence` from the XML parameters. The VDC and LAN sources have ranks 1 and 2. With TeemIP, separate IPv4 and IPv6 collectors prepare host objects at ranks 7 and 8. Rank 22 imports the gateway topology through REST and links those hosts. This follows the ordering of Combodo’s vSphere collection plan. [vSphere launch sequence](https://github.com/Combodo/itop-data-collector-vsphere/blob/master/params.distrib.xml) The optional IPv6 allocation import manages individual Cloud-to-IP-object links through the iTop REST API. A source key identifies the links created by that collector configuration. The Cloud CSV omits the IP object list. Synchronization requires both the generic cloud module and the IONOS add-on. [Base entry point][base] · [Azure collection plan][azure] · [Intune collection plan][intune]
+Combodo's Data Collector Base loads `collectors/main.php` from `exec.php`.
+The collector requires both `br-cloud-datamodel` and `br-ionos-cloud-datamodel`.
+The [launch sequence](../collectors/params.distrib.xml) orders sources by dependency.
+[Base entry point][base] · [Azure collection plan][azure] · [Intune collection plan][intune]
+
+| Command                         | Data read and effect                                                                                                                                                               |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `php exec.php --collect_only`   | Uses the configured inventory plan and writes a local report. The standalone inventory command uses the same engine.                                                               |
+| `php exec.php --configure_only` | Detects target modules and configures shared synchronization sources. A VDC-specific allocation source is configured when the import observes that VDC.                            |
+| `php exec.php`                  | Reads fresh Compute VDC, LAN, server, NAT gateway and network load balancer lists, plus gateway lists from selected VPN regions. Synchronizes the objects and relationships below. |
+
+The import requires fresh provider data and rejects `--synchro_only`.
+Clouds and LANs run first (ranks 1–2), followed by optional VDC allocation links
+(3) and shared TeemIP hosts (IPv4 at 7, IPv6 at 8). NAT sources run at 19–22,
+network load balancers at 23–25, VPN gateways and their relationships at
+26–30, and virtual machines at 31. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)
 
 The resource plan selects official HTTPS bases and GET paths. Child URLs use encoded provider identifiers obtained from their listed parents. A pagination link never selects a new destination for an authorization header. Explicit product selection reduces the set of API calls. Counts apply only to the services, locations, identity and time represented by that selection. See the [runtime plan](../collectors/resources.json).
 
@@ -24,23 +62,48 @@ A report can contain a mixture of outcomes. Inspect `complete` on the report and
 
 ## Ownership and identity for synchronization
 
-1. **Resolve the customer first.** Associate each configured source contract or VDC with an existing iTop `Organization`. Store IONOS as a separate provider organization. Treat missing or ambiguous customer mappings as unresolved. An account, contract, service location and iTop customer can each have different scopes.
-2. **Reconcile resources by stable identity.** Use the provider's ID with its documented namespace. Include the source contract or collection instance, resource type, authoritative service scope and parent ID for parent-local identifiers. A LAN with ID `1` in one VDC has no identity relationship with LAN `1` in another VDC. For global IDs, preserve region and endpoint as observation provenance. Establish identity across v1 and v2 before merging or counting objects from both APIs.
-3. **Resolve relationships before import.** Use known provider IDs and scoped parent paths. Examples include server-to-VDC, attached-volume-to-server, NIC-to-LAN and pool-to-cluster. An IP-only backend match requires a unique interface in the correct address space. Keep unresolved references as source observations. DNS names and display names alone can be ambiguous or change.
-4. **Choose field authority.** Provider IDs, observed topology and allocated capacity can be source-owned. iTop teams may retain lifecycle, criticality, business service, contract links and support ownership. An IONOS power state is separate from an iTop lifecycle state.
-5. **Define one synchronization policy per object type.** Use native iTop synchronization sources when implementation is approved. Require complete scopes for the configured authoritative source before allowing full-load retirement. Stop on incomplete parent coverage, an access or contract change or ambiguous mapping. A complete empty list still needs a deliberate owner-approved retirement policy. [iTop 3.3 synchronization reference][synchro]
+The configured customer, IONOS provider and optional contract identify the source scope.
+A replica binds the source row's stable key to its iTop destination. On first
+import the principal sources below create a CI on zero matches, adopt one
+matching CI and report an error on multiple matches. On later imports the
+binding survives a rename. LAN IDs are local to their VDC. [iTop data synchronization][synchro]
+
+Every initial match field in this table is also `master_locked`. iTop locks
+these fields and the additional fields shown while the CI is synchronized.
+
+| iTop class                 | Initial match fields                         | Additional `master_locked` fields                                   |
+| -------------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
+| `Cloud`                    | `provider_resource_id`, `provider_id`        | `name`, `org_id`, `location_id`, `ionos_sec_auth_protection`        |
+| `CloudLan`                 | `cloud_id`, `provider_resource_id`           | `name`, `org_id`, `public`                                          |
+| `CloudNatGateway`          | `cloud_id`, `provider_resource_id`, `org_id` | `name`                                                              |
+| `CloudNetworkLoadBalancer` | `cloud_id`, `provider_resource_id`, `org_id` | `name`, `listener_lan_id`, `backend_lan_id`                         |
+| `CloudIpsecGateway`        | `cloud_id`, `provider_resource_id`           | `org_id`, `name`, `ike_version`, `ionos_tier`, `public_endpoint`    |
+| `CloudWireGuardGateway`    | `cloud_id`, `provider_resource_id`           | `org_id`, `name`, `listen_port`, `ionos_tier`, `public_endpoint`    |
+| `VirtualMachine`           | `name`, `org_id`, `virtualhost_id`           | `status`, `provider_resource_id`, `ionos_server_type`, `cpu`, `ram` |
+
+For both VPN sources the bridge replaces `public_endpoint` with
+`public_endpoint_id` under the same locking policy. Association sources
+have their own field policies. For example, the shared TeemIP host sources
+use `write_if_empty` for organization, subnet, address and status.
+
+All source definitions take `full_load_periodicity` from
+`json_placeholders/full_load_interval` (default 604800 seconds, seven days).
+A missing Cloud, LAN, gateway, load balancer, topology assignment or shared
+TeemIP host stays in iTop (`delete_policy=ignore`). The two exceptions are:
+
+- **Virtual machines.** Each observed server supplies `status=production` independently of its power state. Once the interval has elapsed, a successful VM synchronization, including a complete empty listing, marks a missing VM obsolete (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete server listing stops the VM source. The native mass-disappearance guard applies. A returning server restores the same CI to `production`.
+- **VDC IPv6 allocation links.** With the bridge and IPv6 management, each observed VDC gets a source for `lnkCloudToIPObject`. A reported allocation must match an existing customer IPv6 block at both boundaries of the /56. A new prefix or explicit null lets the source retire its own previous link after the interval (`delete_policy=delete`). A missing VDC keeps its links. An omitted allocation field or an unresolved block stops the import. Pre-existing manual links survive, including a manual link that already satisfies the allocation. The Cloud source omits the IP object list.
 
 ## NAT gateway reconciliation
 
 The synchronization run reads all pages of the VDC list and each VDC’s LAN and
-NAT gateway lists before importing the topology. An explicitly empty NAT list
-is authoritative for that VDC. A missing list, a failed page or an invalid
-attachment stops the import. The run can reconcile a gateway against its
-parent after the native Cloud and LAN data sources have succeeded.
+NAT gateway lists before importing the topology. A missing list, a failed page or an invalid attachment stops the
+import. The Base stages rows in dependency order. Source ranks 19 to 22 cover
+gateways, LAN attachments, public addresses and LAN-side addresses respectively.
 
 | iTop class                     | Identity within this import               | Source fields                         |
 | ------------------------------ | ----------------------------------------- | ------------------------------------- |
-| `CloudNatGateway`              | Cloud and gateway UUID                    | Gateway name and provider resource ID |
+| `CloudNatGateway`              | Cloud, customer and gateway UUID          | Gateway name and provider resource ID |
 | `CloudNatGatewayLan`           | Gateway and private Cloud LAN             | `lans[].id` in the gateway’s VDC      |
 | `CloudNatGatewayLanAddress`    | LAN attachment and canonical host address | `gatewayIps[]` host and prefix length |
 | `CloudNatGatewayPublicAddress` | Gateway and canonical host address        | `publicIps[]` host                    |
@@ -49,46 +112,60 @@ A rename updates the existing gateway. A changed private prefix updates the
 existing assignment. A reported private IP belongs to its LAN attachment even
 when another VDC uses the same address or LAN number.
 
-The IONOS module stores the customer, provider and optional contract in the
-`ionos_source_key` of each row the collector creates. A matching manual or
-foreign-source row retains its ownership. Once a VDC’s complete inventory
-confirms a withdrawal, cleanup works from address assignments back towards the
-gateway. A manual child keeps its parent. A VDC outside this run supplies no
-evidence for removal.
+The source scope includes the customer, provider and optional contract. Each row
+has a stable external key incorporating its provider parent identity. On first
+import iTop creates a record when there is no match, updates a unique match
+and reports ambiguous matches. A native replica binds the source row to that
+record. The four NAT sources retain missing records (`delete_policy=ignore`),
+including after a complete empty list. Unrelated manual records remain in place.
 
 Without TeemIP the assignment key uses the canonical host in `address`.
-The neutral TeemIP bridge replaces this field with the required `ipaddress_id`.
-The IP collector resolves existing hosts and creates a missing host in a unique
-containing subnet in the customer organization. Private hosts also require a
-subnet linked to the Cloud or a subnet whose parent block is linked to the
-Cloud. The private prefix reported by IONOS belongs to the assignment. The
-subnet's configured prefix determines membership in TeemIP.
-
-The NAT collector uses the prepared host IDs. A missing or ambiguous subnet
-for a new host stops the IP phase. Several assignments can reference the same
-host, and removing an assignment preserves its IPAM object. The technical
-`ionos_synced_ip_id` records the original target of a collector-created
-assignment. If someone selects a different host, that assignment stays in the
-CMDB. A subsequent observation of the original host can create its own assignment.
+The bridge replaces that field with the required `ipaddress_id`. The IPv4 and
+IPv6 sources synchronize TeemIP hosts before the assignments resolve their
+references. Private hosts use a subnet linked to the Cloud or a subnet whose
+parent block is linked to the Cloud. The prefix reported by IONOS belongs
+to the assignment. TeemIP uses its own subnet prefix for membership.
 
 ## Network load balancer reconciliation
 
-The existing Compute API collection supplies the network load balancer UUID,
-name, LAN roles and host lists. Both LAN IDs must resolve within the owning
-VDC and customer before the collector applies load balancer changes.
+The Compute API supplies the load balancer UUID, name, LAN roles and host lists.
+The balancer source updates the name and both LAN references. Each LAN must
+resolve within the owning VDC and customer.
 
 | iTop class                                | Identity within this import  | Source fields                           |
 | ----------------------------------------- | ---------------------------- | --------------------------------------- |
-| `CloudNetworkLoadBalancer`                | Cloud and load balancer UUID | `name`, `listenerLan`, `targetLan`      |
+| `CloudNetworkLoadBalancer`                | Cloud, customer and UUID     | `name`, `listenerLan`, `targetLan`      |
 | `CloudNetworkLoadBalancerListenerAddress` | Load balancer and host       | `ips[]`                                 |
 | `CloudNetworkLoadBalancerBackendAddress`  | Load balancer and host       | `lbPrivateIps[]` host and prefix length |
 
-Explicit empty lists authorize withdrawal of this source's assignments.
-Missing lists, incomplete coverage and invalid addresses stop reconciliation.
-The same scoped ownership and address lookup rules as NAT apply, with
-private listener hosts scoped by the listener LAN's visibility. With the
-bridge, withdrawing an assignment preserves its TeemIP address. Forwarding
-rules and their target servers remain separate inventory observations.
+Three native synchronization sources import the balancer, its listener addresses
+and its backend addresses. Each source creates a missing CI, updates a unique
+match and reports ambiguous matches. A replica binds the row to its destination
+across renames and prefix changes. The sources retain missing rows, including
+after a complete empty list. Incomplete coverage or an invalid address stops
+the import.
+
+Both address sources use `address` on the standalone model and `ipaddress_id`
+on the TeemIP bridge. The IP sources at ranks 7 and 8 also serve NAT gateways.
+They resolve a public listener in the customer organization and private
+listeners and backend hosts in the Cloud's linked networks. Forwarding rules
+and their target servers remain separate inventory observations.
+
+## VPN gateway reconciliation
+
+The selected regional VPN lists feed separate sources for `CloudIpsecGateway`
+and `CloudWireGuardGateway`, both derived from `CloudVpnGateway`. The parent
+Cloud supplies the location. The gateway replica key is `VDC-UUID/gateway-ID`.
+An incomplete list or invalid connection contributes no rows for its region
+and protocol. Complete scopes can still refresh their records, and the run
+reports the failure.
+
+Both sources import the IONOS tier and public endpoint. IPsec also imports
+the IKE version. WireGuard imports the listen port and has a separate source
+for interface addresses. Both types have sources for LAN attachments and
+LAN-side addresses. With TeemIP, an endpoint change updates the reference
+to the shared host. Provisioning status belongs to the local inventory report.
+[VPN import fixtures](../tests/vpn-import.php)
 
 ## Native iTop and TeemIP mappings
 
@@ -96,14 +173,16 @@ The base data model requires the iTop 3.3 virtualization and container modules. 
 
 ### Compute, location and connectivity
 
-- **VDC → `Cloud`.** This concrete `VirtualHost` subclass inherits the VM list. Use `org_id` for the customer, `provider_id` for IONOS and, where the provider region maps to a managed location, `location_id` for that provider's `Location`. A region can serve many VDCs. [Cloud model][virtual]
-- **Server → `VirtualMachine`.** The default Base run imports complete server lists under their verified `Cloud`. The IONOS add-on stores the source namespace, VDC and server IDs, and server type. Native fields hold the reported core count and RAM in MB. A unique unowned reservation with matching class, name, host and customer can be adopted in place. The next import matches its provider identity even after a rename. [Virtual machine import](../README.md#virtual-machines-and-reservations) · [Virtualization model][virtual]
-- **NIC → `LogicalInterface`.** The native class requires `virtualmachine_id`. The TeemIP adapter supplies interface integration. [Interface backlog](modeling-backlog.md#net-1--vm-interfaces-lan-membership-and-addresses) · [TeemIP virtualization adapter][adapter]
+- **VDC → `Cloud`.** This concrete `VirtualHost` subclass inherits the VM list. The collector resolves the customer and IONOS provider, then requires exactly one provider-owned `Location` whose name matches the IONOS location code. Several VDCs can reference that location. Missing access protection maps to `unknown`. [Location resolver](../collectors/src/VdcResolver.php) · [Cloud model][virtual]
+- **Server → `VirtualMachine`.** The Base stages complete server listings with a VDC UUID/server UUID row key. On first import iTop matches name, customer and resolved hosting Cloud. The source updates a unique match, creates on a miss and reports multiple matching CIs. On repeat it uses its bound replica. The VM stores the server UUID in the neutral `provider_resource_id` and the server type in `ionos_server_type`. Its linked Cloud holds the VDC UUID. CPU and RAM use native VM fields. [Virtual machine import](../README.md#virtual-machines-and-reservations) · [Virtualization model][virtual]
+- **NIC → `LogicalInterface`.** This proposed mapping depends on NET-1. The native class requires `virtualmachine_id`. The TeemIP adapter supplies interface integration. [Interface backlog](modeling-backlog.md#net-1--vm-interfaces-lan-membership-and-addresses) · [TeemIP virtualization adapter][adapter]
 - **LAN → `CloudLan`.** Resolve `cloud_id` within the IONOS provider using the VDC UUID. Reconcile on the resulting Cloud and the local LAN `provider_resource_id`. Use the customer organization of the parent Cloud. The native `VLAN` class requires `vlan_tag` and `org_id`. A provider's LAN number alone does not prove the network's IEEE 802.1Q tag. A native `VLAN` can be linked after an explicit, validated mapping. [Configuration management model][core]
-- **Storage.** `LogicalVolume` requires `name`, `lun_id` and `storagesystem_id`. The Cloud API volume ID and capacity alone do not identify a real storage system or LUN. Keep an independently observed volume and server attachment until that gap is resolved. `NASFileSystem` requires `name` and `nas_id`. An NFS share is a candidate once the native NAS parent is established. [Storage model][storage]
+- **Storage (proposed).** `LogicalVolume` requires `name`, `lun_id` and `storagesystem_id`. The Cloud API volume ID and capacity alone do not identify a real storage system or LUN. Keep an independently observed volume and server attachment until that gap is resolved. `NASFileSystem` requires `name` and `nas_id`. An NFS share is a candidate once the native NAS parent is established. [Storage model][storage]
 - **Network appliances.** `NetworkDevice` with its device type is a native candidate for basic appliance inventory. iTop supplies the Load Balancer type. The NAT gateway and network load balancer imports use the classes described above to represent LANs and address assignments. Application load balancers, forwarding rules and their targets remain in the inventory report. [Network device model][core] · [Network resource catalog](resource-catalog.md#networking-dns-and-security)
 
 ### Container classes and relationships
+
+The following mappings are candidates for future sources. The current collector does not synchronize container classes.
 
 - **Cluster → `ContainerCluster`.** A managed cluster is a candidate for this concrete subclass of abstract `ContainerVirtualHost`. The target inherits `FunctionalCI` name and organization. Use the cluster's provider ID as the source key. Node pools describe scheduling, placement and capacity. A pool and a cluster must retain separate identities.
 - **Node → `ContainerHost`.** The required `system_id` targets a `FunctionalCI` and the native selector admits `Server`, `VirtualMachine` and `Cloud`. Select the actual backing VM or server when its identity is known. A `Cloud` target is possible where the deployment semantics justify it. A region alone is insufficient. `containercluster_id` links the host to a cluster in the same organization. `role` distinguishes master, worker and standalone hosts. A pool may reference several nodes and may reference a VDC independently of the cluster.
@@ -115,9 +194,11 @@ The base data model requires the iTop 3.3 virtualization and container modules. 
 - **Normalize facts before reconciliation.** `ipFacts` retains literals, address family, origin field and optional prefix. Preserve whether an address was assigned to a NIC, exposed by a gateway, listed as a listener, used by a backend or present in a firewall rule. Matching text in two fields does not automatically identify the owner of that address.
 - **IPv4 and IPv6 addresses.** Use `IPv4Address` and `IPv6Address`. Resolve an existing customer address space and, where available, its subnet and network context. Compare canonical addresses. The `org_id` on `IPObject` is mandatory. The native models support subnet references on addresses. Overlapping private space across VDCs or routing domains can make even an organization plus address ambiguous. Keep the scope unresolved until the subnet or VRF can distinguish the address.
 - **Subnets and blocks.** `IPv4Subnet` and `IPv6Subnet` require a same-family parent `block_id`, IP and mask. Choose `IPv4Block` or `IPv6Block` only for an evidenced administrative allocation. A single host address with a prefix, a NAT source or destination filter, a backup connection or a list of reserved addresses does not establish an administratively owned subnet or block. Create native ranges only with evidence of the interval and parent.
-- **Links.** Reuse `lnkIPInterfaceToIPAddress` between an existing IP interface and address. TeemIP's native `lnkIPSubnetToVLAN` and VRF relations support explicit subnet associations. A VM's `managementip_id` is a reference to an identified management IP. A VM with four assigned addresses still needs evidence of which address serves that role. [TeemIP IPv4 model][ip4] · [TeemIP IPv6 model][ip6] · [TeemIP virtualization adapter][adapter]
+- **Interface links (proposed).** NET-1 would reuse `lnkIPInterfaceToIPAddress` between an existing IP interface and address. TeemIP's native `lnkIPSubnetToVLAN` and VRF relations support explicit subnet associations. A VM's `managementip_id` is a reference to an identified management IP. A VM with four assigned addresses still needs evidence of which address serves that role. [TeemIP IPv4 model][ip4] · [TeemIP IPv6 model][ip6] · [TeemIP virtualization adapter][adapter]
 
 ### Other managed services
+
+These are modeling candidates for observations in the resource catalog. No synchronization sources are registered for these services.
 
 - **Databases.** `DBServer` is a `SoftwareInstance` with a required host. `DatabaseSchema` has a required `dbserver_id`. These are possible targets for software discovered on a known system and a database owned by that server. A managed database cluster with an opaque backing host remains a cluster observation. A database engine version can enrich a matching object without inventing a server. [Configuration management model][core]
 - **DNS, circuits and networks.** TeemIP `Domain` is a candidate for a customer-owned DNS domain. A hosted secondary zone or DNS record is a different entity from domain registration. TeemIP `WANLink` can describe a validated carrier circuit and `VRF` a verified routing context. A service product name, VPN endpoint or private LAN alone cannot substantiate those relationships. [TeemIP network model][network]
@@ -125,7 +206,17 @@ The base data model requires the iTop 3.3 virtualization and container modules. 
 
 ## Evidence required before enabling CMDB writes
 
-Use an isolated iTop 3.3 installation to test the base model on its own and again with TeemIP to test the optional relationships. Use synthetic provider records to exercise duplicate names, identity across renames, overlapping private addresses, missing container fields and a page failure after a successful page. A write-capable adapter needs a source definition, organization resolution, stable external keys, field policies and a tested retirement policy. The synchronization sources import Clouds and their LANs. The subsequent REST step imports NAT gateways and network load balancers. Other resource families remain local inventory.
+The repository provides local import fixtures for [VDCs, LANs and IPv6
+allocations](../tests/vdc-sync.php), [VM reservation adoption and lifecycle](../tests/vm-import.php),
+[NAT](../tests/nat-import.php), [network load balancers](../tests/nlb-import.php)
+and [VPN](../tests/vpn-import.php). The [source definition tests](../tests/Unit/NetworkSourceDefinitionTest.php)
+check the native templates. These files describe the available checks.
+The [modeling backlog](modeling-backlog.md) tracks remaining acceptance work.
+
+Before enabling another family, verify its customer and parent resolution,
+initial match fields, replica keys, field authority and disappearance policy.
+Exercise ambiguous matches and incomplete listings in an isolated iTop 3.3
+installation. For mappings affected by TeemIP, cover both installation variants.
 
 [base]: https://github.com/Combodo/itop-data-collector-base/blob/1.5.1/exec.php
 [azure]: https://github.com/Combodo/itop-data-collector-ms-azure/blob/master/main.php

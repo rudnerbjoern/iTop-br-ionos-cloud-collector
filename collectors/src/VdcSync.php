@@ -123,6 +123,22 @@ final class VdcSync
         return $rows;
     }
 
+    /** Read the seen count from a complete native allocation import and execution summary. */
+    public static function allocationRowsSeen(string $response, int $sourceId, int $expectedRows): int
+    {
+        // iTop's CLI-like web page wraps its statistics in HTML and indents individual lines.
+        $lines = preg_split('~<br\s*/?>|\R~i', $response);
+        $summary = implode("\n", array_map(static fn (string $line): string => trim(strip_tags($line)), $lines));
+        if (!preg_match('/^#Data Source: ' . $sourceId . '$/m', $summary)
+            || !preg_match('/^#Data Lines: ' . $expectedRows . '$/m', $summary)
+            || !preg_match('/^#Replica disappeared, no action taken: \d+$/m', $summary)
+            || !preg_match('/^#Replicas touched since last synchro: (\d+)$/m', $summary, $matches)
+            || str_contains($summary, 'ERROR:')) {
+            throw new RuntimeException("Incomplete or unsuccessful IPv6 allocation summary for source $sourceId.");
+        }
+        return (int) $matches[1];
+    }
+
     /**
      * Resolve all observed IPv6 allocations before any synchronization source is configured or written.
      * @param list<array> $items Items from the complete VDC scope validated by rows().

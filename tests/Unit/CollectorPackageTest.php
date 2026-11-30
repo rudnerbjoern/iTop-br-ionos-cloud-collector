@@ -58,15 +58,21 @@ final class CollectorPackageTest extends TestCase
             $template = simplexml_load_file(self::ROOT . '/' . $path, options: LIBXML_NONET);
             self::assertNotFalse($template, $path);
             self::assertSame('parameters', $template->getName(), $path);
+            self::assertSame('604800', (string) $template->json_placeholders->full_load_interval);
             $ranks = [];
             foreach ($template->collectors_launch_sequence->collector as $stage) {
                 self::assertSame('yes', (string) $stage->enable);
                 $ranks[(string) $stage->name] = (int) $stage->rank;
             }
             self::assertSame([
-                'BRIonosVdcCollector' => 1, 'BRIonosLanCollector' => 2, 'BRIonosNatIpv4Collector' => 7,
-                'BRIonosNatIpv6Collector' => 8, 'BRIonosNatGatewayCollector' => 22, 'BRIonosNlbCollector' => 23,
-                'BRIonosVpnCollector' => 24, 'BRIonosVmCollector' => 25,
+                'BRIonosVdcCollector' => 1, 'BRIonosLanCollector' => 2, 'BRIonosVdcIpv6AllocationCollector' => 3,
+                'BRIonosNatIpv4Collector' => 7,
+                'BRIonosNatIpv6Collector' => 8, 'BRIonosNatGatewayCollector' => 19, 'BRIonosNatGatewayLanCollector' => 20,
+                'BRIonosNatGatewayPublicAddressCollector' => 21, 'BRIonosNatGatewayLanAddressCollector' => 22,
+                'BRIonosNlbCollector' => 23, 'BRIonosNlbListenerAddressCollector' => 24,
+                'BRIonosNlbBackendAddressCollector' => 25, 'BRIonosVpnIpsecGatewayCollector' => 26,
+                'BRIonosVpnWireGuardGatewayCollector' => 27, 'BRIonosVpnLanCollector' => 28,
+                'BRIonosVpnLanAddressCollector' => 29, 'BRIonosVpnInterfaceAddressCollector' => 30, 'BRIonosVmCollector' => 31,
             ], $ranks);
             $settings[$path] = array_keys((array) $template);
             foreach (['itop_login', 'itop_password', 'itop_token'] as $key) {
@@ -95,7 +101,18 @@ final class CollectorPackageTest extends TestCase
     public function testRuntimeFileSyntax(string $path): void
     {
         if (str_ends_with($path, '.json')) {
-            self::assertJson(file_get_contents($path));
+            $json = file_get_contents($path);
+            self::assertJson($json);
+            if (basename($path) !== 'resources.json') {
+                $definition = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+                self::assertSame('$full_load_interval$', $definition['full_load_periodicity']);
+                foreach ($definition['attribute_list'] as $attribute) {
+                    if ($attribute['attcode'] === 'provider_resource_id') {
+                        self::assertSame('1', $attribute['update']);
+                        self::assertSame('master_locked', $attribute['update_policy']);
+                    }
+                }
+            }
             return;
         }
         $process = proc_open([PHP_BINARY, '-l', $path], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
