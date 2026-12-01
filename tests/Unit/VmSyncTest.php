@@ -87,6 +87,12 @@ final class VmSyncTest extends TestCase
             self::assertSame('1', $attributes[$code]['update'], $code);
             self::assertSame('master_locked', $attributes[$code]['update_policy'], $code);
         }
+        foreach (['osfamily_id' => 'name', 'osversion_id' => ''] as $code => $reconciliationAttribute) {
+            self::assertSame('1', $attributes[$code]['update']);
+            self::assertSame('0', $attributes[$code]['reconcile']);
+            self::assertSame('write_if_empty', $attributes[$code]['update_policy']);
+            self::assertSame($reconciliationAttribute, $attributes[$code]['reconciliation_attcode']);
+        }
         self::assertArrayNotHasKey('ionos_server_id', $attributes);
         $matches = array_filter($source['attribute_list'], static fn (array $field): bool => $field['reconcile'] === '1');
         self::assertEqualsCanonicalizing(['virtualhost_id', 'org_id', 'name'], array_column($matches, 'attcode'));

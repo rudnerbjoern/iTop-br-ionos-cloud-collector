@@ -81,6 +81,8 @@ require_once __DIR__ . '/src/NetworkIpSources.php';
 require_once __DIR__ . '/src/NlbInventory.php';
 require_once __DIR__ . '/src/NlbCollectors.php';
 require_once __DIR__ . '/src/VpnCollectors.php';
+require_once __DIR__ . '/src/VmOperatingSystems.php';
+require_once __DIR__ . '/src/OSCatalogCollectors.php';
 require_once __DIR__ . '/src/VmCollector.php';
 require_once __DIR__ . '/src/NicCollectors.php';
 
@@ -123,14 +125,24 @@ $sourceScope = "org $org - provider $provider" . ($contract === '' ? '' : " - co
 $vdcs = $lans = $gateways = $balancers = [];
 $servers = $serverErrors = [];
 $vpnGateways = $vpnErrors = [];
-$useVpn = $configureOnly;
+require_once __DIR__ . '/src/IonosCollectionPlan.php';
+$products = $configureOnly ? [] : Run::selectedProducts($config);
+IonosCollectionPlan::$useVpn = $configureOnly || isset($products['vpn']);
+IonosCollectionPlan::$useIpam = $capabilities['ipam'];
+IonosCollectionPlan::$useIpv6 = $capabilities['ipv6'];
+Orchestrator::UseCollectionPlan(IonosCollectionPlan::class);
+$plan = IonosCollectionPlan::GetPlan();
+$enabled = array_column($plan->GetSortedLaunchSequence(), 'enable', 'name');
+$familyEnabled = ($enabled['BRIonosOSFamilyCollector'] ?? 'no') === 'yes';
+$versionEnabled = ($enabled['BRIonosOSVersionCollector'] ?? 'no') === 'yes';
 $resolveCloud = static fn (string $uuid): int => $resolver->cloud($provider, $org, $uuid);
 if (!$configureOnly) {
-    $report = Run::read(APPROOT, $config, true);
+    $report = Run::read(APPROOT, $config, syncOnly: true, includeOs: $familyEnabled, selectedProducts: $products);
     $compute = $report;
     $compute['scopes'] = array_values(array_filter($report['scopes'],
         static fn ($scope) => $scope['product'] === 'compute'
-            && !in_array($scope['template'], [VmInventory::TEMPLATE, NicInventory::TEMPLATE], true)));
+            && !in_array($scope['template'], [VmInventory::TEMPLATE, NicInventory::TEMPLATE,
+                VmBootImages::IMAGES, VmBootImages::VOLUMES], true)));
     foreach ($compute['scopes'] as $scope) {
         if (!$scope['complete']) {
             throw new RuntimeException("Incomplete IONOS inventory for {$scope['path']} ({$scope['status']}). Synchronization stopped.");
@@ -144,20 +156,19 @@ if (!$configureOnly) {
     $lans = LanSync::rows($compute, $vdcs);
     $gateways = NatInventory::gateways($compute, $vdcs);
     $balancers = NlbInventory::loadBalancers($compute, $vdcs, $lans);
-    $useVpn = in_array('vpn', $report['products'], true);
 }
 VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope");
 LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
-VmCollector::setContext($servers, $serverErrors, "IONOS VMs - $sourceScope", $org, $provider);
-require_once __DIR__ . '/src/IonosCollectionPlan.php';
 NatSources::setContext($gateways, $sourceScope, $org, $provider, $capabilities['ipam']);
 NlbSources::setContext($balancers, $sourceScope, $org, $provider, $capabilities['ipam']);
-IonosCollectionPlan::$useVpn = $useVpn;
-IonosCollectionPlan::$useIpam = $capabilities['ipam'];
-IonosCollectionPlan::$useIpv6 = $capabilities['ipv6'];
-Orchestrator::UseCollectionPlan(IonosCollectionPlan::class);
-$plan = IonosCollectionPlan::GetPlan();
-$enabled = array_column($plan->GetSortedLaunchSequence(), 'enable', 'name');
+$images = !$configureOnly && $familyEnabled ? VmBootImages::byServer($report) : [];
+$familyMapping = new \MappingTable('os_family_mapping');
+$versionMapping = new \MappingTable('os_version_mapping');
+$os = VmOperatingSystems::prepare($servers, $images, $familyMapping->MapValue(...),
+    $versionEnabled ? $versionMapping->MapValue(...) : static fn (string $value): ?string => null);
+\BRIonosOSFamilyCollector::setContext($os['families'], "IONOS OS families - $sourceScope");
+\BRIonosOSVersionCollector::setContext($os['versions'], "IONOS OS versions - $sourceScope");
+VmCollector::setContext($os['servers'], $serverErrors, "IONOS VMs - $sourceScope", $org, $provider);
 $nics = [];
 $nicError = null;
 if (!$configureOnly && ($enabled['BRIonosNicCollector'] ?? 'no') === 'yes') {

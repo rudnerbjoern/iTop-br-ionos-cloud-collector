@@ -27,8 +27,9 @@ The [launch sequence](../collectors/params.distrib.xml) orders sources by depend
 
 The import requires fresh provider data and rejects `--synchro_only`.
 Clouds and LANs run first (ranks 1–2), followed by optional VDC allocation links
-(3), VMs (4) and NICs (5). The bridge's shared TeemIP hosts run at 7–8,
-followed by native NIC address links at 9–10.
+(3), OS families (4), OS versions (5), VMs (6) and NICs (7). The bridge's shared
+TeemIP hosts run at 8–9, followed by native NIC address links at 10–11.
+The [boot image decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-boot-image-os) describes field ownership and lookup order.
 NAT runs at 19–22, network load balancers at 23–25, and VPN gateways and
 their relationships at 26–30. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)
 
@@ -135,7 +136,7 @@ after a complete empty list. Incomplete coverage or an invalid address stops
 the import.
 
 Both address sources use `address` on the standalone model and `ipaddress_id`
-on the TeemIP bridge. The IP sources at ranks 7 and 8 also serve NAT gateways.
+on the TeemIP bridge. The IP sources at ranks 8 and 9 also serve NAT gateways.
 They resolve a public listener in the customer organization and private
 listeners and backend hosts in the Cloud's linked networks. Forwarding rules
 and their target servers remain separate inventory observations.

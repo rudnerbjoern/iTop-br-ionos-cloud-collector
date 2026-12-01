@@ -52,6 +52,28 @@
         <CURLOPT_SSL_VERIFYHOST>2</CURLOPT_SSL_VERIFYHOST>
         <CURLOPT_SSL_VERIFYPEER>1</CURLOPT_SSL_VERIFYPEER>
     </curl_options>
+    <!-- Base MappingTable uses /pattern/replacement and %2$s for the first capture.
+         Use the iTop structural catalog names. A generic LINUX license identifies no distribution. -->
+    <os_family_mapping type="array">
+        <pattern>/^ubuntu[ :._-]+(?:.*[ :._-])?server(?:$|[ :._-])/Ubuntu server</pattern>
+        <pattern>/^ubuntu(?:$|[ :._-])/Ubuntu</pattern>
+        <pattern>/^(?:microsoft[ _-]+)?windows(?:[ :_-]+server(?:$|[ :._-])|[ :_-]*20[0-9]{2}(?:$|[ ._-]))/Windows server</pattern>
+        <pattern>/^(?:microsoft[ _-]+)?windows(?:$|[ :._-])/Windows</pattern>
+        <pattern>/^debian(?:$|[ :._-])/Debian</pattern>
+        <pattern>/^(?:red[ _-]?hat|rhel)(?:$|[ :._-])/Red Hat</pattern>
+        <pattern>/^oracle[ _-]?linux(?:$|[ :._-])/Oracle Linux</pattern>
+        <pattern>/^arch(?:[ _-]?linux)?(?:$|[ :._-])/Arch</pattern>
+        <pattern>/^alma(?:[ _-]?linux)?(?:$|[ :._-])/AlmaLinux</pattern>
+        <pattern>/^rocky(?:[ _-]?linux)?(?:$|[ :._-])/Rocky Linux</pattern>
+        <pattern>/^(?:sles|suse)(?:$|[ :._-])/SUSE Linux Enterprise Server</pattern>
+    </os_family_mapping>
+    <os_version_mapping type="array">
+        <pattern>/^ubuntu(?:[ :_-]+server)?[ :_-]+(14\.04|16\.04|18\.04|20\.04|22\.04|24\.04|26\.04)(?:$|[ ._-])/%2$s LTS</pattern>
+        <pattern>/^ubuntu(?:[ :_-]+server)?[ :_-]+([0-9]{2}\.[0-9]{2})(?:$|[ ._-])/%2$s</pattern>
+        <pattern>/^(?:debian|alma(?:[ _-]?linux)?|rocky(?:[ _-]?linux)?|red[ _-]?hat(?:[ _-]+enterprise[ _-]+linux)?|rhel|oracle[ _-]?linux|sles|suse[ _-]+linux[ _-]+enterprise[ _-]+server)[ :_-]+([0-9]+(?:\.[0-9]+)*)(?:$|[ _-])/%2$s</pattern>
+        <pattern>/^(?:microsoft[ _-]+)?windows(?:[ _-]+server)?[ :_-]*(20[0-9]{2}|10|11)(?:$|[ ._-])/%2$s</pattern>
+    </os_version_mapping>
+
     <!-- The TeemIP host phase runs only on targets with the cloud IPAM bridge. -->
     <collectors_launch_sequence type="array">
         <collector>
@@ -70,34 +92,44 @@
             <rank>3</rank>
         </collector>
         <collector>
-            <name>BRIonosVmCollector</name>
+            <name>BRIonosOSFamilyCollector</name>
             <enable>yes</enable>
             <rank>4</rank>
         </collector>
         <collector>
-            <name>BRIonosNicCollector</name>
+            <name>BRIonosOSVersionCollector</name>
             <enable>yes</enable>
             <rank>5</rank>
         </collector>
         <collector>
-            <name>BRIonosNatIpv4Collector</name>
+            <name>BRIonosVmCollector</name>
+            <enable>yes</enable>
+            <rank>6</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNicCollector</name>
             <enable>yes</enable>
             <rank>7</rank>
         </collector>
         <collector>
-            <name>BRIonosNatIpv6Collector</name>
+            <name>BRIonosNatIpv4Collector</name>
             <enable>yes</enable>
             <rank>8</rank>
         </collector>
         <collector>
-            <name>BRIonosNicIpv4LinkCollector</name>
+            <name>BRIonosNatIpv6Collector</name>
             <enable>yes</enable>
             <rank>9</rank>
         </collector>
         <collector>
-            <name>BRIonosNicIpv6LinkCollector</name>
+            <name>BRIonosNicIpv4LinkCollector</name>
             <enable>yes</enable>
             <rank>10</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNicIpv6LinkCollector</name>
+            <enable>yes</enable>
+            <rank>11</rank>
         </collector>
         <collector>
             <name>BRIonosNatGatewayCollector</name>

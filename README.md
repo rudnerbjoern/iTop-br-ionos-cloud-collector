@@ -65,8 +65,8 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
 - `itop_token` or `itop_login` and `itop_password` — iTop credentials. A populated iTop token takes precedence. Keep credentials in the private deployment configuration.
 - `itop_login_mode` — Leave empty for the Base to select `token` or `form` from the credentials.
 - `collectors_launch_sequence` — Base synchronization order. The defaults run VDCs (1), LANs (2),
-  VDC IPv6 allocations (3), VMs (4), NICs (5), TeemIP IPv4 and IPv6 hosts (7 and 8),
-  NIC IPv4 and IPv6 links (9 and 10),
+  VDC IPv6 allocations (3), OS families (4), OS versions (5), VMs (6), NICs (7),
+  TeemIP IPv4 and IPv6 hosts (8 and 9), NIC IPv4 and IPv6 links (10 and 11),
   NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
   NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
   IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), and WireGuard interface addresses (30).
@@ -166,6 +166,12 @@ When the server reappears, the same CI returns to `production` with its
 existing relationships. This status is independent of the server's power state.
 
 [VM reservation decision in the shared architecture](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-reservation-adoption)
+
+#### Operating system at provisioning
+
+The default import follows the VM's boot volume to its original image. It reuses native OS families and versions before seeding empty VM references. For example, an Ubuntu Server 22.04 image reuses the installed `Ubuntu server` family and its `22.04 LTS` version. A Windows Server 2022 image reuses `Windows server` and `2022`. After a guest upgrade, operators can update the version in iTop. Subsequent imports preserve that value. iTop checks the two fields independently. A VM with family `Windows` and an empty version can therefore keep `Windows` and receive the `22.04 LTS` version belonging to `Ubuntu server` from its boot image. Both fields remain editable so an operator can correct the pair.
+
+Customize `os_family_mapping` and `os_version_mapping` in the local parameters using the distributed Base mapping tables as examples. Each table uses its first matching pattern per input. The image name and its aliases must give consistent results for the collector to submit a version. A rolling alias such as `ubuntu:latest` alone supplies no version. An explicit server family takes precedence over its general alias. A generic `LINUX` license alone supplies neither field. A missing image or inaccessible image catalog leaves existing OS values intact.
 
 #### Server interfaces and host addresses
 

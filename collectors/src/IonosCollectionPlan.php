@@ -43,6 +43,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosVpnLanCollector' => \BRIonosVpnLanCollector::class,
             'BRIonosVpnLanAddressCollector' => \BRIonosVpnLanAddressCollector::class,
             'BRIonosVpnInterfaceAddressCollector' => \BRIonosVpnInterfaceAddressCollector::class,
+            'BRIonosOSFamilyCollector' => \BRIonosOSFamilyCollector::class,
+            'BRIonosOSVersionCollector' => \BRIonosOSVersionCollector::class,
             'BRIonosVmCollector' => VmCollector::class,
             'BRIonosNicCollector' => \BRIonosNicCollector::class,
             'BRIonosNicIpv4LinkCollector' => \BRIonosNicIpv4LinkCollector::class,
@@ -65,6 +67,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosVpnWireGuardGatewayCollector' => ['BRIonosLanCollector'],
             'BRIonosVpnLanAddressCollector' => ['BRIonosVpnLanCollector'],
             'BRIonosVpnInterfaceAddressCollector' => ['BRIonosVpnWireGuardGatewayCollector'],
+            'BRIonosOSFamilyCollector' => [],
+            'BRIonosOSVersionCollector' => ['BRIonosOSFamilyCollector'],
             'BRIonosVmCollector' => ['BRIonosVdcCollector'],
             'BRIonosNicCollector' => ['BRIonosVmCollector', 'BRIonosLanCollector'],
             'BRIonosNicIpv4LinkCollector' => ['BRIonosNicCollector', 'BRIonosNatIpv4Collector'],
@@ -72,6 +76,11 @@ final class IonosCollectionPlan extends CollectionPlan
         ];
         $sequence = $this->GetSortedLaunchSequence();
         $enabled = array_column($sequence, 'enable', 'name');
+        foreach (['BRIonosOSFamilyCollector', 'BRIonosOSVersionCollector'] as $catalog) {
+            if (($enabled[$catalog] ?? 'no') === 'yes') {
+                $dependencies['BRIonosVmCollector'][] = $catalog;
+            }
+        }
         $vpnRoots = array_filter(VpnSources::GATEWAY_COLLECTORS, static fn ($name) => ($enabled[$name] ?? 'no') === 'yes');
         $dependencies['BRIonosVpnLanCollector'] = $vpnRoots ?: VpnSources::GATEWAY_COLLECTORS;
         if (self::$useIpam) {
