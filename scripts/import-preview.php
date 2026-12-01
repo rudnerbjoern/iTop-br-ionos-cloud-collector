@@ -1,0 +1,98 @@
+<?php
+
+/** Run the installed IONOS collector against the local iTop acceptance instance. */
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector;
+
+use Parameters;
+use RuntimeException;
+
+/** Read literal dotenv values, including quoted secrets, without shell expansion. */
+function readPreviewSettings(string $file): array
+{
+    $settings = [];
+    foreach (file($file, FILE_IGNORE_NEW_LINES) as $line) {
+        $line = trim(str_replace("\xEF\xBB\xBF", '', $line));
+        if (preg_match('/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/D', $line, $match)) {
+            $value = trim($match[2]);
+            if (strlen($value) >= 2 && in_array($value[0], ['"', "'"], true) && $value[0] === substr($value, -1)) {
+                $value = substr($value, 1, -1);
+            }
+            $settings[$match[1]] = $value;
+        }
+    }
+    return $settings;
+}
+
+$root = dirname(__DIR__);
+try {
+    if ($argc !== 1 || !is_readable($root . '/.env')) {
+        throw new RuntimeException('Run without arguments and configure the repository-root .env.');
+    }
+    $env = readPreviewSettings($root . '/.env');
+    foreach (['PREVIEW_BASE_PATH', 'ITOP_URL', 'IONOS_TOKEN', 'IONOS_ORG_ID', 'IONOS_PROVIDER_ID'] as $key) {
+        if (($env[$key] ?? '') === '') {
+            throw new RuntimeException("Set $key in .env.");
+        }
+    }
+    if (!in_array(rtrim($env['ITOP_URL'], '/'), ['http://127.0.0.1:8081', 'http://localhost:8081'], true)) {
+        throw new RuntimeException('ITOP_URL must point to the local acceptance instance on port 8081.');
+    }
+    chdir($root);
+    $base = realpath($env['PREVIEW_BASE_PATH']);
+    if ($base === false || !is_file($base . '/exec.php') || !is_file($base . '/collectors/main.php')) {
+        throw new RuntimeException('Set PREVIEW_BASE_PATH to a Base installation containing the IONOS collector.');
+    }
+    if (!extension_loaded('curl') || !extension_loaded('openssl')) {
+        throw new RuntimeException('Enable the PHP curl and openssl extensions.');
+    }
+    $login = $env['ITOP_LOGIN'] ?? '';
+    $password = $env['ITOP_PASSWORD'] ?? '';
+    $token = $env['ITOP_TOKEN'] ?? '';
+    $owner = ($env['SYNCHRO_USER'] ?? '') ?: $login;
+    if ($token === '' && ($login === '' || $password === '')) {
+        throw new RuntimeException('Set ITOP_LOGIN and ITOP_PASSWORD, or ITOP_TOKEN, in .env.');
+    }
+    if ($owner === '') {
+        throw new RuntimeException('Set SYNCHRO_USER to the iTop synchronization account in .env.');
+    }
+
+    require_once $base . '/core/parameters.class.inc.php';
+    $parameters = new Parameters();
+    foreach (['ITOP_URL', 'IONOS_ORG_ID', 'IONOS_PROVIDER_ID', 'IONOS_IP_ORG_ID', 'IONOS_CONTRACT_NUMBER'] as $key) {
+        $parameters->Set(strtolower($key), $env[$key] ?? '');
+    }
+    $parameters->Set('ionos_products', ($env['IONOS_PRODUCTS'] ?? '') ?: 'compute,vpn');
+    $parameters->Set('itop_login', $login);
+    $parameters->Set('itop_password', $password);
+    $parameters->Set('itop_token', $token);
+    $parameters->Set('synchro_user', $owner);
+    $parameters->Set('ionos_token_env', 'IONOS_TOKEN');
+    $parameters->Set('console_log_level', 7);
+    $parameters->Set('syslog_log_level', -1);
+    $parameters->Set('eventissue_log_level', -1);
+
+    $private = realpath($root . '/.tmp');
+    if ($private === false || !is_writable($private)) {
+        throw new RuntimeException('The local .tmp directory must be writable.');
+    }
+    $config = tempnam($private, 'preview-');
+    if ($config === false) {
+        throw new RuntimeException('Cannot create temporary Base parameters.');
+    }
+    register_shutdown_function(static function () use ($config): void { unlink($config); });
+    if (dirname($config) !== $private || file_put_contents($config, $parameters->Dump()) === false) {
+        throw new RuntimeException('Cannot write the temporary parameters under .tmp.');
+    }
+    if (!putenv('IONOS_TOKEN=' . $env['IONOS_TOKEN'])) {
+        throw new RuntimeException('Cannot pass IONOS_TOKEN to the collector.');
+    }
+    $argv[] = '--config_file=' . $config;
+    chdir($base);
+    require $base . '/exec.php';
+} catch (RuntimeException $error) {
+    fwrite(STDERR, $error->getMessage() . PHP_EOL);
+    exit(1);
+}

@@ -60,12 +60,12 @@ The standalone inventory requires only the IONOS settings. The default Base
 command imports virtual datacenters, their LANs, NAT and VPN gateways, and network load balancers with their addresses.
 
 - `ionos_org_id` — Existing iTop customer organization ID for all VDCs visible to this configuration. Use one configuration and a matching source contract or token per customer.
-- `ionos_ip_org_id` — Optional iTop organization ID for TeemIP IPv4 and IPv6 addresses. An empty value uses `ionos_org_id`. Select an existing organization with the appropriate subnets and grant the synchronization account access to both organizations. Choose the owner before the first import. Existing hosts and assignments are not migrated when this value changes.
+- `ionos_ip_org_id` — Optional iTop organization ID for TeemIP IPv4 and IPv6 addresses. An empty value uses `ionos_org_id`. Select an existing organization and grant the synchronization account access to both organizations. Choose the owner before the first import. Existing hosts and assignments are not migrated when this value changes.
 - `ionos_provider_id` — Existing iTop provider organization ID for IONOS. Its locations must use the exact API codes, such as `de/txl`.
 - `itop_url` — HTTPS root of the iTop installation, e.g. `https://cmdb.example.org/itop`.
 - `itop_token` or `itop_login` and `itop_password` — iTop credentials. A populated iTop token takes precedence. Keep credentials in the private deployment configuration.
 - `itop_login_mode` — Leave empty for the Base to select `token` or `form` from the credentials.
-- `collectors_launch_sequence` — Base synchronization order. The defaults run VDCs (1), LANs (2),
+- `collectors_launch_sequence` — Base synchronization order. The defaults run VDC IPv6 blocks (0), VDCs (1), LANs (2),
   VDC IPv6 allocations (3), OS families (4), OS versions (5), VMs (6), NICs (7),
   TeemIP IPv4 and IPv6 hosts (8 and 9), NIC IPv4 and IPv6 links (10 and 11),
   NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
@@ -78,6 +78,26 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
 - `data_path`, `date_format` — Base staging directory and date format for synchronization data. Local inventory reports use `.tmp/inventory/`.
 - `curl_options` — HTTPS options used by the Base for iTop. The module enables certificate and hostname verification.
 - Logging — Console, syslog and iTop event levels plus console date format. Base 1.5.1 prints XML credentials with `--dump_config_only` and at debug level 7.
+
+### Local acceptance import on port 8081
+
+Set the acceptance settings from `.env.example` in the checkout's ignored `.env`.
+Set `PREVIEW_BASE_PATH` to a Combodo Base 1.5.1 installation containing the current
+IONOS collector. Relative paths start at the checkout root. Use the loopback URL
+of the acceptance instance. Enter the customer and provider organization IDs.
+An empty `IONOS_IP_ORG_ID` uses the customer for IP addresses. Supply either
+`ITOP_LOGIN` and `ITOP_PASSWORD`, or `ITOP_TOKEN` and its owner's login in
+`SYNCHRO_USER`. The launcher reads literal values from the file. Matching
+single or double quotes around a value are optional.
+
+From the checkout root, this command starts a **live synchronization**:
+
+```powershell
+php -d extension=curl -d extension=openssl scripts/import-preview.php
+```
+
+The launcher supplies the local settings to Base through a temporary XML file
+under the ignored `.tmp/` directory and removes it when PHP exits.
 
 ## Combodo Data Collector Base
 
@@ -119,16 +139,18 @@ synchronization. A customer, provider and optional contract identify the source
 independently of the presence of the bridge.
 
 With the neutral TeemIP bridge and TeemIP IPv6 Management installed, the collector
-matches the VDC prefix to an existing customer-owned IPv6 block by both boundaries
-of the /56. Each observed VDC has its own native source for `lnkCloudToIPObject`,
+submits each reported VDC /56 to a native `IPv6Block` synchronization source.
+iTop creates the block in `ionos_org_id` or reuses the block matching the customer
+and both address boundaries. This also works when the customer has no IPv6 blocks yet.
+Each observed VDC has its own native source for `lnkCloudToIPObject`,
 scoped by customer, provider, optional contract and VDC UUID. iTop records
 whether the source created each link. A matching manual link already
 satisfies the allocation and survives release. Links created by older collector
 versions before native synchronization are also treated as pre-existing links. A prefix change or an explicit null allocation
 can remove only this source's previous link for that VDC once the full load interval since its last sighting has elapsed. Manual IPv4 blocks,
 IPv6 blocks and subnets stay in the list. A VDC absent from the inventory keeps
-its links. An omitted allocation field on a reported VDC or an unresolved
-block stops the import. Standalone inventory records the provider prefix independently.
+its links. The block stays in TeemIP after withdrawal. An omitted allocation field,
+failed block synchronization or ambiguous block prevents the affected link update. Standalone inventory records the provider prefix independently.
 
 The LAN source resolves its parent within the configured provider, then matches
 `CloudLan.cloud_id` and the LAN's local `provider_resource_id`. It imports the
@@ -144,7 +166,7 @@ The same lifecycle applies with and without TeemIP.
 
 ### Reserved public IPv4 addresses
 
-With the TeemIP bridge, the shared IPv4 phase imports the individual members of IONOS reservations, including unused addresses. An existing public host can be reused outside a managed subnet. To create a host, provide one matching IPv4 subnet in the configured address organization. The collector reports ambiguous or missing placements with the reservation UUID and IP. iTop matches IPv4 hosts by organization and IP. The configured organization's name and its TeemIP IP configuration must resolve uniquely.
+With the TeemIP bridge, the shared IPv4 phase imports the individual members of IONOS reservations, including unused addresses. The source creates or reuses the address even when the configured address organization has no covering subnet. It supplies a unique eligible subnet with `write_if_empty`. TeemIP associates the same address when a covering subnet is added later. The collector reports ambiguous placement with the reservation UUID and IP. iTop matches IPv4 hosts by organization and IP. The configured organization's name and its TeemIP IP configuration must resolve uniquely.
 
 A verified consumer or public network assignment yields `allocated`. An unused reservation member with complete evidence yields `reserved`. When occupancy is unknown, the collector omits the status update and initializes a new address as `unassigned`. TeemIP still applies its own lifecycle rules to link changes. The reserved IPv4 status source follows native links so that removing a NIC can return the same address to `reserved`. A failed page of the reservation inventory stops synchronization before uploading any rows. [Shared architecture decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#reserved-public-ipv4)
 
@@ -178,7 +200,7 @@ existing relationships. This status is independent of the server's power state.
 
 The default import follows the VM's boot volume to its original image. It reuses native OS families and versions before seeding empty VM references. For example, an Ubuntu Server 22.04 image reuses the installed `Ubuntu server` family and its `22.04 LTS` version. A Windows Server 2022 image reuses `Windows server` and `2022`. After a guest upgrade, operators can update the version in iTop. Subsequent imports preserve that value. iTop checks the two fields independently. A VM with family `Windows` and an empty version can therefore keep `Windows` and receive the `22.04 LTS` version belonging to `Ubuntu server` from its boot image. Both fields remain editable so an operator can correct the pair.
 
-Customize `os_family_mapping` and `os_version_mapping` in the local parameters using the distributed Base mapping tables as examples. Each table uses its first matching pattern per input. The image name and its aliases must give consistent results for the collector to submit a version. A rolling alias such as `ubuntu:latest` alone supplies no version. An explicit server family takes precedence over its general alias. A generic `LINUX` license alone supplies neither field. A missing image or inaccessible image catalog leaves existing OS values intact.
+Customize `os_family_mapping` and `os_version_mapping` in the local parameters using the distributed Base mapping tables as examples. Each table uses its first matching pattern per input. The image name and its aliases must give consistent results for the collector to submit a version. A rolling alias such as `ubuntu:latest` alone supplies no version. An explicit server family takes precedence over its general alias. A generic `LINUX` license alone supplies neither field. If the original image is absent from a complete catalog, the collector maps the selected boot volume's specific license. For example, `WINDOWS2025` seeds `Windows server` and `2025`. An inaccessible catalog leaves the OS fields untouched.
 
 #### Server interfaces and host addresses
 
@@ -195,7 +217,7 @@ With TeemIP, **Properties** shows resolved hosts under **IP Addresses**.
 The collector synchronizes IPv4 and IPv6 hosts and their native interface
 links. The inventory report retains the full observations and provider prefixes.
 
-Private addresses resolve within the Cloud's linked subnets or blocks.
+For private addresses, an eligible subnet is linked to the Cloud directly or through its parent block. An IPv4 address can also be created or reused without a subnet when the address organization has no covering subnet.
 If another Cloud already holds the same address in the organization's
 TeemIP inventory, the observation remains in the inventory report. The source logs
 unresolved lookups and any previous verified assignment. If native external-key reconciliation encounters multiple visible interfaces with the same MAC or multiple hosts with the same IP, inspect the link replica in iTop. A new replica can record an error with no destination even when the Base process exits successfully. After the conflict is resolved, rerun the import.
@@ -261,9 +283,7 @@ and each address within its gateway or LAN attachment. A unique match adopts the
 existing record and a repeat import updates the same CI. Missing NAT rows are retained.
 
 Without TeemIP, address assignments store the host IP. With the bridge, they link
-to the TeemIP host imported by the IPv4 or IPv6 source. A new host needs a unique
-subnet in the configured address organization. For a LAN-side host the subnet or its parent block must be linked
-to the VDC. [NAT reconciliation](docs/design.md#nat-gateway-reconciliation)
+to the TeemIP host imported by the IPv4 or IPv6 source. The IPv4 host and its gateway assignment can be created before a subnet exists. The collector leaves IPv4 subnet creation disabled pending the parent block policy. For LAN-side subnet placement, the subnet or its parent block must be linked to the VDC. New IPv6 hosts require a unique eligible subnet. [NAT reconciliation](docs/design.md#nat-gateway-reconciliation)
 
 ### Network load balancer inventory
 

@@ -9,7 +9,7 @@ final class VmOperatingSystems
 {
     /**
      * @param list<array> $servers Validated provider VM rows, with their original VDC and VM UUIDs.
-     * @param array $images Boot-image properties indexed by VDC and VM UUID.
+     * @param array $images Boot-image or boot-volume licence evidence indexed by VDC and VM UUID.
      * @param callable(string):?string $mapFamily Configured Base OS family mapping.
      * @param callable(string):?string $mapVersion Configured Base OS version mapping.
      * @return array{servers:list<array>,families:list<array>,versions:list<array>}
@@ -20,7 +20,9 @@ final class VmOperatingSystems
         $versions = [];
         foreach ($servers as $index => $server) {
             $image = $images[$server['virtualhost_id']][$server['provider_resource_id']] ?? [];
-            $names = [$image['name'] ?? '', ...($image['imageAliases'] ?? [])];
+            $names = isset($image['bootVolumeLicenceType'])
+                ? [$image['bootVolumeLicenceType']]
+                : [$image['name'] ?? '', ...($image['imageAliases'] ?? [])];
             $family = self::uniqueMapping([...$names, $image['licenceType'] ?? ''], $mapFamily,
                 ['Ubuntu' => 'Ubuntu server', 'Windows' => 'Windows server']);
             $version = $family === null ? null : self::uniqueMapping($names, $mapVersion);

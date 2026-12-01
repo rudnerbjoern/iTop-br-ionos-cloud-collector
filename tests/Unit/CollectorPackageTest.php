@@ -65,7 +65,7 @@ final class CollectorPackageTest extends TestCase
                 $ranks[(string) $stage->name] = (int) $stage->rank;
             }
             self::assertSame([
-                'BRIonosVdcCollector' => 1, 'BRIonosLanCollector' => 2, 'BRIonosVdcIpv6AllocationCollector' => 3,
+                'BRIonosVdcIpv6BlockCollector' => 0, 'BRIonosVdcCollector' => 1, 'BRIonosLanCollector' => 2, 'BRIonosVdcIpv6AllocationCollector' => 3,
                 'BRIonosOSFamilyCollector' => 4, 'BRIonosOSVersionCollector' => 5,
                 'BRIonosVmCollector' => 6, 'BRIonosNicCollector' => 7, 'BRIonosNatIpv4Collector' => 8,
                 'BRIonosNatIpv6Collector' => 9, 'BRIonosNicIpv4LinkCollector' => 10, 'BRIonosNicIpv6LinkCollector' => 11,

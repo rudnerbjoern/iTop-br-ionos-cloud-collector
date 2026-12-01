@@ -259,28 +259,35 @@ final class NicSync
             . ($prior === [] ? 'none' : implode(', ', $prior)) . '.');
     }
 
-    /** Reuse one exact scoped host, or allow creation only in a unique eligible subnet. */
-    private function resolveHost(int $family, int $cloud, string $ip, bool $private): array
+    /** Resolve a shared host placement. Zero denotes a verified IPv4 address without a subnet. */
+    public function resolveHost(int $family, int $cloud, string $ip, bool $private): array
     {
         [$hostQuery, $subnetQuery] = TeemIpHostQueries::forHost($this->ipOrg, $cloud, $ip, $private);
         $hosts = $this->read->objects("IPv{$family}Address", $hostQuery, ['subnet_id']);
         if (count($hosts) === 1) {
-            return ['host_exists' => true, 'subnet_id' => CheckedTargetRead::id(reset($hosts)['subnet_id'], !$private)];
+            $subnet = CheckedTargetRead::id(reset($hosts)['subnet_id'], !$private || $family === 4);
+            if ($subnet !== 0 || $family !== 4) {
+                return ['host_exists' => true, 'subnet_id' => $subnet];
+            }
         }
         if (count($hosts) > 1) {
             return ['reason' => 'multiple eligible TeemIP hosts'];
         }
         $subnets = $this->read->objects("IPv{$family}Subnet", $subnetQuery);
-        if (count($subnets) !== 1) {
+        if (count($subnets) > 1 || ($family !== 4 && $subnets === [])) {
             return ['reason' => $subnets === [] ? 'no eligible TeemIP subnet' : 'multiple eligible TeemIP subnets'];
         }
         if ($private) {
-            [$organizationHosts] = TeemIpHostQueries::forHost($this->ipOrg, 0, $ip, false);
-            if ($this->read->objects("IPv{$family}Address", $organizationHosts) !== []) {
+            [$organizationHosts, $organizationSubnets] = TeemIpHostQueries::forHost($this->ipOrg, 0, $ip, false);
+            if ($hosts === [] && $this->read->objects("IPv{$family}Address", $organizationHosts) !== []) {
                 return ['reason' => 'host already exists outside the Cloud-linked TeemIP address space'];
             }
+            // On insert TeemIP auto-selects a covering subnet anywhere in the organization.
+            if ($subnets === [] && $this->read->objects('IPv4Subnet', $organizationSubnets) !== []) {
+                return ['reason' => 'covering subnet exists outside the Cloud-linked TeemIP address space'];
+            }
         }
-        return ['host_exists' => false, 'subnet_id' => array_key_first($subnets)];
+        return ['host_exists' => $hosts !== [], 'subnet_id' => array_key_first($subnets) ?? 0];
     }
 
     /** Identify previous verified pairs only through this family's native replicas. */

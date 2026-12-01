@@ -48,6 +48,29 @@ final class VpnInventoryTest extends TestCase
             ->collect(self::plan('/ipsecgateways', '/wireguardgateways'));
     }
 
+    /** Losing sight of one VDC must not suppress a peer gateway from the same regional list. */
+    public function testMissingVdcWarnsOnceAndKeepsSameScopePeer(): void
+    {
+        $report = self::gatewayReport();
+        foreach ($report['scopes'] as $index => $scope) {
+            $hidden = $scope['items'][0];
+            $hidden['id'] = 'hidden-' . $hidden['id'];
+            $hidden['attributes']['connections'][0]['datacenterId'] = self::OTHER;
+            $hidden['attributes']['connections'][] = array_replace($hidden['attributes']['connections'][0], ['lanId' => '3']);
+            array_unshift($report['scopes'][$index]['items'], $hidden);
+        }
+        $warnings = [];
+        $rows = VpnInventory::snapshot($report, [['provider_resource_id' => self::VDC]],
+            [['cloud_id' => self::VDC, 'provider_resource_id' => 2]], self::fail(...),
+            static function (string $message) use (&$warnings): void { $warnings[] = $message; });
+        self::assertSame(['ipsec-2', 'gateway-1'], array_column($rows, 'id'));
+        self::assertCount(2, $warnings);
+        foreach (['de-txl/ipsec: Skipping gateway hidden-ipsec-2', 'de-txl/wireguard: Skipping gateway hidden-gateway-1'] as $i => $expected) {
+            self::assertStringContainsString($expected, $warnings[$i]);
+            self::assertStringContainsString(self::OTHER, $warnings[$i]);
+        }
+    }
+
     private static function plan(string ...$paths): array
     {
         return ['vpn' => ['bases' => [self::BASE], 'resources' => array_fill_keys($paths, ['offset' => true])]];
@@ -61,7 +84,7 @@ final class VpnInventoryTest extends TestCase
         $lans = [['cloud_id' => self::VDC, 'provider_resource_id' => 2]];
         $errors = [];
         $error = static function (string $message) use (&$errors): void { $errors[] = $message; };
-        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error);
+        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error, self::fail(...));
         self::assertSame([], $errors);
         self::assertSame(['ipsec', 'wireguard'], array_column($rows, 'protocol'));
         self::assertSame('IKEv2', $rows[0]['fields']['ike_version']);
@@ -73,7 +96,7 @@ final class VpnInventoryTest extends TestCase
         self::assertSame([self::VDC . '/ipsec-2', self::VDC . '/gateway-1'], array_column($rows, 'key'));
         self::assertSame(['de-txl/ipsec', 'de-txl/wireguard'], array_column($rows, 'scope'));
         $report['scopes'][] = $report['scopes'][0];
-        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error);
+        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error, self::fail(...));
         self::assertSame([self::VDC . '/gateway-1'], array_column($rows, 'key'));
         self::assertCount(1, $errors);
         self::assertStringContainsString('de-txl/ipsec: Duplicate VPN collection', $errors[0]);
@@ -92,7 +115,7 @@ final class VpnInventoryTest extends TestCase
         $errors = [];
         $error = static function (string $message) use (&$errors): void { $errors[] = $message; };
 
-        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error);
+        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error, self::fail(...));
         self::assertSame([], $errors);
         self::assertEqualsCanonicalizing([
             self::VDC . '/ipsec-2', self::VDC . '/gateway-1', self::OTHER . '/ipsec-2',
@@ -102,12 +125,12 @@ final class VpnInventoryTest extends TestCase
         $conflicting = $report;
         $conflicting['scopes'][1]['items'][0]['id'] = 'ipsec-2';
         self::assertSame([self::OTHER . '/ipsec-2'],
-            array_column(VpnInventory::snapshot($conflicting, $vdcs, $lans, $error), 'key'));
+            array_column(VpnInventory::snapshot($conflicting, $vdcs, $lans, $error, self::fail(...)), 'key'));
         self::assertNotEmpty($errors);
         $errors = [];
 
         $report['scopes'][2]['items'][0]['attributes']['connections'][0]['datacenterId'] = self::VDC;
-        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error);
+        $rows = VpnInventory::snapshot($report, $vdcs, $lans, $error, self::fail(...));
         self::assertNotEmpty($errors);
         self::assertSame([self::VDC . '/gateway-1'], array_column($rows, 'key'));
     }
@@ -120,7 +143,7 @@ final class VpnInventoryTest extends TestCase
         $errors = [];
         $rows = VpnInventory::snapshot($report, [['provider_resource_id' => self::VDC]],
             [['cloud_id' => self::VDC, 'provider_resource_id' => 2]],
-            static function (string $message) use (&$errors): void { $errors[] = $message; }, ['wireguard']);
+            static function (string $message) use (&$errors): void { $errors[] = $message; }, self::fail(...), ['wireguard']);
         self::assertSame([], $errors);
         self::assertSame([self::VDC . '/gateway-1'], array_column($rows, 'key'));
     }
@@ -176,9 +199,15 @@ final class VpnInventoryTest extends TestCase
     public static function invalidAttachments(): iterable
     {
         yield 'missing' => [[], 'missing or invalid LAN connections'];
+        yield 'missing VDC' => [[['lanId' => '2']], 'without a datacenterId'];
+        yield 'invalid VDC' => [[['datacenterId' => 'unknown', 'lanId' => '2']], 'invalid datacenterId'];
+        yield 'unobserved and observed VDCs' => [[['datacenterId' => 'cccc0000-0000-4000-8000-123456789abc', 'lanId' => '2'],
+            ['datacenterId' => self::VDC, 'lanId' => '2']], 'connections to multiple VDCs'];
+        yield 'duplicate LAN outside Compute' => [array_fill(0, 2,
+            ['datacenterId' => 'cccc0000-0000-4000-8000-123456789abc', 'lanId' => '2']), 'duplicate LAN connection'];
         yield 'wrong VDC' => [[['datacenterId' => self::OTHER, 'lanId' => '3']], 'unresolved or duplicate LAN connection'];
         yield 'mixed VDCs' => [[['datacenterId' => self::VDC, 'lanId' => '2'],
-            ['datacenterId' => self::OTHER, 'lanId' => '2']], 'outside one observed VDC'];
+            ['datacenterId' => self::OTHER, 'lanId' => '2']], 'connections to multiple VDCs'];
         yield 'wrong address family' => [[['datacenterId' => self::VDC, 'lanId' => '2',
             'ipv4CIDR' => '2001:db8::1/64']], 'invalid ipv4CIDR'];
         yield 'network prefix missing' => [[['datacenterId' => self::VDC, 'lanId' => '2',

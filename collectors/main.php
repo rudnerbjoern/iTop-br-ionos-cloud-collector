@@ -74,6 +74,7 @@ require_once __DIR__ . '/src/VdcSync.php';
 require_once __DIR__ . '/src/VdcCollector.php';
 require_once __DIR__ . '/src/LanSync.php';
 require_once __DIR__ . '/src/LanCollector.php';
+require_once __DIR__ . '/src/VdcIpv6BlockCollector.php';
 require_once __DIR__ . '/src/VdcIpv6AllocationCollector.php';
 require_once __DIR__ . '/src/NatInventory.php';
 require_once __DIR__ . '/src/NatCollectors.php';
@@ -208,15 +209,17 @@ $nicSync = new NicSync(new CheckedTargetRead($client->Get(...)), $nics, $nicErro
 foreach ([\BRIonosNicCollector::class, \BRIonosNicIpv4LinkCollector::class, \BRIonosNicIpv6LinkCollector::class] as $source) {
     $source::setContext($nicSync, $sourceScope);
 }
-if ($capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosVdcIpv6AllocationCollector'] ?? 'no') === 'yes') {
-    $allocations = $configureOnly ? [] : VdcSync::ipv6Allocations($compute['scopes'][0]['items'], $resolver, $org);
+if ($capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosVdcIpv6BlockCollector'] ?? 'no') === 'yes') {
+    $allocations = $configureOnly ? [] : VdcSync::ipv6Allocations($compute['scopes'][0]['items']);
+    \BRIonosVdcIpv6BlockCollector::setContext($allocations, "IONOS VDC IPv6 blocks - $sourceScope", $org);
     \BRIonosVdcIpv6AllocationCollector::setContext($allocations, "IONOS VDC IPv6 - $sourceScope", $org, $provider);
 }
 if ($plan->lastVpnSource !== null) {
     if (!$configureOnly) {
         $protocols = array_keys(array_filter(VpnSources::GATEWAY_COLLECTORS, static fn ($name) => ($enabled[$name] ?? 'no') === 'yes'));
         $vpnGateways = VpnInventory::snapshot($report, $vdcs, $lans,
-            static function (string $error) use (&$vpnErrors): void { $vpnErrors[] = $error; }, $protocols);
+            static function (string $error) use (&$vpnErrors): void { $vpnErrors[] = $error; },
+            static fn (string $warning) => Utils::Log(LOG_WARNING, $warning), $protocols);
     }
     VpnSources::setContext($vpnGateways, $sourceScope, $org, $provider, $capabilities['ipam']);
     VpnTargetScopes::configure($vpnGateways, $org, $provider, $capabilities['ipam'], $capabilities['ipv6'], $enabled);

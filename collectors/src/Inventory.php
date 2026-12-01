@@ -322,8 +322,10 @@ final class Inventory
         }
         if (str_ends_with($path, '/volumes')) {
             unset($attrs['image']);
-            if (isset($properties['image']) && is_string($properties['image'])) {
-                $attrs['image'] = $properties['image'];
+            foreach (['image', 'licenceType'] as $field) {
+                if (is_string($properties[$field] ?? null)) {
+                    $attrs[$field] = $properties[$field];
+                }
             }
         }
         if (str_ends_with($path, '/nics')) {

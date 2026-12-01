@@ -346,16 +346,39 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
         && $gateway($wireguardResource)->Get('name') === 'WireGuard after bad LAN',
         'An invalid LAN must preserve its scope while WireGuard still reconciles.');
     if ($bridge) {
-        $badSubnet = $ipsec;
-        $badSubnet['properties']['name'] = 'Invalid IPAM scope';
-        $badSubnet['properties']['connections'][0]['ipv4CIDR'] = '10.44.0.7/24';
-        setEndpoint($dir, $ipsecPath, [$badSubnet]);
+        $outsideSubnet = $ipsec;
+        $outsideSubnet['properties']['name'] = 'IPsec outside managed subnet';
+        $outsideSubnet['properties']['connections'][0]['ipv4CIDR'] = '10.44.0.7/24';
+        setEndpoint($dir, $ipsecPath, [$outsideSubnet]);
         $wireguard['properties']['name'] = 'WireGuard after missing subnet';
         setEndpoint($dir, $wireguardPath, [$wireguard]);
-        $output = runCollector($dir, false);
-        verify(str_contains($output, 'de-txl/ipsec') && $gateway($ipsecResource)->Get('name') === 'Fixture IPsec renamed'
-            && $gateway($wireguardResource)->Get('name') === 'WireGuard after missing subnet', 'A missing private subnet must only block its VPN scope.');
+        runCollector($dir, true);
+        verify($gateway($ipsecResource)->Get('name') === 'IPsec outside managed subnet'
+            && $gateway($wireguardResource)->Get('name') === 'WireGuard after missing subnet'
+            && (int) MetaModel::GetObject('IPv4Address', $key('10.44.0.7'))->Get('subnet_id') === 0
+            && $assignment($lanAddress, 'attachment_id', $lan3, '10.44.0.7', 24) > 0,
+            'The VPN attachment must reference the IPv4 host even before its subnet exists.');
     }
+    // The regional service still reports the gateway while Compute hides its local VDC.
+    $vdcItems = json_decode(file_get_contents("$dir/pages.json"), true, flags: JSON_THROW_ON_ERROR)['/datacenters']['items'];
+    $visibleVdcs = array_values(array_filter($vdcItems, static fn (array $item): bool => $item['id'] !== $uuid));
+    setEndpoint($dir, '/datacenters', $visibleVdcs);
+    $lastName = $gateway($ipsecResource)->Get('name');
+    $ipsec['properties']['name'] = 'IPsec updated during visibility gap';
+    $publish();
+    $output = runCollector($dir, true);
+    verify(str_contains($output, "de-txl/ipsec: Skipping gateway $ipsecResource. VDC $uuid")
+        && (int) $gateway($ipsecResource)->GetKey() === $ipsecId && $gateway($ipsecResource)->Get('name') === $lastName
+        && (int) $lan($ipsecId, '2')->GetKey() === $lan2 && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17', 24) === $new
+        && $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1', 30) === $wgInterface,
+        'A VDC outside Compute visibility must leave existing gateways and their assignments intact.');
+    setEndpoint($dir, '/datacenters', $vdcItems);
+    runCollector($dir, true);
+    verify((int) $gateway($ipsecResource)->GetKey() === $ipsecId
+        && $gateway($ipsecResource)->Get('name') === $ipsec['properties']['name']
+        && (int) $lan($ipsecId, '2')->GetKey() === $lan2,
+        'Restored VDC visibility must update the original VPN gateway and preserve its LAN attachment.');
+
     setEndpoint($dir, $ipsecPath, []);
     setEndpoint($dir, $wireguardPath, []);
     setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$ipsecPath, []);

@@ -79,6 +79,11 @@
     <!-- The TeemIP host phase runs only on targets with the cloud IPAM bridge. -->
     <collectors_launch_sequence type="array">
         <collector>
+            <name>BRIonosVdcIpv6BlockCollector</name>
+            <enable>yes</enable>
+            <rank>0</rank>
+        </collector>
+        <collector>
             <name>BRIonosVdcCollector</name>
             <enable>yes</enable>
             <rank>1</rank>

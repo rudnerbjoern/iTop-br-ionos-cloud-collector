@@ -128,14 +128,15 @@ function verifyVmOperatingSystems(string $dir, string $vdc, int $host, int $org,
             'name' => 'Private appliance', 'imageType' => 'HDD', 'licenceType' => 'LINUX',
         ]],
     ]);
-    setEndpoint($dir, "/datacenters/$vdc/volumes", [
+    $volumes = [
         ['id' => $unknownVolume, 'type' => 'volume', 'properties' => ['image' => 'e1c4c6cf-7842-4581-9f4d-6a776ba26a55']],
         ['id' => $windowsVolume, 'type' => 'volume', 'properties' => ['image' => $windowsImage]],
         ['id' => $genericVolume, 'type' => 'volume', 'properties' => ['image' => $genericImage]],
         ['id' => $createdVolume, 'type' => 'volume', 'properties' => ['image' => $image]],
         ['id' => $adoptedVolume, 'type' => 'volume', 'properties' => ['image' => $image]],
         ['id' => $conflictingVolume, 'type' => 'volume', 'properties' => ['image' => $image]],
-    ]);
+    ];
+    setEndpoint($dir, "/datacenters/$vdc/volumes", $volumes);
     $boot = static fn (string $id): array => ['bootVolume' => ['id' => $id, 'type' => 'volume']];
     $servers = [
         vmServer($created, 'Created OS fixture', $boot($createdVolume)),
@@ -179,9 +180,15 @@ function verifyVmOperatingSystems(string $dir, string $vdc, int $host, int $org,
     $vm->Set('osfamily_id', $windows);
     $vm->Set('osversion_id', $windowsRelease);
     $vm->DBUpdate();
+    $volumes[0]['properties']['licenceType'] = 'WINDOWS2025';
+    setEndpoint($dir, "/datacenters/$vdc/volumes", $volumes);
     $servers[1]['properties']['cores'] = 7; // Exercise a changed replica with the original boot image.
     setEndpoint($dir, $path, $servers);
     runCollector($dir, true);
+    $licensedGuest = vmByIdentity($host, $unknown);
+    $licensedRelease = (int) one($versionQuery, ['family' => $windows, 'name' => '2025'])->GetKey();
+    verify((int) $licensedGuest->Get('osfamily_id') === $windows && (int) $licensedGuest->Get('osversion_id') === $licensedRelease,
+        'A missing source image and WINDOWS2025 boot volume must initialize the native Windows server / 2025 references.');
     $replayed = vmByIdentity($host, $adopted);
     verify((int) $replayed->Get('osfamily_id') === $windows && (int) $replayed->Get('osversion_id') === $windowsRelease
         && $replayed->Get('cpu') === '7'

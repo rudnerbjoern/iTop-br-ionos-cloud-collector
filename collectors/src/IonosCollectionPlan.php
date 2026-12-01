@@ -29,6 +29,7 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosVdcCollector' => VdcCollector::class,
             'BRIonosReservedIpv4StatusCollector' => \BRIonosReservedIpv4StatusCollector::class,
             'BRIonosLanCollector' => LanCollector::class,
+            'BRIonosVdcIpv6BlockCollector' => \BRIonosVdcIpv6BlockCollector::class,
             'BRIonosVdcIpv6AllocationCollector' => \BRIonosVdcIpv6AllocationCollector::class,
             'BRIonosNatIpv4Collector' => \BRIonosNatIpv4Collector::class,
             'BRIonosNatIpv6Collector' => \BRIonosNatIpv6Collector::class,
@@ -55,7 +56,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosVdcCollector' => [],
             'BRIonosReservedIpv4StatusCollector' => ['BRIonosNatIpv4Collector'],
             'BRIonosLanCollector' => ['BRIonosVdcCollector'],
-            'BRIonosVdcIpv6AllocationCollector' => ['BRIonosVdcCollector'],
+            'BRIonosVdcIpv6BlockCollector' => [],
+            'BRIonosVdcIpv6AllocationCollector' => ['BRIonosVdcCollector', 'BRIonosVdcIpv6BlockCollector'],
             'BRIonosNatIpv4Collector' => ['BRIonosVdcCollector'],
             'BRIonosNatIpv6Collector' => ['BRIonosVdcCollector'],
             'BRIonosNatGatewayCollector' => ['BRIonosVdcCollector'],
@@ -125,7 +127,7 @@ final class IonosCollectionPlan extends CollectionPlan
             $vpn = str_starts_with($name, 'BRIonosVpn');
             if ($entry['enable'] === 'no' || ($vpn && !self::$useVpn)
                 || (in_array($name, ['BRIonosNatIpv4Collector', 'BRIonosNicIpv4LinkCollector', 'BRIonosReservedIpv4StatusCollector'], true) && !self::$useIpam)
-                || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6AllocationCollector', 'BRIonosNicIpv6LinkCollector'], true)
+                || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6BlockCollector', 'BRIonosVdcIpv6AllocationCollector', 'BRIonosNicIpv6LinkCollector'], true)
                     && !(self::$useIpam && self::$useIpv6))) {
                 continue;
             }

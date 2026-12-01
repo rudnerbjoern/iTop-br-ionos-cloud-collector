@@ -13,7 +13,7 @@ namespace BR\IonosCloud\Collector {
     /** Synchronize each observed VDC's complete IPv6 allocation through its own native source. */
     abstract class VdcIpv6AllocationCollector extends InventorySyncCollector
     {
-        /** @var array<string,int|null> Observed VDC UUIDs and their resolved block or explicit withdrawal. */
+        /** @var array<string,string|null> Observed VDC UUIDs and their canonical prefix or explicit withdrawal. */
         private static array $allocations;
         private static string $scope;
         private static int $org;
@@ -31,7 +31,7 @@ namespace BR\IonosCloud\Collector {
             self::$allocations = [];
             foreach ($allocations as $uuid => $block) {
                 if (!self::isVdcId($uuid) || array_key_exists(strtolower($uuid), self::$allocations)
-                    || ($block !== null && (!is_int($block) || $block < 1))) {
+                    || ($block !== null && !is_string($block))) {
                     throw new RuntimeException('Invalid or duplicate VDC IPv6 allocation.');
                 }
                 self::$allocations[strtolower($uuid)] = $block;
@@ -84,18 +84,20 @@ namespace BR\IonosCloud\Collector {
             return true;
         }
 
-        /** Resolve all observed parent Clouds after their native source succeeded. */
+        /** Resolve all Clouds and blocks after their native sources have synchronized. */
         public function Synchronize($iMaxChunkSize = 0): bool
         {
             if (!$this->ready || array_keys($this->sources) !== array_keys(self::$allocations)) {
                 throw new RuntimeException('VDC IPv6 synchronization requires a fresh, configured snapshot.');
             }
-            $clouds = [];
+            $resolver = new VdcResolver();
+            $clouds = $blocks = [];
             foreach (self::$allocations as $uuid => $block) {
                 $clouds[$uuid] = NetworkLookup::cloud(self::$org, self::$provider, $uuid);
+                $blocks[$uuid] = $block === null ? null : $resolver->ipv6Block(self::$org, $block);
             }
             foreach ($this->sources as $uuid => $source) {
-                $source->synchronizeAllocation($clouds[$uuid], self::$allocations[$uuid]);
+                $source->synchronizeAllocation($clouds[$uuid], $blocks[$uuid]);
             }
             return true;
         }

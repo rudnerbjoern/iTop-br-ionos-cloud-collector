@@ -153,9 +153,13 @@ namespace BR\IonosCloud\Collector {
             return NetworkLookup::id($hostQuery);
         }
 
-        /** Reuse an existing host's subnet, or require exactly one eligible subnet for a new host. */
+        /** Resolve an eligible subnet or return zero for IPv4 after a complete lookup confirms no subnet. */
         public static function subnetId(int $cloudId, string $ip, bool $private): int
         {
+            if (!str_contains($ip, ':')) {
+                $placement = self::$nics->resolveHost(4, $cloudId, $ip, $private);
+                return $placement['subnet_id'] ?? throw new RuntimeException("Cannot place IPv4 address $ip: " . $placement['reason']);
+            }
             [$hostQuery, $subnetQuery] = TeemIpHostQueries::forHost(self::$ipOrg, $cloudId, $ip, $private, true);
             // Zero is a valid subnet reference for a pre-existing public host outside a managed subnet.
             return NetworkLookup::value($hostQuery, 'subnet_id') ?? NetworkLookup::id($subnetQuery);
@@ -304,7 +308,7 @@ namespace BR\IonosCloud\Collector {
             if (isset($this->nicSubnets["$scope/$ip"])) {
                 $aLineData[$this->columns['ip']] = NicSync::hostText($ip);
             }
-            $aLineData[$this->columns['subnet_id']] = $subnet;
+            $aLineData[$this->columns['subnet_id']] = static::FAMILY === 4 && $subnet === 0 ? '' : $subnet;
             $aLineData[$this->columns['primary_key']] = $key;
         }
     }
