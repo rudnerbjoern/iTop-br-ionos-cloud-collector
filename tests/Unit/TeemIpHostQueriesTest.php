@@ -25,12 +25,13 @@ final class TeemIpHostQueriesTest extends TestCase
         self::assertStringContainsString('s.org_id NOT IN', $subnet);
     }
 
-    /** A new private IP requires a matching Cloud-linked subnet and no existing eligible host. */
-    public function testPrivateSubnetAndMissingHostAreCheckedWithinTheSameCloud(): void
+    /** A new private IPv4 host requires a Cloud-linked subnet and an unused IP in its organization. */
+    public function testPrivateIpv4PlacementUsesCloudSubnetAndOrganizationWideIdentity(): void
     {
         [$host, $subnet] = TeemIpHostQueries::forHost(4, 12, '192.0.2.7', true, true);
         self::assertSame(2, substr_count($host, 'cloud_id = 12'));
-        self::assertSame(4, substr_count($subnet, 'cloud_id = 12'));
+        self::assertSame(2, substr_count($subnet, 'cloud_id = 12'));
+        self::assertStringContainsString("ON a.org_id = owner.id WHERE a.org_id = 4 AND a.ip = '192.0.2.7'", $subnet);
         self::assertStringContainsString('INET_ATON(s.broadcastip)', $subnet);
         self::assertStringContainsString('s.org_id NOT IN', $subnet);
         preg_match_all('/\bAS (\w+)/', $subnet, $aliases);

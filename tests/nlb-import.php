@@ -119,8 +119,8 @@ function verifyNlbImport(string $dir, string $uuid, int $cloud, int $backendLan,
         $shared = one('SELECT CloudNatGatewayPublicAddress AS a JOIN CloudNatGateway AS g ON a.nat_gateway_id = g.id'
             .' WHERE g.cloud_id = :cloud AND g.provider_resource_id = :gateway', ['cloud' => $cloud, 'gateway' => $gateway]);
         verify((int) $shared->Get('ipaddress_id') === $listeners['198.51.100.10']['host'], 'NAT and NLB must share the same public host.');
-        verifyNativeReplica('IPv4Address', $listeners['198.51.100.10']['host'], "$org/$publicSubnet/198.51.100.10");
-        verifyNativeReplica('IPv4Address', $backends['10.20.0.7']['host'], "$org/$subnet/10.20.0.7");
+        verifyNativeReplica('IPv4Address', $listeners['198.51.100.10']['host'], "$org/198.51.100.10");
+        verifyNativeReplica('IPv4Address', $backends['10.20.0.7']['host'], "$org/10.20.0.7");
         verifyNativeReplica('IPv6Address', $backends[$v6]['host'], "$org/$subnet6/$v6");
     }
     runCollector($dir, true);

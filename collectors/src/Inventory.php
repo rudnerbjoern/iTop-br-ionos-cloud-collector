@@ -8,6 +8,7 @@ namespace BR\IonosCloud\Collector;
 
 use Closure;
 require_once __DIR__ . '/IpFacts.php';
+require_once __DIR__ . '/Ipv4Reservations.php';
 
 /** Traverse configured inventory lists, retaining status and parent context for every scope. */
 final class Inventory
@@ -240,6 +241,15 @@ final class Inventory
         $properties = $item['properties'] ?? [];
         if (!is_array($properties)) {
             throw new InventoryError('invalid_properties');
+        }
+        if ($path === Ipv4Reservations::TEMPLATE) {
+            $attrs = Ipv4Reservations::project($properties);
+            foreach (['state' => 'providerState', 'location' => 'providerLocation'] as $source => $target) {
+                if (is_string($item['metadata'][$source] ?? null)) {
+                    $attrs[$target] = $item['metadata'][$source];
+                }
+            }
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => IpFacts::fromAttributes($attrs)];
         }
         if ($path === '/ipsecgateways' || $path === '/wireguardgateways') {
             $keys = ['name','description','gatewayIP','tier','connections'];

@@ -23,7 +23,7 @@ The [launch sequence](../collectors/params.distrib.xml) orders sources by depend
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `php exec.php --collect_only`   | Uses the configured inventory plan and writes a local report. The standalone inventory command uses the same engine.                                                                           |
 | `php exec.php --configure_only` | Detects target modules and configures shared synchronization sources. A VDC-specific allocation source is configured when the import observes that VDC.                                        |
-| `php exec.php`                  | Reads fresh Compute VDC, LAN, server, server NIC, NAT gateway and network load balancer lists, plus gateway lists from selected VPN regions. Synchronizes the objects and relationships below. |
+| `php exec.php`                  | Reads Compute and selected VPN resources. Includes boot images for OS import and `/ipblocks` for TeemIP reservation import. Synchronizes the objects and relationships below.                  |
 
 The import requires fresh provider data and rejects `--synchro_only`.
 Clouds and LANs run first (ranks 1–2), followed by optional VDC allocation links
@@ -31,7 +31,7 @@ Clouds and LANs run first (ranks 1–2), followed by optional VDC allocation lin
 TeemIP hosts run at 8–9, followed by native NIC address links at 10–11.
 The [boot image decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-boot-image-os) describes field ownership and lookup order.
 NAT runs at 19–22, network load balancers at 23–25, and VPN gateways and
-their relationships at 26–30. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)
+their relationships at 26–30. With TeemIP, the shared IPv4 source also imports public reservation members, and the final IPv4 status source runs at 32 after the enabled link sources. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)
 
 The resource plan selects official HTTPS bases and GET paths. Child URLs use encoded provider identifiers obtained from their listed parents. A pagination link never selects a new destination for an authorization header. Explicit product selection reduces the set of API calls. Counts apply only to the services, locations, identity and time represented by that selection. See the [runtime plan](../collectors/resources.json).
 
@@ -71,8 +71,7 @@ these fields and the additional fields shown while the CI is synchronized.
 
 For both VPN sources the bridge replaces `public_endpoint` with
 `public_endpoint_id` under the same locking policy. Association sources
-have their own field policies. For example, the shared TeemIP host sources
-use `write_if_empty` for organization, subnet, address and status.
+have their own field policies. For example, the IPv4 host source reconciles on organization and IP. It locks organization, IP and IP configuration, and initializes status with `write_if_empty`. The IPv4 source supplies the uniquely resolved subnet with `write_if_empty`. For private addresses the subnet or its parent block must be linked to the Cloud. The IPv6 source uses `write_if_empty` for organization, subnet, address and initial status. Reservation-backed public IPv4 hosts also take part in the [reserved IPv4 occupancy decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#reserved-public-ipv4).
 
 All source definitions take `full_load_periodicity` from
 `json_placeholders/full_load_interval` (default 604800 seconds, seven days).
@@ -137,7 +136,7 @@ the import.
 
 Both address sources use `address` on the standalone model and `ipaddress_id`
 on the TeemIP bridge. The IP sources at ranks 8 and 9 also serve NAT gateways.
-They resolve a public listener in the customer organization and private
+They resolve a public listener in the configured TeemIP address organization and private
 listeners and backend hosts in the Cloud's linked networks. Forwarding rules
 and their target servers remain separate inventory observations.
 

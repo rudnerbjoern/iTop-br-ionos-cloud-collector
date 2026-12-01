@@ -75,6 +75,7 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosNlbBackendAddressCollector' => 25, 'BRIonosVpnIpsecGatewayCollector' => 26,
                 'BRIonosVpnWireGuardGatewayCollector' => 27, 'BRIonosVpnLanCollector' => 28,
                 'BRIonosVpnLanAddressCollector' => 29, 'BRIonosVpnInterfaceAddressCollector' => 30,
+                'BRIonosReservedIpv4StatusCollector' => 32,
             ], $ranks);
             $settings[$path] = array_keys((array) $template);
             foreach (['itop_login', 'itop_password', 'itop_token'] as $key) {

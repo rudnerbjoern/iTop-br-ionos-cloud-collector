@@ -32,6 +32,36 @@ final class NicSharedHostsTest extends TestCase
         require_once __DIR__ . '/../../collectors/src/NetworkIpSources.php';
     }
 
+    /** A reservation initializes a host, then only known occupancy updates a successfully placed member. */
+    #[RunInSeparateProcess]
+    public function testReservedIpv4HostAndStatusSources(): void
+    {
+        self::loadRuntime();
+        $sync = new NicSync(new CheckedTargetRead(static function (): never {
+            self::fail('Reservation occupancy must use the provider snapshot.');
+        }), [], null, 29, 30, 47, [4 => false, 6 => false]);
+        $uuid = '9606feee-b705-4b13-bdf5-8a07227ada8a';
+        $blocks = [$uuid => ['members' => ['192.0.2.1' => false, '192.0.2.3' => true, '192.0.2.5' => null, '192.0.2.7' => true]]];
+        NetworkIpSources::setContext([], [], 'test scope', 29, 30, 47, 'IP owner', false, [], [], $sync, $blocks);
+
+        $hosts = (new ReflectionProperty(NetworkIpCollector::class, 'input'))->getValue(null)[4];
+        self::assertSame([47], array_values(array_unique(array_column($hosts, 'org_id'))));
+        self::assertSame(['reserved', 'allocated', 'unassigned', 'allocated'], array_column($hosts, 'status'));
+        self::assertSame($uuid, NetworkIpSources::reservation('public', '192.0.2.3'));
+        self::assertNull(NetworkIpSources::reservation('private', '192.0.2.3'));
+        foreach (['192.0.2.1', '192.0.2.3', '192.0.2.5'] as $ip) {
+            \BRIonosReservedIpv4StatusCollector::placed($ip);
+        }
+        self::assertSame([
+            ['primary_key' => '47/192.0.2.1', 'org_id' => 'IP owner', 'ip' => '192.0.2.1', 'status' => 'reserved'],
+            ['primary_key' => '47/192.0.2.3', 'org_id' => 'IP owner', 'ip' => '192.0.2.3', 'status' => 'allocated'],
+        ], \BRIonosReservedIpv4StatusCollector::rows());
+        $blocks[$uuid]['members']['192.0.2.3'] = null;
+        NetworkIpSources::setContext([], [], 'test scope', 29, 30, 47, 'IP owner', false, [], [], $sync, $blocks);
+        \BRIonosReservedIpv4StatusCollector::placed('192.0.2.3');
+        self::assertSame([], \BRIonosReservedIpv4StatusCollector::rows());
+    }
+
     #[RunInSeparateProcess]
     public function testNicHostsJoinTheExistingFlatFamilySnapshot(): void
     {
@@ -53,11 +83,11 @@ final class NicSharedHostsTest extends TestCase
         $sync = new NicSync($read, [
             $nic => ['cloud' => $cloud, 'server' => $server, 'lan' => '1', 'public' => false, 'name' => 'Network interface',
                 'mac' => null, 'hosts' => [4 => ['10.0.0.1' => 24], 6 => []]],
-        ], null, 29, 30, [4 => true, 6 => false]);
+        ], null, 29, 30, 29, [4 => true, 6 => false]);
         $placements = $sync->placementRows(4, true);
         self::assertCount(1, $placements);
         self::assertArrayNotHasKey('ipaddress', $placements[0]);
-        NetworkIpSources::setContext([], [], 'test scope', 29, 30, false, [], [], $sync);
+        NetworkIpSources::setContext([], [], 'test scope', 29, 30, 29, 'IP owner', false, [], [], $sync);
         $key = "$cloud/10.0.0.1";
         $other = ['primary_key' => 'public/203.0.113.11', 'org_id' => 29,
             'subnet_id' => 'public', 'ip' => '203.0.113.11', 'status' => 'allocated'];
@@ -101,7 +131,7 @@ final class NicSharedHostsTest extends TestCase
         ];
         foreach ([$mac, null] as $observedMac) {
             $observation['mac'] = $observedMac;
-            $sync = new NicSync($reads, [$nic => $observation], null, 29, 30, [4 => true, 6 => true]);
+            $sync = new NicSync($reads, [$nic => $observation], null, 29, 30, 29, [4 => true, 6 => true]);
             $mayReadTarget = true;
             self::assertCount(1, $sync->placementRows(4, true));
             foreach ([4, 6] as $family) {
@@ -153,7 +183,7 @@ final class NicSharedHostsTest extends TestCase
                 'SynchroReplica', 'LogicalInterface' => ['code' => 0, 'message' => 'Found: 0', 'objects' => null],
             } + ['message' => 'Found: 1'];
         });
-        $sync = new NicSync($read, $observations, null, 29, 30, [4 => false, 6 => false]);
+        $sync = new NicSync($read, $observations, null, 29, 30, 29, [4 => false, 6 => false]);
         $rows = $sync->placementRows(4, false);
         self::assertSame($ids, array_column($rows, 'primary_key'));
         self::assertSame(['10.0.0.9', '', null], array_column($rows, 'ipaddress'));
@@ -193,6 +223,11 @@ final class NicSharedHostsTest extends TestCase
         $observations = NicInventory::observations($report, $parents, $lans);
         $publicSubnet = 16;
         $read = new CheckedTargetRead(static function (string $class, string $query) use (&$publicSubnet): array {
+            if ($class === 'IPv6Address' || $class === 'IPv6Subnet') {
+                self::assertStringContainsString('org_id = 47', $query);
+            } elseif ($class === 'Cloud') {
+                self::assertStringContainsString('org_id = 29', $query);
+            }
             return match ($class) {
                 'Cloud' => RestResponse::one($class, 11),
                 'VirtualMachine' => RestResponse::one($class, 12),
@@ -202,7 +237,7 @@ final class NicSharedHostsTest extends TestCase
                 'IPv6Address', 'SynchroReplica', 'lnkIPInterfaceToIPAddress' => ['code' => 0, 'message' => 'Found: 0', 'objects' => null],
             } + ['message' => 'Found: 1'];
         });
-        $sync = new NicSync($read, $observations, null, 29, 30, [4 => false, 6 => true]);
+        $sync = new NicSync($read, $observations, null, 29, 30, 47, [4 => false, 6 => true]);
         $sync->setLinkSourceId(6, 5);
         $placements = $sync->placementRows(4, true);
         self::assertCount(1, $placements);
@@ -210,7 +245,7 @@ final class NicSharedHostsTest extends TestCase
         $networkReport = $report;
         $networkReport['scopes'] = array_values(array_filter($report['scopes'],
             static fn (array $scope): bool => !in_array($scope['template'], [VmInventory::TEMPLATE, NicInventory::TEMPLATE], true)));
-        NetworkIpSources::setContext(NatInventory::gateways($networkReport, $parents), [], 'test scope', 29, 30, true, [], [], $sync);
+        NetworkIpSources::setContext(NatInventory::gateways($networkReport, $parents), [], 'test scope', 29, 30, 47, 'IP owner', true, [], [], $sync);
         $input = new ReflectionProperty(NetworkIpCollector::class, 'input');
         $hosts = $input->getValue()[6];
         $key = "$cloud/$host";

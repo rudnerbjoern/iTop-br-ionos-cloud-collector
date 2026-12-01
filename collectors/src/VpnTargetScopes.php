@@ -72,7 +72,7 @@ final class VpnTargetScopes
                             if (!self::$ipv6 && str_contains($ip, ':')) {
                                 throw new RuntimeException("IPv6 management is required for $ip.");
                             }
-                            $hosts["$scope/$ip"] ??= NetworkIpSources::subnetId($org, $cloud, $ip, $scope !== 'public');
+                            $hosts["$scope/$ip"] ??= NetworkIpSources::subnetId($cloud, $ip, $scope !== 'public');
                         }
                     }
                 }

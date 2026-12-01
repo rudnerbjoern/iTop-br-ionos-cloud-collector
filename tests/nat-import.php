@@ -128,8 +128,8 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
             'A discovered IPv6 host must be created and linked in the VDC subnet.');
         $privateIp = $key('192.0.2.33');
         $createdIp = $key('203.0.113.11');
-        verifyNativeReplica('IPv4Address', $privateIp, "$org/$privateSubnet/192.0.2.33");
-        verifyNativeReplica('IPv4Address', $createdIp, "$org/$publicSubnet/203.0.113.11");
+        verifyNativeReplica('IPv4Address', $privateIp, "$org/192.0.2.33");
+        verifyNativeReplica('IPv4Address', $createdIp, "$org/203.0.113.11");
         verifyNativeReplica('IPv6Address', $v6Key, "$org/$v6Subnet/2001:db8:abcd:3412::1234");
         verify((int) $public->Get('ipaddress_id') === $publicIp && (int) $private->Get('ipaddress_id') === $privateIp
             && (int) MetaModel::GetObject('IPv4Address', $privateIp)->Get('subnet_id') === $privateSubnet

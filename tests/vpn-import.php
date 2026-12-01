@@ -232,7 +232,7 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
             .' WHERE g.cloud_id = :cloud AND g.provider_resource_id = :id', ['cloud' => $cloud, 'id' => $natId]);
         verify((int) $nat->Get('ipaddress_id') === (int) $ipsecRow->Get($endpoint), 'VPN and NAT must share the same public host.');
         $host = MetaModel::GetObject('IPv4Address', $oldIp);
-        verifyNativeReplica('IPv4Address', $oldIp, "$org/".$host->Get('subnet_id').'/10.20.0.7');
+        verifyNativeReplica('IPv4Address', $oldIp, "$org/10.20.0.7");
     }
     verify($wireguardRow->Get('interface_addresses_list')->Count() === 1, 'Expected one WireGuard interface assignment.');
 

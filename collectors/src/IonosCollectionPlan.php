@@ -27,6 +27,7 @@ final class IonosCollectionPlan extends CollectionPlan
     {
         $classes = [
             'BRIonosVdcCollector' => VdcCollector::class,
+            'BRIonosReservedIpv4StatusCollector' => \BRIonosReservedIpv4StatusCollector::class,
             'BRIonosLanCollector' => LanCollector::class,
             'BRIonosVdcIpv6AllocationCollector' => \BRIonosVdcIpv6AllocationCollector::class,
             'BRIonosNatIpv4Collector' => \BRIonosNatIpv4Collector::class,
@@ -52,6 +53,7 @@ final class IonosCollectionPlan extends CollectionPlan
         ];
         $dependencies = [
             'BRIonosVdcCollector' => [],
+            'BRIonosReservedIpv4StatusCollector' => ['BRIonosNatIpv4Collector'],
             'BRIonosLanCollector' => ['BRIonosVdcCollector'],
             'BRIonosVdcIpv6AllocationCollector' => ['BRIonosVdcCollector'],
             'BRIonosNatIpv4Collector' => ['BRIonosVdcCollector'],
@@ -100,6 +102,12 @@ final class IonosCollectionPlan extends CollectionPlan
                 $addressCollectors[] = 'BRIonosVpnLanAddressCollector';
                 $addressCollectors[] = 'BRIonosVpnInterfaceAddressCollector';
             }
+            $assignments = [...$addressCollectors, 'BRIonosNicIpv4LinkCollector', ...(self::$useVpn ? $vpnRoots : [])];
+            foreach ($assignments as $source) {
+                if (($enabled[$source] ?? 'no') === 'yes') {
+                    $dependencies['BRIonosReservedIpv4StatusCollector'][] = $source;
+                }
+            }
             foreach ($addressCollectors as $name) {
                 $dependencies[$name][] = 'BRIonosNatIpv4Collector';
                 if (self::$useIpv6) {
@@ -116,7 +124,7 @@ final class IonosCollectionPlan extends CollectionPlan
             }
             $vpn = str_starts_with($name, 'BRIonosVpn');
             if ($entry['enable'] === 'no' || ($vpn && !self::$useVpn)
-                || (in_array($name, ['BRIonosNatIpv4Collector', 'BRIonosNicIpv4LinkCollector'], true) && !self::$useIpam)
+                || (in_array($name, ['BRIonosNatIpv4Collector', 'BRIonosNicIpv4LinkCollector', 'BRIonosReservedIpv4StatusCollector'], true) && !self::$useIpam)
                 || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6AllocationCollector', 'BRIonosNicIpv6LinkCollector'], true)
                     && !(self::$useIpam && self::$useIpv6))) {
                 continue;

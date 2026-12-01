@@ -60,6 +60,7 @@ The standalone inventory requires only the IONOS settings. The default Base
 command imports virtual datacenters, their LANs, NAT and VPN gateways, and network load balancers with their addresses.
 
 - `ionos_org_id` — Existing iTop customer organization ID for all VDCs visible to this configuration. Use one configuration and a matching source contract or token per customer.
+- `ionos_ip_org_id` — Optional iTop organization ID for TeemIP IPv4 and IPv6 addresses. An empty value uses `ionos_org_id`. Select an existing organization with the appropriate subnets and grant the synchronization account access to both organizations. Choose the owner before the first import. Existing hosts and assignments are not migrated when this value changes.
 - `ionos_provider_id` — Existing iTop provider organization ID for IONOS. Its locations must use the exact API codes, such as `de/txl`.
 - `itop_url` — HTTPS root of the iTop installation, e.g. `https://cmdb.example.org/itop`.
 - `itop_token` or `itop_login` and `itop_password` — iTop credentials. A populated iTop token takes precedence. Keep credentials in the private deployment configuration.
@@ -69,7 +70,7 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
   TeemIP IPv4 and IPv6 hosts (8 and 9), NIC IPv4 and IPv6 links (10 and 11),
   NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
   NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
-  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), and WireGuard interface addresses (30).
+  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), and reserved IPv4 status (32).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
 - `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
@@ -140,6 +141,12 @@ An incomplete VDC or LAN list stops the import. If the same VDC reports the
 LAN again, its original CI returns to `production` with its links intact.
 The same lifecycle applies with and without TeemIP.
 [Upstream Base](https://github.com/Combodo/itop-data-collector-base/tree/1.5.1)
+
+### Reserved public IPv4 addresses
+
+With the TeemIP bridge, the shared IPv4 phase imports the individual members of IONOS reservations, including unused addresses. An existing public host can be reused outside a managed subnet. To create a host, provide one matching IPv4 subnet in the configured address organization. The collector reports ambiguous or missing placements with the reservation UUID and IP. iTop matches IPv4 hosts by organization and IP. The configured organization's name and its TeemIP IP configuration must resolve uniquely.
+
+A verified consumer or public network assignment yields `allocated`. An unused reservation member with complete evidence yields `reserved`. When occupancy is unknown, the collector omits the status update and initializes a new address as `unassigned`. TeemIP still applies its own lifecycle rules to link changes. The reserved IPv4 status source follows native links so that removing a NIC can return the same address to `reserved`. A failed page of the reservation inventory stops synchronization before uploading any rows. [Shared architecture decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#reserved-public-ipv4)
 
 ### Virtual machines and reservations
 
@@ -255,7 +262,7 @@ existing record and a repeat import updates the same CI. Missing NAT rows are re
 
 Without TeemIP, address assignments store the host IP. With the bridge, they link
 to the TeemIP host imported by the IPv4 or IPv6 source. A new host needs a unique
-customer subnet. For a LAN-side host the subnet or its parent block must be linked
+subnet in the configured address organization. For a LAN-side host the subnet or its parent block must be linked
 to the VDC. [NAT reconciliation](docs/design.md#nat-gateway-reconciliation)
 
 ### Network load balancer inventory
@@ -267,8 +274,8 @@ lengths. Each of the three sources updates a unique existing match and keeps the
 same CI across imports. Missing balancers and assignments stay in the CMDB.
 
 The optional TeemIP bridge resolves private listener and backend hosts in
-the customer's networks associated with the Cloud. Public listener hosts
-resolve in the customer's IP space. NAT and load balancer assignments can share
+the address organization's networks associated with the Cloud. Public listener hosts
+resolve in that organization's IP space. NAT and load balancer assignments can share
 the same TeemIP host. Keep the balancer after the LAN source and its two address
 sources after the balancer when customizing the launch sequence.
 [Load balancer reconciliation](docs/design.md#network-load-balancer-reconciliation)

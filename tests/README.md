@@ -8,6 +8,8 @@ after provisioning its prerequisites. The Bridge fixture also supplies synthetic
 failed or partial read, duplicate host results and a module inventory without
 IPv6 Management. The compiled Bridge target retains IPv6 Management.
 
+Use `-Variant Both -ReservationOnly` for the reserved public IPv4 fixture. Add `-NicOnly` to run the existing NIC link scenarios in the same installations. Bare checks that synchronization skips the reservations endpoint. Bridge exercises paginated inventory, reuse of hosts, occupancy changes, replay and a failed page.
+
 The NIC link fixture checks the IPv4 and IPv6 staging rows and source attributes, ambiguous endpoints and replay after a MAC change. Expected results are defined in the [shared architecture quality scenarios](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/10_quality_requirements.adoc).
 
 From the repository root, run `composer install` with PHP 8.3, then
