@@ -10,6 +10,7 @@ require_once __DIR__ . '/IonosApi.php';
 require_once __DIR__ . '/Inventory.php';
 require_once __DIR__ . '/Summary.php';
 require_once __DIR__ . '/VmInventory.php';
+require_once __DIR__ . '/NicInventory.php';
 
 /** Shared inventory entry point for the standalone PHP CLI and the Combodo collector. */
 final class Run
@@ -62,7 +63,7 @@ final class Run
         if ($syncOnly) {
             $compute = $products['compute'] ?? [];
             $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
-                '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE];
+                '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE, NicInventory::TEMPLATE];
             if (count($compute['bases'] ?? []) !== 1 || array_diff($paths, array_keys($compute['resources'] ?? []))) {
                 throw new InventoryError('vdc_endpoint_outside_selection');
             }

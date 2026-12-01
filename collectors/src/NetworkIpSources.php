@@ -16,6 +16,8 @@ namespace BR\IonosCloud\Collector {
     {
         /** @var array<string,array<string,true>> Regional VPN collections requesting a host absent from NAT/NLB inventory. */
         private static array $vpnOnly = [];
+        private static NicSync $nics;
+        private static int $org;
 
         /**
          * @param list<array> $gateways Validated NAT gateways.
@@ -25,8 +27,10 @@ namespace BR\IonosCloud\Collector {
          */
         public static function setContext(
             array $gateways, array $balancers, string $sourceScope, int $org, int $provider, bool $ipv6, array $enabled,
-            array $vpnGateways = []
+            array $vpnGateways, NicSync $nics
         ): void {
+            self::$nics = $nics;
+            self::$org = $org;
             $hosts = [4 => [], 6 => []];
             foreach ($gateways as $gateway) {
                 foreach ($gateway['public_ips'] as $ip) {
@@ -58,6 +62,7 @@ namespace BR\IonosCloud\Collector {
             self::$vpnOnly = [];
             foreach ($vpnGateways as $gateway) {
                 foreach (VpnTargetScopes::addresses($gateway, $enabled) as [$scope, $ip]) {
+                    $scope = strtolower($scope);
                     $key = "$scope/$ip";
                     $family = str_contains($ip, ':') ? 6 : 4;
                     if (!isset($hosts[$family][$key]) || isset(self::$vpnOnly[$key])) {
@@ -75,10 +80,16 @@ namespace BR\IonosCloud\Collector {
         /** Group repeated hosts by their source address space before resolving the TeemIP subnet. */
         private static function add(array &$hosts, string $scope, string $ip, int $org): void
         {
+            $scope = strtolower($scope);
             $family = str_contains($ip, ':') ? 6 : 4;
             $key = "$scope/$ip";
-            $hosts[$family][$key] = [
-                'primary_key' => $key, 'org_id' => $org, 'subnet_id' => $scope, 'ip' => $ip, 'status' => 'allocated',
+            $hosts[$family][$key] = self::hostRow($scope, $ip, $org);
+        }
+
+        private static function hostRow(string $scope, string $ip, int $org): array
+        {
+            return [
+                'primary_key' => "$scope/$ip", 'org_id' => $org, 'subnet_id' => $scope, 'ip' => $ip, 'status' => 'allocated',
             ];
         }
 
@@ -94,6 +105,18 @@ namespace BR\IonosCloud\Collector {
                 }
             }
             return false;
+        }
+
+        /** Include NICs whose host and subnet lookups completed after native interface placement. */
+        public static function includeNicHosts(int $family, array &$hosts): array
+        {
+            $otherHosts = array_filter(array_keys($hosts), self::acceptsHost(...));
+            $subnets = self::$nics->hostRows($family, $otherHosts);
+            foreach (array_keys($subnets) as $key) {
+                [$scope, $ip] = explode('/', $key, 2);
+                $hosts[$key] ??= self::hostRow($scope, $ip, self::$org);
+            }
+            return $subnets;
         }
 
         /** Identify a synchronized host in the organization or the Cloud's private address space. */
@@ -117,6 +140,9 @@ namespace BR\IonosCloud\Collector {
     {
         protected const FAMILY = 0;
         private static int $provider;
+        private static array $input = [];
+        private ?int $chunkSize = null;
+        private array $nicSubnets = [];
         private array $columns = [];
         private array $seen = [];
         private array $clouds = [];
@@ -124,8 +150,39 @@ namespace BR\IonosCloud\Collector {
         /** @param list<array> $rows Canonical IP addresses with their provider network scope. */
         public static function setContext(array $rows, string $name, int $provider): void
         {
-            parent::setSnapshot($rows, $name);
+            self::$input[static::FAMILY] = array_column($rows, null, 'primary_key');
+            parent::setSnapshot([], $name);
             self::$provider = $provider;
+        }
+
+        /** Wait for NIC placement before adding verified NIC observations to the shared hosts. */
+        public function Collect($iMaxChunkSize = 0): bool
+        {
+            $this->chunkSize = (int) $iMaxChunkSize;
+            return true;
+        }
+
+        public function Synchronize($iMaxChunkSize = 0): bool
+        {
+            if ($this->chunkSize === null) {
+                throw new RuntimeException('Shared host synchronization requires a fresh provider inventory.');
+            }
+            $rows = self::$input[static::FAMILY];
+            $this->nicSubnets = NetworkIpSources::includeNicHosts(static::FAMILY, $rows);
+            $this->setPreparedRows(array_values($rows));
+            if (!parent::Collect($this->chunkSize)) {
+                throw new RuntimeException('Could not stage shared network hosts.');
+            }
+            try {
+                return parent::Synchronize($iMaxChunkSize);
+            } catch (RuntimeException $error) {
+                if ($this->nicSubnets === []) {
+                    throw $error;
+                }
+                throw new RuntimeException("Shared IPv".static::FAMILY." host synchronization failed. "
+                    . 'NIC assignments for this run were preserved. Replay a complete inventory after resolving the native error.',
+                    previous: $error);
+            }
         }
 
         /** Return the raw scope and host key until the Base resolves the subnet. */
@@ -138,7 +195,7 @@ namespace BR\IonosCloud\Collector {
         protected function hasRowsToSynchronize(array $rows): bool
         {
             foreach ($rows as $row) {
-                if (NetworkIpSources::acceptsHost($row['primary_key'])) {
+                if (isset($this->nicSubnets[$row['primary_key']]) || NetworkIpSources::acceptsHost($row['primary_key'])) {
                     return true;
                 }
             }
@@ -173,17 +230,24 @@ namespace BR\IonosCloud\Collector {
             $org = (int) $aLineData[$this->columns['org_id']];
             $scope = $aLineData[$this->columns['subnet_id']];
             $ip = $aLineData[$this->columns['ip']];
-            if (!NetworkIpSources::acceptsHost("$scope/$ip")) {
+            $key = "$scope/$ip";
+            if (!isset($this->nicSubnets[$key]) && !NetworkIpSources::acceptsHost($key)) {
                 throw new IgnoredRowException('The VPN inventories requesting this host failed reference validation.');
             }
-            $private = $scope !== 'public';
-            $cloudId = $private ? ($this->clouds[$scope] ??= NetworkLookup::cloud($org, self::$provider, $scope)) : 0;
-            $subnet = NetworkIpSources::subnetId($org, $cloudId, $ip, $private);
+            $subnet = $this->nicSubnets[$key] ?? null;
+            if ($subnet === null) {
+                $private = $scope !== 'public';
+                $cloudId = $private ? ($this->clouds[$scope] ??= NetworkLookup::cloud($org, self::$provider, $scope)) : 0;
+                $subnet = NetworkIpSources::subnetId($org, $cloudId, $ip, $private);
+            }
             $key = "$org/$subnet/$ip";
             if (isset($this->seen[$key])) {
                 throw new IgnoredRowException('Host already staged in the same TeemIP subnet.');
             }
             $this->seen[$key] = true;
+            if (isset($this->nicSubnets["$scope/$ip"])) {
+                $aLineData[$this->columns['ip']] = NicSync::hostText($ip);
+            }
             $aLineData[$this->columns['subnet_id']] = $subnet;
             $aLineData[$this->columns['primary_key']] = $key;
         }

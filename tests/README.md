@@ -1,5 +1,15 @@
 # Collector checks
 
+The default installed `vdc-sync.php` fixture exercises NIC imports through the
+packaged Base entry point in Bare and Bridge. It verifies native placement,
+the native Bare IPv4 field and TeemIP address links, source ownership, partial-read
+protection and withdrawal. Use `-Variant Both -NicOnly` to run this scenario
+after provisioning its prerequisites. The Bridge fixture also supplies synthetic REST responses for a
+failed or partial read, duplicate host results and a module inventory without
+IPv6 Management. The compiled Bridge target retains IPv6 Management.
+
+The NIC link fixture checks the IPv4 and IPv6 staging rows and source attributes, ambiguous endpoints and replay after a MAC change. Expected results are defined in the [shared architecture quality scenarios](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/10_quality_requirements.adoc).
+
 From the repository root, run `composer install` with PHP 8.3, then
 `composer test` to run the offline PHPUnit suite. To run a single test class,
 use `composer test -- --filter VdcMappingTest`. The existing

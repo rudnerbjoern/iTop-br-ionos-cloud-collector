@@ -7,6 +7,8 @@ Run the VDC IPv6 allocation fixture, including native link reconciliation with T
 Run the VDC and LAN fixture, including native LAN retirement, retained relationships and reactivation.
 .PARAMETER VmOnly
 Run the VM synchronization fixture after provisioning its Cloud dependencies.
+.PARAMETER NicOnly
+Run the NIC fixture after provisioning its Cloud, LAN and VM dependencies.
 .PARAMETER NatOnly
 Run only the NAT source fixture after provisioning its Cloud and LAN dependencies.
 .PARAMETER NlbOnly
@@ -28,6 +30,7 @@ param(
     [switch]$AllocationOnly,
     [switch]$LanOnly,
     [switch]$VmOnly,
+    [switch]$NicOnly,
     [switch]$NatOnly,
     [switch]$NlbOnly,
     [switch]$VpnOnly,
@@ -40,6 +43,9 @@ $ErrorActionPreference = 'Stop'
 if ($LanOnly -and ($AllocationOnly -or $VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Run the LAN fixture separately.' }
 if ($VmOnly -and ($NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Select either the VM fixture or the network fixtures.' }
 if ($AllocationOnly -and ($VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Run the VDC IPv6 fixture separately.' }
+if ($NicOnly -and ($AllocationOnly -or $LanOnly -or $VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) {
+    throw 'Run the NIC fixture separately.'
+}
 $base = (Resolve-Path -LiteralPath $BasePath).Path
 $development = (Resolve-Path -LiteralPath $DevelopmentPath).Path
 $model = (Resolve-Path -LiteralPath $CloudDatamodelPath).Path
@@ -52,6 +58,7 @@ $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf",
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
 if ($LanOnly) { [IO.File]::WriteAllText("$inputs/lan-only", '1') }
 if ($VmOnly) { [IO.File]::WriteAllText("$inputs/vm-only", '1') }
+if ($NicOnly) { [IO.File]::WriteAllText("$inputs/nic-only", '1') }
 if ($NatOnly) { [IO.File]::WriteAllText("$inputs/nat-only", '1') }
 if ($NlbOnly) { [IO.File]::WriteAllText("$inputs/nlb-only", '1') }
 if ($VpnOnly) { [IO.File]::WriteAllText("$inputs/vpn-only", '1') }
@@ -72,6 +79,7 @@ Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/test
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
 Copy-Item -LiteralPath "$PSScriptRoot/nat-import.php" -Destination "$inputs/tests/nat-import.php"
 Copy-Item -LiteralPath "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse
 Copy-Item -LiteralPath "$base/conf/params.distrib.xml" -Destination "$inputs/base/conf"
 # Only the public runtime is needed. Local parameters, exports and tokens stay outside the fixture.

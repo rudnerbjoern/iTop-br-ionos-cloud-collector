@@ -10,6 +10,37 @@ use PHPUnit\Framework\TestCase;
 /** Verify native network inventory reconciliation and retention in each supported address model. */
 final class NetworkSourceDefinitionTest extends TestCase
 {
+    public function testNicSourcesUseNativeIdentityAndWithdrawal(): void
+    {
+        $definitions = [
+            'NicCollector' => ['LogicalInterface', ['virtualmachine_id', 'provider_resource_id']],
+            'NicAddressLinkCollector' => ['lnkIPInterfaceToIPAddress', ['ipinterface_id', 'ipaddress_id']],
+        ];
+        foreach ($definitions as $file => [$class, $keys]) {
+            $definition = json_decode(file_get_contents(__DIR__ . '/../../collectors/' . $file . '.json'),
+                true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame($class, $definition['scope_class']);
+            self::assertSame('use_attributes', $definition['reconciliation_policy']);
+            self::assertSame('delete', $definition['delete_policy']);
+            self::assertSame('$full_load_interval$', $definition['full_load_periodicity']);
+            self::assertSame('error', $definition['action_on_multiple']);
+            $fields = array_column($definition['attribute_list'], null, 'attcode');
+            self::assertSame($keys, array_keys(array_filter($fields, static fn (array $attr): bool => $attr['reconcile'] === '1')));
+            if ($class === 'LogicalInterface') {
+                self::assertSame('master_locked', $fields['provider_resource_id']['update_policy']);
+                self::assertArrayNotHasKey('org_id', $fields);
+                self::assertSame('1', $fields['ipaddress']['update']);
+                self::assertSame('master_unlocked', $fields['ipaddress']['update_policy']);
+                self::assertSame('0', $fields['ip_list']['update']);
+                self::assertSame('SynchroAttLinkSet', $fields['ip_list']['finalclass']);
+            } else {
+                self::assertSame(['ipinterface_id', 'ipaddress_id'], array_keys($fields));
+                self::assertSame(['macaddress', 'friendlyname'], array_column($fields, 'reconciliation_attcode'));
+                self::assertSame(['SynchroAttExtKey', 'SynchroAttExtKey'], array_column($fields, 'finalclass'));
+            }
+        }
+    }
+
     /** @return array<string,array{string,string,list<string>}> File, target and natural key per source. */
     public static function definitions(): array
     {

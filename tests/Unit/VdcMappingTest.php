@@ -47,11 +47,11 @@ final class VdcMappingTest extends TestCase
     /** Read the native count of seen replicas across HTML indentation and line endings. */
     public function testReadIndentedAllocationStatistics(): void
     {
-        self::assertSame(1, VdcSync::allocationRowsSeen(self::ALLOCATION_SUMMARY, 42, 1));
+        self::assertSame(1, VdcSync::fullLoadRowsSeen(self::ALLOCATION_SUMMARY, 42, 1));
         $windows = str_replace("\n", "\r\n", self::ALLOCATION_SUMMARY);
-        self::assertSame(1, VdcSync::allocationRowsSeen($windows, 42, 1));
+        self::assertSame(1, VdcSync::fullLoadRowsSeen($windows, 42, 1));
         $withdrawal = str_replace('Data Lines: 1', 'Data Lines: 0', self::ALLOCATION_SUMMARY);
-        self::assertSame(1, VdcSync::allocationRowsSeen($withdrawal, 42, 0));
+        self::assertSame(1, VdcSync::fullLoadRowsSeen($withdrawal, 42, 0));
     }
 
     /** @return iterable<string,array{string,int,int}> Unconfirmed results cannot trigger a successful retirement. */
@@ -69,14 +69,14 @@ final class VdcMappingTest extends TestCase
     public function testRejectUnconfirmedAllocationSummary(string $response, int $source, int $rows): void
     {
         $this->expectException(RuntimeException::class);
-        VdcSync::allocationRowsSeen($response, $source, $rows);
+        VdcSync::fullLoadRowsSeen($response, $source, $rows);
     }
 
     /** @return array<string,mixed> A single native module installation record. */
     private static function module(string $name, ?string $version = null): array
     {
         return ['code' => 0, 'class' => 'ModuleInstallation', 'fields' => [
-            'name' => $name, 'version' => $version ?? ($name === self::IONOS ? '0.4.0' : '0.3.0'),
+            'name' => $name, 'version' => $version ?? '0.4.0',
             'installed' => '2026-11-26 07:15:00',
         ]];
     }
@@ -120,8 +120,8 @@ final class VdcMappingTest extends TestCase
         yield 'only bridge installed' => [['code' => 0, 'objects' => [$bridge]]];
         yield 'missing provider module' => [['code' => 0, 'objects' => [$base, $bridge]]];
         yield 'obsolete provider module' => [['code' => 0, 'objects' => [$base, self::module(self::IONOS, '0.1.0')]]];
-        yield 'obsolete base module' => [['code' => 0, 'objects' => [self::module(self::BASE, '0.1.0'), $ionos]]];
-        yield 'obsolete bridge' => [['code' => 0, 'objects' => [$base, $ionos, self::module(self::BRIDGE, '0.1.0')]]];
+        yield 'obsolete base module' => [['code' => 0, 'objects' => [self::module(self::BASE, '0.3.0'), $ionos]]];
+        yield 'obsolete bridge' => [['code' => 0, 'objects' => [$base, $ionos, self::module(self::BRIDGE, '0.3.0')]]];
         yield 'missing base module' => [['code' => 0, 'objects' => [$ionos]]];
         yield 'duplicate base module' => [['code' => 0, 'objects' => [$base, $base, $ionos]]];
     }

@@ -155,8 +155,22 @@ final class IonosApi
                         }
                     }
                 }
-                unset($envelope);
                 $json = json_decode($body, true, 256, JSON_THROW_ON_ERROR);
+                if (str_ends_with($path, '/nics')) {
+                    foreach ($envelope->items ?? [] as $index => $item) {
+                        $properties = $item->properties ?? null;
+                        if ($properties !== null && !is_object($properties)) {
+                            throw new InventoryError('invalid_nic_properties');
+                        }
+                        foreach (['ips', 'ipv6Ips'] as $field) {
+                            if (is_object($properties) && property_exists($properties, $field)
+                                && !is_array($properties->$field)) {
+                                // An object, null or scalar for one family must never become an empty JSON array.
+                                $json['items'][$index]['properties'][$field] = null;
+                            }
+                        }
+                    }
+                }
             } catch (\JsonException) {
                 throw new InventoryError('invalid_json');
             }

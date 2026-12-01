@@ -49,9 +49,33 @@ abstract class InventorySyncCollector extends Collector
     public function Init(): void
     {
         parent::Init();
-        $fields = ['primary_key' => true] + $this->aFields;
+        $this->validateRows(self::$contexts[static::class]['rows']);
+    }
+
+    /** Replace a configured source's snapshot once prerequisite sources have synchronized. */
+    protected function setPreparedRows(array $rows): void
+    {
+        $this->validateRows($rows);
+        self::setSnapshot($rows, $this->sSourceName);
+    }
+
+    /** Return the CSV columns managed by this source in the installed data model. */
+    protected function importColumns(): array
+    {
+        $columns = ['primary_key' => true];
+        foreach ($this->aFields as $code => $field) {
+            if (($field['update'] || $field['reconcile']) && !$this->AttributeIsOptional($code)) {
+                $columns += array_fill_keys($field['columns'], true);
+            }
+        }
+        return $columns;
+    }
+
+    private function validateRows(array $rows): void
+    {
+        $fields = $this->importColumns();
         $seen = [];
-        foreach (self::$contexts[static::class]['rows'] as $row) {
+        foreach ($rows as $row) {
             if (!is_array($row) || array_diff_key($fields, $row) || array_diff_key($row, $fields)
                 || !is_string($row['primary_key']) || $row['primary_key'] !== $this->replicaKey($row)
                 || isset($seen[strtolower($row['primary_key'])])) {

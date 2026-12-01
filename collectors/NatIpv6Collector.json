@@ -1,6 +1,6 @@
 {
     "name": "IONOS NAT IPv6 addresses",
-    "description": "Shared TeemIP IPv6 hosts observed on IONOS NAT gateways, network load balancers and VPN gateways.",
+    "description": "Shared TeemIP IPv6 hosts observed on IONOS NAT gateways, network load balancers, VPN gateways and server interfaces.",
     "status": "production",
     "user_id": "$synchro_user$",
     "notify_contact_id": "$contact_to_notify$",

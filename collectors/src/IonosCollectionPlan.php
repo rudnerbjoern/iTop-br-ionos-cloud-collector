@@ -44,6 +44,9 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosVpnLanAddressCollector' => \BRIonosVpnLanAddressCollector::class,
             'BRIonosVpnInterfaceAddressCollector' => \BRIonosVpnInterfaceAddressCollector::class,
             'BRIonosVmCollector' => VmCollector::class,
+            'BRIonosNicCollector' => \BRIonosNicCollector::class,
+            'BRIonosNicIpv4LinkCollector' => \BRIonosNicIpv4LinkCollector::class,
+            'BRIonosNicIpv6LinkCollector' => \BRIonosNicIpv6LinkCollector::class,
         ];
         $dependencies = [
             'BRIonosVdcCollector' => [],
@@ -63,12 +66,19 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosVpnLanAddressCollector' => ['BRIonosVpnLanCollector'],
             'BRIonosVpnInterfaceAddressCollector' => ['BRIonosVpnWireGuardGatewayCollector'],
             'BRIonosVmCollector' => ['BRIonosVdcCollector'],
+            'BRIonosNicCollector' => ['BRIonosVmCollector', 'BRIonosLanCollector'],
+            'BRIonosNicIpv4LinkCollector' => ['BRIonosNicCollector', 'BRIonosNatIpv4Collector'],
+            'BRIonosNicIpv6LinkCollector' => ['BRIonosNicCollector', 'BRIonosNatIpv6Collector'],
         ];
         $sequence = $this->GetSortedLaunchSequence();
         $enabled = array_column($sequence, 'enable', 'name');
         $vpnRoots = array_filter(VpnSources::GATEWAY_COLLECTORS, static fn ($name) => ($enabled[$name] ?? 'no') === 'yes');
         $dependencies['BRIonosVpnLanCollector'] = $vpnRoots ?: VpnSources::GATEWAY_COLLECTORS;
         if (self::$useIpam) {
+            if (($enabled['BRIonosNicCollector'] ?? 'no') === 'yes') {
+                $dependencies['BRIonosNatIpv4Collector'][] = 'BRIonosNicCollector';
+                $dependencies['BRIonosNatIpv6Collector'][] = 'BRIonosNicCollector';
+            }
             $addressCollectors = ['BRIonosNatGatewayPublicAddressCollector', 'BRIonosNatGatewayLanAddressCollector',
                 'BRIonosNlbListenerAddressCollector', 'BRIonosNlbBackendAddressCollector'];
             if (self::$useVpn && $vpnRoots !== []) {
@@ -97,8 +107,8 @@ final class IonosCollectionPlan extends CollectionPlan
             }
             $vpn = str_starts_with($name, 'BRIonosVpn');
             if ($entry['enable'] === 'no' || ($vpn && !self::$useVpn)
-                || ($name === 'BRIonosNatIpv4Collector' && !self::$useIpam)
-                || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6AllocationCollector'], true)
+                || (in_array($name, ['BRIonosNatIpv4Collector', 'BRIonosNicIpv4LinkCollector'], true) && !self::$useIpam)
+                || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6AllocationCollector', 'BRIonosNicIpv6LinkCollector'], true)
                     && !(self::$useIpam && self::$useIpv6))) {
                 continue;
             }

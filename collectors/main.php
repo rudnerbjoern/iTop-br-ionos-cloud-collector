@@ -82,6 +82,7 @@ require_once __DIR__ . '/src/NlbInventory.php';
 require_once __DIR__ . '/src/NlbCollectors.php';
 require_once __DIR__ . '/src/VpnCollectors.php';
 require_once __DIR__ . '/src/VmCollector.php';
+require_once __DIR__ . '/src/NicCollectors.php';
 
 $org = filter_var(Utils::GetConfigurationValue('ionos_org_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
 $provider = filter_var(Utils::GetConfigurationValue('ionos_provider_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
@@ -100,7 +101,16 @@ if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
 register_shutdown_function(static function () use ($lock): void { fclose($lock); });
 
 $client = new \RestClient();
+$client->SetVersion('1.4');
 $capabilities = VdcSync::targetCapabilities($client->Get(...));
+Utils::CheckModuleInstallation('br-cloud-datamodel/0.4.0', true, $client);
+Utils::CheckModuleInstallation('br-ionos-cloud-datamodel/0.4.0', true, $client);
+if ($capabilities['ipam']) {
+    Utils::CheckModuleInstallation('br-cloud-datamodel-bridge-for-teemip/0.4.0', true, $client);
+}
+if ($capabilities['ipv6']) {
+    Utils::CheckModuleInstallation('teemip-ipv6-mgmt', true, $client);
+}
 $resolver = new VdcResolver($client->Get(...));
 $resolver->organization($org);
 $resolver->organization($provider);
@@ -119,7 +129,8 @@ if (!$configureOnly) {
     $report = Run::read(APPROOT, $config, true);
     $compute = $report;
     $compute['scopes'] = array_values(array_filter($report['scopes'],
-        static fn ($scope) => $scope['product'] === 'compute' && $scope['template'] !== VmInventory::TEMPLATE));
+        static fn ($scope) => $scope['product'] === 'compute'
+            && !in_array($scope['template'], [VmInventory::TEMPLATE, NicInventory::TEMPLATE], true)));
     foreach ($compute['scopes'] as $scope) {
         if (!$scope['complete']) {
             throw new RuntimeException("Incomplete IONOS inventory for {$scope['path']} ({$scope['status']}). Synchronization stopped.");
@@ -147,6 +158,23 @@ IonosCollectionPlan::$useIpv6 = $capabilities['ipv6'];
 Orchestrator::UseCollectionPlan(IonosCollectionPlan::class);
 $plan = IonosCollectionPlan::GetPlan();
 $enabled = array_column($plan->GetSortedLaunchSequence(), 'enable', 'name');
+$nics = [];
+$nicError = null;
+if (!$configureOnly && ($enabled['BRIonosNicCollector'] ?? 'no') === 'yes') {
+    try {
+        $nics = NicInventory::observations($report, $vdcs, $lans);
+    } catch (RuntimeException $error) {
+        $nics = null;
+        $nicError = $error->getMessage();
+    }
+}
+$nicSync = new NicSync(new CheckedTargetRead($client->Get(...)), $nics, $nicError, $org, $provider, [
+    4 => $capabilities['ipam'] && ($enabled['BRIonosNicIpv4LinkCollector'] ?? 'no') === 'yes',
+    6 => $capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosNicIpv6LinkCollector'] ?? 'no') === 'yes',
+]);
+foreach ([\BRIonosNicCollector::class, \BRIonosNicIpv4LinkCollector::class, \BRIonosNicIpv6LinkCollector::class] as $source) {
+    $source::setContext($nicSync, $sourceScope);
+}
 if ($capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosVdcIpv6AllocationCollector'] ?? 'no') === 'yes') {
     $allocations = $configureOnly ? [] : VdcSync::ipv6Allocations($report['scopes'][0]['items'], $resolver, $org);
     \BRIonosVdcIpv6AllocationCollector::setContext($allocations, "IONOS VDC IPv6 - $sourceScope", $org, $provider);
@@ -162,5 +190,6 @@ if ($plan->lastVpnSource !== null) {
     VpnSources::reportErrorsAfter($plan->lastVpnSource, $vpnErrors);
 }
 if ($capabilities['ipam']) {
-    NetworkIpSources::setContext($gateways, $balancers, $sourceScope, $org, $provider, $capabilities['ipv6'], $enabled, $vpnGateways);
+    NetworkIpSources::setContext($gateways, $balancers, $sourceScope, $org, $provider, $capabilities['ipv6'], $enabled,
+        $vpnGateways, $nicSync);
 }
