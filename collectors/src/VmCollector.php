@@ -46,7 +46,7 @@ namespace BR\IonosCloud\Collector {
         /** Locate the managed attribute and reconciliation policies. */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/VmCollector.json';
+            return dirname(__DIR__) . '/json/VmCollector.json';
         }
 
         /** A server's stable key includes its provider VDC identity. */

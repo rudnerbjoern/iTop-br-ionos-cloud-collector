@@ -11,7 +11,7 @@ namespace BR\IonosCloud\Collector {
         /** Base 1.5.1 locates the source through its packaged JSON filename. */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/' . static::DEFINITION . '.json';
+            return dirname(__DIR__) . '/json/' . static::DEFINITION . '.json';
         }
 
         /** Supply native catalog rows with the same replica keys as the vSphere reference. */

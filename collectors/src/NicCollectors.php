@@ -30,7 +30,7 @@ namespace BR\IonosCloud\Collector {
 
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/' . match (static::KIND) {
+            return dirname(__DIR__) . '/json/' . match (static::KIND) {
                 'placement' => 'NicCollector.json',
                 'link' => 'NicAddressLinkCollector.json',
             };

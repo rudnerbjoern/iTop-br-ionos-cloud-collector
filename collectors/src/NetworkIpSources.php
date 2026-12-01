@@ -245,7 +245,7 @@ namespace BR\IonosCloud\Collector {
         /** Select the host definition for the concrete address family. */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/NatIpv' . static::FAMILY . 'Collector.json';
+            return dirname(__DIR__) . '/json/NatIpv' . static::FAMILY . 'Collector.json';
         }
 
         /** Resolve native subnet identities before uploading any chunks. */

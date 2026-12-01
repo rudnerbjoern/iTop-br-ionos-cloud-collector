@@ -37,7 +37,7 @@ namespace BR\IonosCloud\Collector {
         /** Select the native update-only source for an existing reservation member. */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/ReservedIpv4StatusCollector.json';
+            return dirname(__DIR__) . '/json/ReservedIpv4StatusCollector.json';
         }
 
         /** Wait for the shared host source and the downstream native link updates. */

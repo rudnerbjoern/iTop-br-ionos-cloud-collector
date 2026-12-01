@@ -88,8 +88,7 @@ Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base
 Copy-Item -LiteralPath "$base/conf/params.distrib.xml" -Destination "$inputs/base/conf"
 # Only the public runtime is needed. Local parameters, exports and tokens stay outside the fixture.
 Copy-Item -LiteralPath "$collector/collectors/main.php", "$collector/collectors/params.distrib.xml",
-    "$collector/collectors/src" -Destination "$inputs/module" -Recurse
-Get-ChildItem -LiteralPath "$collector/collectors" -Filter '*Collector*.json' -File | Copy-Item -Destination "$inputs/module"
+    "$collector/collectors/src", "$collector/collectors/json" -Destination "$inputs/module" -Recurse
 $variants = switch ($Variant) {
     'All' { 'Generic', 'Bare', 'Bridge', 'GenericBridge' }
     'Both' { 'Bare', 'Bridge' }

@@ -8,7 +8,7 @@ The shared architecture defines the [synchronization interface](https://github.c
 
 ### Required NIC address link row
 
-The [central mapping](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/02_architecture_constraints.adoc#native-nic-link-reconciliation) defines the row values, reconciliation attributes and replica key. The collector implements it in the [row builder](../collectors/src/NicSync.php) and the [link source definition](../collectors/NicAddressLinkCollector.json).
+The [central mapping](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/02_architecture_constraints.adoc#native-nic-link-reconciliation) defines the row values, reconciliation attributes and replica key. The collector implements it in the [row builder](../collectors/src/NicSync.php) and the [link source definition](../collectors/json/NicAddressLinkCollector.json).
 
 ## Collection boundary
 

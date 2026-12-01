@@ -83,7 +83,7 @@ namespace BR\IonosCloud\Collector {
         /** Locate the source template independently of the PHP namespace. */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/LanCollector.json';
+            return dirname(__DIR__) . '/json/LanCollector.json';
         }
     }
 }

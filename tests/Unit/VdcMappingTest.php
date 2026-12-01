@@ -154,7 +154,7 @@ final class VdcMappingTest extends TestCase
     /** iTop reconciles the exact link pair and owns retirement through its native replicas. */
     public function testAllocationSourceReconcilesBothLinkEnds(): void
     {
-        $definition = json_decode(file_get_contents(__DIR__ . '/../../collectors/VdcIpv6AllocationCollector.json'),
+        $definition = json_decode(file_get_contents(__DIR__ . '/../../collectors/json/VdcIpv6AllocationCollector.json'),
             true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('lnkCloudToIPObject', $definition['scope_class']);
         self::assertSame('use_attributes', $definition['reconciliation_policy']);

@@ -72,7 +72,7 @@ final class VmSyncTest extends TestCase
     /** The source definition leaves matching, creation and field updates to iTop. */
     public function testNativeVmSourcePolicy(): void
     {
-        $path = __DIR__ . '/../../collectors/VmCollector.json';
+        $path = __DIR__ . '/../../collectors/json/VmCollector.json';
         $source = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('VirtualMachine', $source['scope_class']);
         self::assertSame('use_attributes', $source['reconciliation_policy']);

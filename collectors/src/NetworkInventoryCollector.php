@@ -38,7 +38,7 @@ abstract class NetworkInventoryCollector extends InventorySyncCollector
     public function GetSynchroDataSourceDefinitionFile(): string
     {
         $variant = self::$ipam && static::IDENTITY === 'address' ? 'TeemIp' : '';
-        return dirname(__DIR__) . '/' . static::DEFINITION . $variant . '.json';
+        return dirname(__DIR__) . '/json/' . static::DEFINITION . $variant . '.json';
     }
 
     /** Build the immutable source key from the provider parent and local identity. */
