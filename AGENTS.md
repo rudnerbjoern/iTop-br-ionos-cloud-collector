@@ -3,20 +3,13 @@
 These instructions apply to every AI agent working in this repository.
 Treat MUST and MUST NOT as mandatory requirements.
 
-## Mandatory iTop synchronization interface
+## Shared architecture
 
-A collector MUST submit inventory objects and links through native iTop
-synchronization sources. Creation, updates, reconciliation and removal of
-inventory records belong to the synchronization engine. A collector MUST NEVER
-write inventory through general REST, direct SQL or a custom endpoint.
+The [shared cloud inventory architecture](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/README.md) is the sole source of implementation-specific requirements for all three repositories.
 
-Use the Combodo Data Collector Base facilities demonstrated by the vSphere
-collector. Use `Utils::CheckModuleInstallation()` for module checks and
-`LookupTable` for read-only reference resolution while preparing source rows.
-These facilities may read iTop through REST. The Base also manages its own
-synchronization source definitions. Collector code MUST NOT implement a
-parallel REST client or reconciliation workflow to bypass synchronization.
-The collector may read provider APIs to obtain inventory.
+- Before designing, implementing or reviewing a change, agents MUST read the applicable chapters and decisions and follow the reference implementations identified there.
+- Agents MUST record approved implementation decisions in the shared architecture. Elsewhere, link to the relevant decision when describing behavior or verification.
+- If a requirement is missing, conflicts with the architecture or requires a deviation, agents MUST obtain the owner's explicit decision before implementing it.
 
 ## Alpha development
 

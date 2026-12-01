@@ -63,6 +63,8 @@ final class NicInventoryTest extends TestCase
 
     public static function families(): iterable
     {
+        yield 'provider order with duplicate' => [['10.0.0.9/24', '10.0.0.1', '10.0.0.9'],
+            ['10.0.0.9' => 24, '10.0.0.1' => null]];
         yield 'explicit empty' => [[], []];
         yield 'null' => [null, null];
         yield 'malformed member' => [['10.0.0.8', []], null];

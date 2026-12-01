@@ -47,8 +47,6 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNicCollector' => \BRIonosNicCollector::class,
             'BRIonosNicIpv4LinkCollector' => \BRIonosNicIpv4LinkCollector::class,
             'BRIonosNicIpv6LinkCollector' => \BRIonosNicIpv6LinkCollector::class,
-            'BRIonosNicIpv4LiteralCollector' => \BRIonosNicIpv4LiteralCollector::class,
-            'BRIonosNicIpv6LiteralCollector' => \BRIonosNicIpv6LiteralCollector::class,
         ];
         $dependencies = [
             'BRIonosVdcCollector' => [],
@@ -71,8 +69,6 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNicCollector' => ['BRIonosVmCollector', 'BRIonosLanCollector'],
             'BRIonosNicIpv4LinkCollector' => ['BRIonosNicCollector', 'BRIonosNatIpv4Collector'],
             'BRIonosNicIpv6LinkCollector' => ['BRIonosNicCollector', 'BRIonosNatIpv6Collector'],
-            'BRIonosNicIpv4LiteralCollector' => ['BRIonosNicCollector'],
-            'BRIonosNicIpv6LiteralCollector' => ['BRIonosNicCollector'],
         ];
         $sequence = $this->GetSortedLaunchSequence();
         $enabled = array_column($sequence, 'enable', 'name');
@@ -82,12 +78,6 @@ final class IonosCollectionPlan extends CollectionPlan
             if (($enabled['BRIonosNicCollector'] ?? 'no') === 'yes') {
                 $dependencies['BRIonosNatIpv4Collector'][] = 'BRIonosNicCollector';
                 $dependencies['BRIonosNatIpv6Collector'][] = 'BRIonosNicCollector';
-            }
-            if (($enabled['BRIonosNicIpv4LinkCollector'] ?? 'no') === 'yes') {
-                $dependencies['BRIonosNicIpv4LiteralCollector'][] = 'BRIonosNicIpv4LinkCollector';
-            }
-            if (self::$useIpv6 && ($enabled['BRIonosNicIpv6LinkCollector'] ?? 'no') === 'yes') {
-                $dependencies['BRIonosNicIpv6LiteralCollector'][] = 'BRIonosNicIpv6LinkCollector';
             }
             $addressCollectors = ['BRIonosNatGatewayPublicAddressCollector', 'BRIonosNatGatewayLanAddressCollector',
                 'BRIonosNlbListenerAddressCollector', 'BRIonosNlbBackendAddressCollector'];

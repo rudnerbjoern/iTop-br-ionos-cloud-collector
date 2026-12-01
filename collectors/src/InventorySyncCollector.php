@@ -59,9 +59,21 @@ abstract class InventorySyncCollector extends Collector
         self::setSnapshot($rows, $this->sSourceName);
     }
 
+    /** Return the CSV columns managed by this source in the installed data model. */
+    protected function importColumns(): array
+    {
+        $columns = ['primary_key' => true];
+        foreach ($this->aFields as $code => $field) {
+            if (($field['update'] || $field['reconcile']) && !$this->AttributeIsOptional($code)) {
+                $columns += array_fill_keys($field['columns'], true);
+            }
+        }
+        return $columns;
+    }
+
     private function validateRows(array $rows): void
     {
-        $fields = ['primary_key' => true] + $this->aFields;
+        $fields = $this->importColumns();
         $seen = [];
         foreach ($rows as $row) {
             if (!is_array($row) || array_diff_key($fields, $row) || array_diff_key($row, $fields)

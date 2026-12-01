@@ -172,8 +172,7 @@ $nicSync = new NicSync(new CheckedTargetRead($client->Get(...)), $nics, $nicErro
     4 => $capabilities['ipam'] && ($enabled['BRIonosNicIpv4LinkCollector'] ?? 'no') === 'yes',
     6 => $capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosNicIpv6LinkCollector'] ?? 'no') === 'yes',
 ]);
-foreach ([\BRIonosNicCollector::class, \BRIonosNicIpv4LinkCollector::class, \BRIonosNicIpv6LinkCollector::class,
-    \BRIonosNicIpv4LiteralCollector::class, \BRIonosNicIpv6LiteralCollector::class] as $source) {
+foreach ([\BRIonosNicCollector::class, \BRIonosNicIpv4LinkCollector::class, \BRIonosNicIpv6LinkCollector::class] as $source) {
     $source::setContext($nicSync, $sourceScope);
 }
 if ($capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosVdcIpv6AllocationCollector'] ?? 'no') === 'yes') {

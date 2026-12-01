@@ -33,7 +33,6 @@ namespace BR\IonosCloud\Collector {
             return dirname(__DIR__) . '/' . match (static::KIND) {
                 'placement' => 'NicCollector.json',
                 'link' => 'NicAddressLinkCollector.json',
-                'literal' => 'NicAddressLiteralCollector.json',
             };
         }
 
@@ -60,9 +59,8 @@ namespace BR\IonosCloud\Collector {
                 throw new RuntimeException('NIC synchronization requires a fresh provider inventory.');
             }
             $rows = match (static::KIND) {
-                'placement' => self::$sync->placementRows((int) $this->iSourceId),
+                'placement' => self::$sync->placementRows((int) $this->iSourceId, IonosCollectionPlan::$useIpam),
                 'link' => self::$sync->linkRows(static::FAMILY),
-                'literal' => self::$sync->literalRows(static::FAMILY),
             };
             if ($rows === null) {
                 return true;
@@ -86,11 +84,13 @@ namespace BR\IonosCloud\Collector {
 
         protected function replicaKey(array $row): ?string
         {
-            return match (static::KIND) {
-                'placement' => self::isVdcId($row['provider_resource_id']) ? $row['provider_resource_id'] : null,
-                'link' => $row['ipinterface_id'] . '/' . $row['ipaddress_id'],
-                'literal' => $row['interface_id'] . '/' . $row['family'] . '/' . $row['address'],
-            };
+            if (static::KIND === 'placement') {
+                return self::isVdcId($row['provider_resource_id']) ? $row['provider_resource_id'] : null;
+            }
+            // The provider NIC identity keeps the replica stable across a MAC change.
+            $nic = explode('/', $row['primary_key'], 2)[0];
+            $host = IpFacts::parse($row['ipaddress_id']);
+            return self::isVdcId($nic) && $host !== null ? $nic . '/' . $host['address'] : null;
         }
 
         public function AttributeIsNullified($sAttCode): bool
@@ -101,7 +101,7 @@ namespace BR\IonosCloud\Collector {
         /** For a zero interval, native combined import supplies the database's full-load start timestamp. */
         private function synchronizeImmediate(int $count): void
         {
-            $csv = $count === 0 ? implode(';', ['primary_key', ...array_keys($this->aFields)]) . "\n"
+            $csv = $count === 0 ? implode(';', array_keys($this->importColumns())) . "\n"
                 : file_get_contents(Utils::GetDataFilePath(get_class($this) . '-1.csv'));
             if ($csv === false || $csv === '') {
                 throw new RuntimeException('The verified NIC full-load CSV is missing.');
@@ -126,12 +126,29 @@ namespace BR\IonosCloud\Collector {
 }
 
 namespace {
+    use BR\IonosCloud\Collector\IonosCollectionPlan;
     use BR\IonosCloud\Collector\NicFullLoadCollector;
 
     final class BRIonosNicCollector extends NicFullLoadCollector
     {
         protected const KIND = 'placement';
         protected const DEFINITION = 'IONOS NICs';
+
+        /** Use iTop's scalar address or TeemIP's native linked set according to the installed model. */
+        public function AttributeIsOptional($sAttCode): bool
+        {
+            return match ($sAttCode) {
+                'ipaddress' => IonosCollectionPlan::$useIpam,
+                'ip_list' => !IonosCollectionPlan::$useIpam,
+                default => parent::AttributeIsOptional($sAttCode),
+            };
+        }
+
+        /** A missing IPv4 observation leaves the target untouched. An explicit empty list clears it. */
+        public function AttributeIsNullified($sAttCode): bool
+        {
+            return $sAttCode === 'ipaddress' || parent::AttributeIsNullified($sAttCode);
+        }
     }
 
     final class BRIonosNicIpv4LinkCollector extends NicFullLoadCollector
@@ -146,19 +163,5 @@ namespace {
         protected const KIND = 'link';
         protected const FAMILY = 6;
         protected const DEFINITION = 'IONOS NIC IPv6 links';
-    }
-
-    final class BRIonosNicIpv4LiteralCollector extends NicFullLoadCollector
-    {
-        protected const KIND = 'literal';
-        protected const FAMILY = 4;
-        protected const DEFINITION = 'IONOS NIC IPv4 literals';
-    }
-
-    final class BRIonosNicIpv6LiteralCollector extends NicFullLoadCollector
-    {
-        protected const KIND = 'literal';
-        protected const FAMILY = 6;
-        protected const DEFINITION = 'IONOS NIC IPv6 literals';
     }
 }

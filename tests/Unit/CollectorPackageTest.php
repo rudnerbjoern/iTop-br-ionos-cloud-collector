@@ -68,7 +68,6 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosVdcCollector' => 1, 'BRIonosLanCollector' => 2, 'BRIonosVdcIpv6AllocationCollector' => 3,
                 'BRIonosVmCollector' => 4, 'BRIonosNicCollector' => 5, 'BRIonosNatIpv4Collector' => 7,
                 'BRIonosNatIpv6Collector' => 8, 'BRIonosNicIpv4LinkCollector' => 9, 'BRIonosNicIpv6LinkCollector' => 10,
-                'BRIonosNicIpv4LiteralCollector' => 11, 'BRIonosNicIpv6LiteralCollector' => 12,
                 'BRIonosNatGatewayCollector' => 19, 'BRIonosNatGatewayLanCollector' => 20,
                 'BRIonosNatGatewayPublicAddressCollector' => 21, 'BRIonosNatGatewayLanAddressCollector' => 22,
                 'BRIonosNlbCollector' => 23, 'BRIonosNlbListenerAddressCollector' => 24,

@@ -17,7 +17,6 @@ final class NicSync
     private ?array $placed = null;
     private array $addressPlans = [];
     private array $linkSourceIds = [];
-    private array $interfaceIds = [];
 
     /**
      * @param array|null $observations A complete NIC placement inventory, or null when it could not be established.
@@ -39,7 +38,7 @@ final class NicSync
     }
 
     /** Verify all placements and the source's native replica bindings before staging the first NIC. */
-    public function placementRows(int $sourceId): ?array
+    public function placementRows(int $sourceId, bool $useIpam = false): ?array
     {
         if ($this->observations === null) {
             Utils::Log(LOG_WARNING, $this->inventoryError ?? 'NIC inventory unavailable.');
@@ -75,10 +74,18 @@ final class NicSync
                     throw new RuntimeException("NIC $id is managed by another synchronization source.");
                 }
                 $placed[$id] = $nic + ['cloud_id' => $cloudId, 'virtualmachine_id' => $vm, 'cloud_lan_id' => $lan];
-                $rows[] = [
+                $row = [
                     'primary_key' => $id, 'virtualmachine_id' => $vm, 'provider_resource_id' => $id, 'cloud_lan_id' => $lan,
                     'name' => $nic['name'], 'macaddress' => $nic['mac'],
                 ];
+                if (!$useIpam) {
+                    $ipv4 = $nic['hosts'][4];
+                    if ($ipv4 === null) {
+                        Utils::Log(LOG_WARNING, "NIC $id has an omitted or malformed IPv4 host array.");
+                    }
+                    $row['ipaddress'] = $ipv4 === null ? null : (array_key_first($ipv4) ?? '');
+                }
+                $rows[] = $row;
             }
             $this->placed = $placed;
             return $rows;
@@ -124,23 +131,6 @@ final class NicSync
             . " AND nic.provider_resource_id = '$providerId'";
     }
 
-    /** Verify the expected native NIC after the placement source has synchronized it. */
-    private function interfaceId(string $id, array $nic, bool $refresh = false): int
-    {
-        if ($refresh || !isset($this->interfaceIds[$id])) {
-            $objects = $this->read->objects('LogicalInterface', $this->interfaceQuery($id), [
-                'virtualmachine_id', 'cloud_lan_id',
-            ]);
-            $key = array_key_first($objects);
-            if (count($objects) !== 1 || CheckedTargetRead::id($objects[$key]['virtualmachine_id']) !== $nic['virtualmachine_id']
-                || CheckedTargetRead::id($objects[$key]['cloud_lan_id']) !== $nic['cloud_lan_id']) {
-                throw new RuntimeException("NIC $id does not have its verified VM and LAN placement.");
-            }
-            $this->interfaceIds[$id] = $key;
-        }
-        return $this->interfaceIds[$id];
-    }
-
     /** Provide NIC hosts to the shared TeemIP source only when the entire family's preparation is known. */
     public function hostRows(int $family, array $otherHosts): array
     {
@@ -165,7 +155,7 @@ final class NicSync
                 }
                 $scope = $address['scope'];
                 $ip = $address['address'];
-                if ($address['host_id'] === null) {
+                if (!$address['host_exists']) {
                     foreach (array_keys($requested[$ip] ?? []) as $otherScope) {
                         if ($scope === $otherScope) {
                             continue;
@@ -224,24 +214,20 @@ final class NicSync
                 }
             }
             foreach ($this->placed as $id => $nic) {
-                foreach ($nic['hosts'][$family] as $ip => $prefix) {
-                    $interface = $this->interfaceId($id, $nic);
-                    $row = ['nic' => $id, 'interface_id' => $interface, 'address' => $ip, 'prefix' => $prefix];
-                    if ($this->nativeLinks[$family]) {
-                        $private = !$nic['public'] || !self::isPublic($ip);
-                        $scope = $private ? strtolower($nic['cloud']) : 'public';
-                        $row += $lookups[$scope][$ip] ??= $this->resolveHost($family, $nic['cloud_id'], $ip, $private);
-                        $row['scope'] = $scope;
-                        if (isset($row['subnet_id']) && $row['host_id'] === null) {
-                            $newHostSubnets[$ip][$row['subnet_id']] = true;
-                        }
+                foreach (array_keys($nic['hosts'][$family]) as $ip) {
+                    $private = !$nic['public'] || !self::isPublic($ip);
+                    $scope = $private ? strtolower($nic['cloud']) : 'public';
+                    $row = ['nic' => $id, 'mac' => $nic['mac'], 'address' => $ip, 'scope' => $scope];
+                    $row += $lookups[$scope][$ip] ??= $this->resolveHost($family, $nic['cloud_id'], $ip, $private);
+                    if (isset($row['subnet_id']) && !$row['host_exists']) {
+                        $newHostSubnets[$ip][$row['subnet_id']] = true;
                     }
                     $addresses[] = $row;
                 }
             }
             foreach ($addresses as &$row) {
                 $ip = $row['address'];
-                if (isset($row['subnet_id']) && $row['host_id'] === null && count($newHostSubnets[$ip]) > 1) {
+                if (isset($row['subnet_id']) && !$row['host_exists'] && count($newHostSubnets[$ip]) > 1) {
                     // TeemIP checks address uniqueness across the organization when it creates a host.
                     unset($row['subnet_id']);
                     $row['reason'] = 'host observed in different eligible TeemIP address spaces';
@@ -267,7 +253,7 @@ final class NicSync
 
     private function reportUnresolved(int $family, array $row): void
     {
-        $prior = $this->priorLinks($family, $row['interface_id'], $row['address']);
+        $prior = $this->priorLinks($family, $row['nic'], $row['address']);
         Utils::Log(LOG_WARNING, "NIC {$row['nic']} address {$row['address']}: {$row['reason']}. Last verified assignment: "
             . ($prior === [] ? 'none' : implode(', ', $prior)) . '.');
     }
@@ -278,9 +264,7 @@ final class NicSync
         [$hostQuery, $subnetQuery] = TeemIpHostQueries::forHost($this->org, $cloud, $ip, $private);
         $hosts = $this->read->objects("IPv{$family}Address", $hostQuery, ['subnet_id']);
         if (count($hosts) === 1) {
-            $id = array_key_first($hosts);
-            return ['host_query' => $hostQuery, 'host_id' => $id,
-                'subnet_id' => CheckedTargetRead::id($hosts[$id]['subnet_id'], !$private)];
+            return ['host_exists' => true, 'subnet_id' => CheckedTargetRead::id(reset($hosts)['subnet_id'], !$private)];
         }
         if (count($hosts) > 1) {
             return ['reason' => 'multiple eligible TeemIP hosts'];
@@ -295,15 +279,16 @@ final class NicSync
                 return ['reason' => 'host already exists outside the Cloud-linked TeemIP address space'];
             }
         }
-        return ['host_query' => $hostQuery, 'host_id' => null, 'subnet_id' => array_key_first($subnets)];
+        return ['host_exists' => false, 'subnet_id' => array_key_first($subnets)];
     }
 
     /** Identify previous verified pairs only through this family's native replicas. */
-    private function priorLinks(int $family, int $interface, string $ip): array
+    private function priorLinks(int $family, string $providerNicId, string $ip): array
     {
         $source = $this->linkSourceIds[$family];
         $links = $this->read->objects('lnkIPInterfaceToIPAddress',
-            "SELECT lnkIPInterfaceToIPAddress WHERE ipinterface_id = $interface", ['ipaddress_ip', 'ipaddress_id']);
+            'SELECT lnkIPInterfaceToIPAddress WHERE ipinterface_id IN (' . $this->interfaceQuery($providerNicId) . ')',
+            ['ipaddress_ip', 'ipaddress_id']);
         $matching = [];
         foreach ($links as $id => $link) {
             $address = IpFacts::parse($link['ipaddress_ip']);
@@ -332,56 +317,37 @@ final class NicSync
         return $result;
     }
 
-    /** Resolve the exact native host endpoints established by the shared host source. */
-    public function linkRows(int $family): ?array
+    /** Format a canonical host for TeemIP, which stores IPv6 friendly names in hexadecimal notation. */
+    public static function hostText(string $address): string
     {
-        $addresses = $this->addresses($family);
-        if ($addresses === null) {
-            return null;
+        if (!str_contains($address, ':') || !str_contains($address, '.')) {
+            return $address;
         }
-        try {
-            $rows = $checkedInterfaces = [];
-            foreach ($addresses as $address) {
-                if (!isset($address['subnet_id'])) {
-                    continue;
-                }
-                $hosts = $this->read->objects("IPv{$family}Address", $address['host_query'], ['subnet_id']);
-                $host = array_key_first($hosts);
-                if (count($hosts) !== 1 || ($address['host_id'] !== null && $address['host_id'] !== $host)
-                    || CheckedTargetRead::id($hosts[$host]['subnet_id'], true) !== $address['subnet_id']) {
-                    throw new RuntimeException("TeemIP host verification changed for NIC {$address['nic']} address {$address['address']}.");
-                }
-                $nic = $address['interface_id'];
-                $providerId = $address['nic'];
-                $checkedInterfaces[$providerId] ??= $this->interfaceId($providerId, $this->placed[$providerId], true);
-                if ($checkedInterfaces[$providerId] !== $nic) {
-                    throw new RuntimeException("Native interface ID changed for NIC $providerId during host synchronization.");
-                }
-                $rows[] = ['primary_key' => "$nic/$host", 'ipinterface_id' => $nic, 'ipaddress_id' => $host,
-                    'cloud_prefix_length' => (string) $address['prefix']];
-            }
-            return $rows;
-        } catch (RuntimeException $error) {
-            Utils::Log(LOG_WARNING, "NIC IPv$family assignments unchanged. " . $error->getMessage());
-            $this->addressPlans[$family] = null;
-            return null;
-        }
+        // inet_ntop can render the final 32 bits of IPv6 as a dotted IPv4 address.
+        $suffix = unpack('nhigh/nlow', substr(inet_pton($address), -4));
+        $start = substr($address, 0, strrpos($address, ':') + 1);
+        return $start . dechex($suffix['high']) . ':' . dechex($suffix['low']);
     }
 
-    /** Keep a single literal for each observed host without a resolved native assignment. */
-    public function literalRows(int $family): ?array
+    /** Stage provider values. iTop reconciles both external keys with its native link source. */
+    public function linkRows(int $family): ?array
     {
-        $addresses = $this->addresses($family);
+        $addresses = $this->addressPlans[$family] ?? null;
         if ($addresses === null) {
             return null;
         }
         $rows = [];
         foreach ($addresses as $address) {
-            if (!isset($address['subnet_id'])) {
-                $nic = $address['interface_id'];
-                $ip = $address['address'];
-                $rows[] = ['primary_key' => "$nic/ipv$family/$ip", 'interface_id' => $nic, 'family' => "ipv$family",
-                    'address' => $ip, 'prefix_length' => (string) $address['prefix']];
+            if ($address['mac'] === null) {
+                Utils::Log(LOG_WARNING, "NIC {$address['nic']} has no MAC address. NIC IPv$family assignments unchanged.");
+                return null;
+            }
+            if (isset($address['subnet_id'])) {
+                $rows[] = [
+                    'primary_key' => $address['nic'] . '/' . $address['address'],
+                    'ipinterface_id' => $address['mac'],
+                    'ipaddress_id' => self::hostText($address['address']),
+                ];
             }
         }
         return $rows;

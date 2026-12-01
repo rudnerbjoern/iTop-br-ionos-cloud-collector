@@ -14,7 +14,6 @@ final class NetworkSourceDefinitionTest extends TestCase
     {
         $definitions = [
             'NicCollector' => ['LogicalInterface', ['virtualmachine_id', 'provider_resource_id']],
-            'NicAddressLiteralCollector' => ['CloudInterfaceAddress', ['interface_id', 'family', 'address']],
             'NicAddressLinkCollector' => ['lnkIPInterfaceToIPAddress', ['ipinterface_id', 'ipaddress_id']],
         ];
         foreach ($definitions as $file => [$class, $keys]) {
@@ -30,8 +29,14 @@ final class NetworkSourceDefinitionTest extends TestCase
             if ($class === 'LogicalInterface') {
                 self::assertSame('master_locked', $fields['provider_resource_id']['update_policy']);
                 self::assertArrayNotHasKey('org_id', $fields);
-                self::assertArrayNotHasKey('ipaddress', $fields);
-                self::assertArrayNotHasKey('ip_list', $fields);
+                self::assertSame('1', $fields['ipaddress']['update']);
+                self::assertSame('master_unlocked', $fields['ipaddress']['update_policy']);
+                self::assertSame('0', $fields['ip_list']['update']);
+                self::assertSame('SynchroAttLinkSet', $fields['ip_list']['finalclass']);
+            } else {
+                self::assertSame(['ipinterface_id', 'ipaddress_id'], array_keys($fields));
+                self::assertSame(['macaddress', 'friendlyname'], array_column($fields, 'reconciliation_attcode'));
+                self::assertSame(['SynchroAttExtKey', 'SynchroAttExtKey'], array_column($fields, 'finalclass'));
             }
         }
     }

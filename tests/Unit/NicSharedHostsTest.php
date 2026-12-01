@@ -54,7 +54,9 @@ final class NicSharedHostsTest extends TestCase
             $nic => ['cloud' => $cloud, 'server' => $server, 'lan' => '1', 'public' => false, 'name' => 'Network interface',
                 'mac' => null, 'hosts' => [4 => ['10.0.0.1' => 24], 6 => []]],
         ], null, 29, 30, [4 => true, 6 => false]);
-        self::assertCount(1, $sync->placementRows(4));
+        $placements = $sync->placementRows(4, true);
+        self::assertCount(1, $placements);
+        self::assertArrayNotHasKey('ipaddress', $placements[0]);
         NetworkIpSources::setContext([], [], 'test scope', 29, 30, false, [], [], $sync);
         $key = "$cloud/10.0.0.1";
         $other = ['primary_key' => 'public/203.0.113.11', 'org_id' => 29,
@@ -72,6 +74,94 @@ final class NicSharedHostsTest extends TestCase
         self::assertSame(array_keys($hosts), array_column($hosts, 'primary_key'));
     }
 
+    /** The link phase must consume provider values without resolving either endpoint in iTop. */
+    #[RunInSeparateProcess]
+    public function testLinksUseInventoryValuesWithoutTargetReads(): void
+    {
+        self::loadRuntime();
+        $nic = 'a8fc2ba3-9eb3-4f90-b2d8-d6fa52760003';
+        $mac = '02:00:5e:10:21:62';
+        $ipv4 = '192.0.2.18';
+        $ipv6 = '2001:db8::18';
+        $mayReadTarget = true;
+        $reads = new CheckedTargetRead(static function (string $class) use (&$mayReadTarget): array {
+            self::assertTrue($mayReadTarget, "Unexpected iTop read in link preparation: $class.");
+            return match ($class) {
+                'Cloud' => RestResponse::one($class, 11),
+                'VirtualMachine' => RestResponse::one($class, 12),
+                'CloudLan' => RestResponse::one($class, 13),
+                'IPv4Address', 'IPv6Address' => RestResponse::one($class, 15, ['subnet_id' => '16']),
+                'SynchroReplica', 'LogicalInterface' => ['code' => 0, 'message' => 'Found: 0', 'objects' => null],
+            } + ['message' => 'Found: 1'];
+        });
+        $observation = [
+            'cloud' => 'a8fc2ba3-9eb3-4f90-b2d8-d6fa52760001', 'server' => 'a8fc2ba3-9eb3-4f90-b2d8-d6fa52760002',
+            'lan' => '1', 'public' => false, 'name' => 'Synthetic application NIC', 'mac' => $mac,
+            'hosts' => [4 => [$ipv4 => 24], 6 => [$ipv6 => 64]],
+        ];
+        foreach ([$mac, null] as $observedMac) {
+            $observation['mac'] = $observedMac;
+            $sync = new NicSync($reads, [$nic => $observation], null, 29, 30, [4 => true, 6 => true]);
+            $mayReadTarget = true;
+            self::assertCount(1, $sync->placementRows(4, true));
+            foreach ([4, 6] as $family) {
+                self::assertCount(1, $sync->hostRows($family, []));
+            }
+            $mayReadTarget = false;
+            foreach ([4 => $ipv4, 6 => $ipv6] as $family => $host) {
+                if ($observedMac === null) {
+                    self::assertNull($sync->linkRows($family), 'Missing MAC must withhold the link load without an ID fallback.');
+                } else {
+                    self::assertSame([
+                        ['primary_key' => "$nic/$host", 'ipinterface_id' => $mac, 'ipaddress_id' => $host],
+                    ], $sync->linkRows($family));
+                }
+            }
+        }
+    }
+
+    /** TeemIP names IPv6 objects with compressed hexadecimal groups, including embedded IPv4. */
+    public function testTeemIpHostTextMatchesItsFriendlyName(): void
+    {
+        require_once __DIR__ . '/../../collectors/src/NicSync.php';
+        self::assertSame('::ffff:c000:201', NicSync::hostText('::ffff:192.0.2.1'));
+        self::assertSame('2001::1:0:0:1:2', NicSync::hostText('2001::1:0:0:1:2'));
+    }
+
+    /** Bare takes the first provider IPv4 and preserves the distinction between an empty and an unknown list. */
+    #[RunInSeparateProcess]
+    public function testBareInterfacesUseTheNativeScalarIpv4(): void
+    {
+        self::loadRuntime();
+        $cloud = 'a8fc2ba3-9eb3-4f90-b2d8-d6fa52760001';
+        $vm = 'a8fc2ba3-9eb3-4f90-b2d8-d6fa52760002';
+        $ids = [
+            'a8fc2ba3-9eb3-4f90-b2d8-d6fa52760003',
+            'a8fc2ba3-9eb3-4f90-b2d8-d6fa52760004',
+            'a8fc2ba3-9eb3-4f90-b2d8-d6fa52760005',
+        ];
+        $observations = [];
+        foreach ([['10.0.0.9' => 24, '10.0.0.1' => null], [], null] as $i => $hosts) {
+            $observations[$ids[$i]] = ['cloud' => $cloud, 'server' => $vm, 'lan' => '1', 'public' => false,
+                'name' => 'NIC ' . $ids[$i], 'mac' => null, 'hosts' => [4 => $hosts, 6 => ['2001:db8::1' => 64]]];
+        }
+        $read = new CheckedTargetRead(static function (string $class): array {
+            return match ($class) {
+                'Cloud' => RestResponse::one($class, 11),
+                'VirtualMachine' => RestResponse::one($class, 12),
+                'CloudLan' => RestResponse::one($class, 13),
+                'SynchroReplica', 'LogicalInterface' => ['code' => 0, 'message' => 'Found: 0', 'objects' => null],
+            } + ['message' => 'Found: 1'];
+        });
+        $sync = new NicSync($read, $observations, null, 29, 30, [4 => false, 6 => false]);
+        $rows = $sync->placementRows(4, false);
+        self::assertSame($ids, array_column($rows, 'primary_key'));
+        self::assertSame(['10.0.0.9', '', null], array_column($rows, 'ipaddress'));
+        foreach ($rows as $row) {
+            self::assertArrayNotHasKey('ip_list', $row);
+        }
+    }
+
     #[RunInSeparateProcess]
     public function testEquivalentIpv6ObservationsAndSparseCompetingRequests(): void
     {
@@ -87,7 +177,7 @@ final class NicSharedHostsTest extends TestCase
             ['/datacenters', '/datacenters', [['id' => $reportedCloud]]],
             [VmInventory::TEMPLATE, "$vdcPath/servers", [['id' => $server]]],
             [NicInventory::TEMPLATE, "$vdcPath/servers/$server/nics", [['id' => $nic, 'attributes' => [
-                'lan' => 1, 'ips' => [], 'ipv6Ips' => ['2001:0DB8:0018:0004:0000:0000:0000:0011/64', $host],
+                'lan' => 1, 'mac' => '02:00:5e:10:21:62', 'ips' => [], 'ipv6Ips' => ['2001:0DB8:0018:0004:0000:0000:0000:0011/64', $host],
             ]]]],
             ['/datacenters/{datacenterId}/lans', "$vdcPath/lans", [['id' => '1', 'attributes' => ['public' => false]]]],
             ['/datacenters/{datacenterId}/natgateways', "$vdcPath/natgateways", [['id' => $nat, 'attributes' => [
@@ -114,7 +204,9 @@ final class NicSharedHostsTest extends TestCase
         });
         $sync = new NicSync($read, $observations, null, 29, 30, [4 => false, 6 => true]);
         $sync->setLinkSourceId(6, 5);
-        self::assertCount(1, $sync->placementRows(4));
+        $placements = $sync->placementRows(4, true);
+        self::assertCount(1, $placements);
+        self::assertArrayNotHasKey('ipaddress', $placements[0]);
         $networkReport = $report;
         $networkReport['scopes'] = array_values(array_filter($report['scopes'],
             static fn (array $scope): bool => !in_array($scope['template'], [VmInventory::TEMPLATE, NicInventory::TEMPLATE], true)));
@@ -130,10 +222,7 @@ final class NicSharedHostsTest extends TestCase
         self::assertSame([$key => 16], $sync->hostRows(6, $sparse), 'A filtered request for the same subnet must share the canonical host.');
         $publicSubnet = 19;
         self::assertSame([], $sync->hostRows(6, $sparse));
-        $literals = $sync->literalRows(6);
-        self::assertCount(1, $literals);
-        self::assertSame(['primary_key' => "14/ipv6/$host", 'interface_id' => 14, 'family' => 'ipv6',
-            'address' => $host, 'prefix_length' => '64'], $literals[0]);
+        self::assertSame([], $sync->linkRows(6), 'A host with competing subnets must not appear in the native IP list.');
     }
 }
 

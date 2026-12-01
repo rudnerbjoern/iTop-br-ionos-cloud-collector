@@ -66,7 +66,7 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
 - `itop_login_mode` — Leave empty for the Base to select `token` or `form` from the credentials.
 - `collectors_launch_sequence` — Base synchronization order. The defaults run VDCs (1), LANs (2),
   VDC IPv6 allocations (3), VMs (4), NICs (5), TeemIP IPv4 and IPv6 hosts (7 and 8),
-  NIC IPv4 and IPv6 links (9 and 10), NIC IPv4 and IPv6 literals (11 and 12),
+  NIC IPv4 and IPv6 links (9 and 10),
   NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
   NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
   IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), and WireGuard interface addresses (30).
@@ -100,10 +100,7 @@ Install both model extensions in the target iTop.
 - `iTop-br-cloud-datamodel` 0.4.0 or later provides the `br-cloud-datamodel` module, the VM and NIC provider resource IDs, the network inventory classes and the optional TeemIP bridge.
 - `iTop-br-ionos-cloud-datamodel` 0.4.0 or later provides the `br-ionos-cloud-datamodel` module. It adds the IONOS VM server type, access protection, VPN metadata, and optional provider and location samples.
 
-All inventory writes must use [native iTop synchronization](docs/design.md#mandatory-itop-synchronization-interface).
-The vSphere pattern uses Base module checks and read-only reference lookups
-during preparation. The Base may use REST for these operations and for managing
-synchronization sources.
+The shared architecture defines the [native synchronization interface](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/02_architecture_constraints.adoc#collector-sync-interface) and [NIC link reconciliation](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/02_architecture_constraints.adoc#native-nic-link-reconciliation).
 
 Fill in the iTop credentials and organization IDs in the private parameters.
 The IONOS product and endpoint selection must include the Compute Cloud API v6.
@@ -179,17 +176,17 @@ The NIC UUID identifies the source row. An existing interface is eligible
 for reconciliation when it has the same VM and provider NIC ID.
 An unnamed NIC uses `NIC <UUID>`.
 
-iTop lists the interface's IPv4 and IPv6 host observations together with
-their reported prefixes. With the optional bridge, resolved addresses
-appear in TeemIP's native IP list. **Cloud addresses** shows literal entries
-on the standalone model and unresolved entries on the bridge.
-IPv6 addresses remain visible as literals when the target lacks IPv6 Management.
-The network allocation remains in the inventory report.
+Without TeemIP, the interface's native IP address field holds the first IPv4
+host in the order reported by IONOS. A confirmed empty IPv4 list clears it.
+With TeemIP, **Properties** shows resolved hosts under **IP Addresses**.
+The collector synchronizes IPv4 and IPv6 hosts and their native interface
+links. The inventory report retains the full observations and provider prefixes.
 
 Private addresses resolve within the Cloud's linked subnets or blocks.
 If another Cloud already holds the same address in the organization's
-TeemIP inventory, the observation remains visible as a literal. The source logs
-unresolved lookups and any previous verified assignment. Native links created
+TeemIP inventory, the observation remains in the inventory report. The source logs
+unresolved lookups and any previous verified assignment. If native external-key reconciliation encounters multiple visible interfaces with the same MAC or multiple hosts with the same IP, inspect the link replica in iTop. A new replica can record an error with no destination even when the Base process exits successfully. After the conflict is resolved, rerun the import.
+Native links created
 by the source expire when a complete lookup reports ambiguity for their address.
 
 A complete empty NIC inventory or host array can withdraw absent records after

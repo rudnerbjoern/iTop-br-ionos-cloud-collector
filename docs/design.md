@@ -4,26 +4,11 @@ The [resource catalog](resource-catalog.md) lists IONOS services. A local invent
 
 ## Mandatory iTop synchronization interface
 
-A collector MUST submit inventory objects and links through native iTop
-synchronization sources. Creation, updates, reconciliation and removal of
-inventory records belong to the synchronization engine. A collector MUST NEVER
-write inventory through general REST, direct SQL or a custom endpoint.
+The shared architecture defines the [synchronization interface](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/02_architecture_constraints.adoc#collector-sync-interface). The collector checks target modules when selecting the installation profile. [Target module checks](../collectors/src/VdcSync.php)
 
-Use the Combodo Data Collector Base for module checks and read-only reference
-resolution. The vSphere reference uses `Utils::CheckModuleInstallation()`
-and `LookupTable`. The IONOS collector reads the latest installation's
-`ModuleInstallation` records through the Base REST client to check required
-modules and select the optional bridge. Read-only lookups also resolve
-references while preparing source rows. The Base manages its synchronization
-source definitions. Collector code MUST NOT implement a parallel REST client
-or reconciliation workflow to bypass synchronization. The collector reads
-provider APIs to obtain inventory. [Target module checks](../collectors/src/VdcSync.php)
+### Required NIC address link row
 
-The vSphere collection plan passes a Base REST client to the module check.
-Its logical interface collector uses a VM lookup to fill the parent key.
-Its VM collector looks up OS versions and TeemIP addresses. A comparable
-collector-side search across `SynchroReplica` for VM ownership was not found
-in the vSphere collector. [Module checks](https://github.com/Combodo/itop-data-collector-vsphere/blob/e4b35f5970f1a4a71f45919339780a7de1c5fa8a/src/vSphereCollectionPlan.class.inc.php#L26-L54) · [VM lookup](https://github.com/Combodo/itop-data-collector-vsphere/blob/e4b35f5970f1a4a71f45919339780a7de1c5fa8a/src/vSphereLogicalInterfaceCollector.class.inc.php#L103-L109) · [VM reference lookups](https://github.com/Combodo/itop-data-collector-vsphere/blob/e4b35f5970f1a4a71f45919339780a7de1c5fa8a/src/vSphereVirtualMachineCollector.class.inc.php#L569-L584) · [Base synchronization](https://github.com/Combodo/itop-data-collector-base/blob/8a79f3bd30d37d376c768516fda741be334ed432/core/collector.class.inc.php#L723-L752)
+The [central mapping](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/02_architecture_constraints.adoc#native-nic-link-reconciliation) defines the row values, reconciliation attributes and replica key. The collector implements it in the [row builder](../collectors/src/NicSync.php) and the [link source definition](../collectors/NicAddressLinkCollector.json).
 
 ## Collection boundary
 
@@ -43,7 +28,7 @@ The [launch sequence](../collectors/params.distrib.xml) orders sources by depend
 The import requires fresh provider data and rejects `--synchro_only`.
 Clouds and LANs run first (ranks 1–2), followed by optional VDC allocation links
 (3), VMs (4) and NICs (5). The bridge's shared TeemIP hosts run at 7–8,
-with native NIC address links at 9–10 and literal NIC assignments at 11–12.
+followed by native NIC address links at 9–10.
 NAT runs at 19–22, network load balancers at 23–25, and VPN gateways and
 their relationships at 26–30. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)
 
@@ -95,7 +80,7 @@ TeemIP host stays in iTop (`delete_policy=ignore`). The following sources handle
 
 - **Cloud LANs.** A manually created LAN starts in `implementation`. Each observed LAN supplies `status=production`. A complete synchronization, including an empty LAN inventory, sets a LAN missing past the configured interval to `obsolete` (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete VDC or LAN list stops the import. When the same Cloud and local LAN ID reappear, the existing CI returns to `production` with its gateway relationships.
 - **Virtual machines.** Each observed server supplies `status=production` independently of its power state. Once the interval has elapsed, a successful VM synchronization, including a complete empty listing, marks a missing VM obsolete (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete server listing stops the VM source. The native mass-disappearance guard applies. A returning server restores the same CI to `production`.
-- **Logical interfaces and NIC address assignments.** Native sources use `delete_policy=delete` with separate IPv4 and IPv6 assignment sources. A complete inventory can expire replicas for missing records. The engine deletes source-created destinations and retains pre-existing ones. A failed page, conflicting placement or incomplete target read withholds the affected sources before staging. An explicit empty host array permits withdrawal for that family. [NIC reconciliation and acceptance](modeling-backlog.md#net-1--vm-interfaces-lan-membership-and-addresses)
+- **Logical interfaces and NIC address assignments.** Native sources use `delete_policy=delete` with separate native IPv4 and IPv6 link sources on Bridge. A complete inventory can expire replicas for missing records. The engine deletes source-created destinations and retains pre-existing ones. A failed page, conflicting placement or incomplete target read withholds the affected sources before staging. An explicit empty host array permits withdrawal for that family. [NIC reconciliation and acceptance](modeling-backlog.md#net-1--vm-interfaces-lan-membership-and-addresses)
 - **VDC IPv6 allocation links.** With the bridge and IPv6 management, each observed VDC gets a source for `lnkCloudToIPObject`. A reported allocation must match an existing customer IPv6 block at both boundaries of the /56. A new prefix or explicit null lets the source retire its own previous link after the interval (`delete_policy=delete`). A missing VDC keeps its links. An omitted allocation field or an unresolved block stops the import. Pre-existing manual links survive, including a manual link that already satisfies the allocation. The Cloud source omits the IP object list.
 
 ## NAT gateway reconciliation
@@ -198,7 +183,7 @@ The following mappings are candidates for future sources. The current collector 
 - **Normalize facts before reconciliation.** `ipFacts` retains literals, address family, origin field and optional prefix. Preserve whether an address was assigned to a NIC, exposed by a gateway, listed as a listener, used by a backend or present in a firewall rule. Matching text in two fields does not automatically identify the owner of that address.
 - **IPv4 and IPv6 addresses.** Use `IPv4Address` and `IPv6Address`. Resolve an existing customer address space and, where available, its subnet and network context. Compare canonical addresses. The `org_id` on `IPObject` is mandatory. The native models support subnet references on addresses. Overlapping private space across VDCs or routing domains can make even an organization plus address ambiguous. Keep the scope unresolved until the subnet or VRF can distinguish the address.
 - **Subnets and blocks.** `IPv4Subnet` and `IPv6Subnet` require a same-family parent `block_id`, IP and mask. Choose `IPv4Block` or `IPv6Block` only for an evidenced administrative allocation. A single host address with a prefix, a NAT source or destination filter, a backup connection or a list of reserved addresses does not establish an administratively owned subnet or block. Create native ranges only with evidence of the interval and parent.
-- **Interface links.** The Bridge uses `lnkIPInterfaceToIPAddress` when the host resolves in the verified address space. The native pair carries an optional provider prefix. Bare and unresolved Bridge observations use `CloudInterfaceAddress`. A VM's `managementip_id` requires independent evidence for the management role. [TeemIP IPv4 model][ip4] · [TeemIP IPv6 model][ip6] · [TeemIP virtualization adapter][adapter]
+- **Interface links.** The Bridge uses `lnkIPInterfaceToIPAddress` when the host resolves in the verified address space. TeemIP exposes these native pairs in the inherited `ip_list`. Bare writes the first IPv4 host in provider order to `ipaddress`. The inventory report retains all observations, including provider prefixes and hosts that cannot be linked. A VM's `managementip_id` requires independent evidence for the management role. [TeemIP IPv4 model][ip4] · [TeemIP IPv6 model][ip6] · [TeemIP virtualization adapter][adapter]
 
 ### Other managed services
 

@@ -245,6 +245,9 @@ namespace BR\IonosCloud\Collector {
                 throw new IgnoredRowException('Host already staged in the same TeemIP subnet.');
             }
             $this->seen[$key] = true;
+            if (isset($this->nicSubnets["$scope/$ip"])) {
+                $aLineData[$this->columns['ip']] = NicSync::hostText($ip);
+            }
             $aLineData[$this->columns['subnet_id']] = $subnet;
             $aLineData[$this->columns['primary_key']] = $key;
         }

@@ -20,24 +20,17 @@
             "attcode": "ipinterface_id",
             "update": "1",
             "reconcile": "1",
-            "update_policy": "write_if_empty",
-            "reconciliation_attcode": "",
+            "update_policy": "master_locked",
+            "reconciliation_attcode": "macaddress",
             "finalclass": "SynchroAttExtKey"
         },
         {
             "attcode": "ipaddress_id",
             "update": "1",
             "reconcile": "1",
-            "update_policy": "write_if_empty",
-            "reconciliation_attcode": "",
+            "update_policy": "master_locked",
+            "reconciliation_attcode": "friendlyname",
             "finalclass": "SynchroAttExtKey"
-        },
-        {
-            "attcode": "cloud_prefix_length",
-            "update": "1",
-            "reconcile": "0",
-            "update_policy": "master_unlocked",
-            "finalclass": "SynchroAttribute"
         }
     ],
     "user_delete_policy": "everybody",
