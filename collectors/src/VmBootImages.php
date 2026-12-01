@@ -17,7 +17,7 @@ final class VmBootImages
 
     /**
      * @param array<string,mixed> $report Inventory from a single compute API base.
-     * @return array<string,array<string,array{name:string,imageAliases:list<string>,licenceType:string}>> Image evidence by VDC and VM UUID.
+     * @return array<string,array<string,array{name?:string,imageAliases?:list<string>,licenceType?:string,bootVolumeLicenceType?:string}>> OS evidence by VDC and VM UUID.
      */
     public static function byServer(array $report): array
     {
@@ -36,6 +36,9 @@ final class VmBootImages
         }
 
         $images = self::items($scopes[self::IMAGES][self::IMAGES] ?? []);
+        if ($images === null) {
+            return [];
+        }
         $result = [];
         foreach ($scopes[VmInventory::TEMPLATE] ?? [] as $path => $serverScopes) {
             if (!preg_match('~^/datacenters/([^/]+)/servers$~D', $path, $parts)) {
@@ -46,10 +49,24 @@ final class VmBootImages
                 continue;
             }
             $volumes = self::items($scopes[self::VOLUMES][dirname($path) . '/volumes'] ?? []);
-            foreach (self::items($serverScopes) as $server => $attributes) {
-                $volume = VmInventory::uuid($attributes['bootVolumeId'] ?? null);
-                $imageId = VmInventory::uuid($volumes[$volume]['image'] ?? null);
-                $image = $images[$imageId] ?? null;
+            foreach (self::items($serverScopes) ?? [] as $server => $attributes) {
+                $volumeId = VmInventory::uuid($attributes['bootVolumeId'] ?? null);
+                $volume = $volumes[$volumeId] ?? null;
+                if ($volume === null) {
+                    continue;
+                }
+                $imageId = VmInventory::uuid($volume['image'] ?? null);
+                if ($imageId === null && isset($volume['image'])) {
+                    continue;
+                }
+                if ($imageId === null || !array_key_exists($imageId, $images)) {
+                    $licence = $volume['licenceType'] ?? '';
+                    if (in_array($licence, ['WINDOWS', 'WINDOWS2016', 'WINDOWS2019', 'WINDOWS2022', 'WINDOWS2025', 'RHEL'], true)) {
+                        $result[$vdc][$server] = ['bootVolumeLicenceType' => $licence];
+                    }
+                    continue;
+                }
+                $image = $images[$imageId];
                 if ($image === null || (isset($image['imageType']) && $image['imageType'] !== 'HDD')) {
                     continue;
                 }
@@ -66,12 +83,12 @@ final class VmBootImages
     /**
      * Index a single complete listing. Ambiguous IDs supply no provenance.
      * @param list<array> $scopes Listings for the same concrete collection path.
-     * @return array<string,array> Projected attributes of uniquely identified resources.
+     * @return array<string,array|null>|null Attributes by UUID, with null for a duplicate UUID or an incomplete listing.
      */
-    private static function items(array $scopes): array
+    private static function items(array $scopes): ?array
     {
         if (count($scopes) !== 1 || !$scopes[0]['complete']) {
-            return [];
+            return null;
         }
         $items = [];
         foreach ($scopes[0]['items'] as $row) {
@@ -80,6 +97,6 @@ final class VmBootImages
                 $items[$id] = array_key_exists($id, $items) ? null : $row['attributes'];
             }
         }
-        return array_filter($items, static fn (?array $attributes): bool => $attributes !== null);
+        return $items;
     }
 }

@@ -30,8 +30,12 @@ final class TeemIpHostQueries
             // OQL aliases must be unique across the whole statement, including nested subqueries.
             $hostSubnet = $requireMissingHost ? 'existingSubnet' : 's';
             $hostScope = $requireMissingHost ? self::subnetScope($org, $cloudId, true, $hostSubnet, 'Host') : $scope;
-            $hostJoins = " JOIN $subnet AS $hostSubnet ON a.subnet_id = $hostSubnet.id";
-            $where .= " AND $hostScope";
+            if ($family === 4) {
+                $where .= " AND (a.subnet_id = 0 OR a.subnet_id IN (SELECT $subnet AS $hostSubnet WHERE $hostScope))";
+            } else {
+                $hostJoins = " JOIN $subnet AS $hostSubnet ON a.subnet_id = $hostSubnet.id";
+                $where .= " AND $hostScope";
+            }
         }
         $bounds = $family === 6 ? "s.ip_text <= '$literal' AND '$literal' <= s.lastip_text"
             : "INET_ATON(s.ip) <= INET_ATON('$literal') AND INET_ATON('$literal') <= INET_ATON(s.broadcastip)";

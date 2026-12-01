@@ -1,0 +1,52 @@
+{
+    "name": "IONOS VDC IPv6 blocks",
+    "description": "Customer IPv6 blocks allocated to IONOS virtual datacenters.",
+    "status": "production",
+    "user_id": "$synchro_user$",
+    "notify_contact_id": "$contact_to_notify$",
+    "scope_class": "IPv6Block",
+    "database_table_name": "",
+    "scope_restriction": "",
+    "full_load_periodicity": "$full_load_interval$",
+    "reconciliation_policy": "use_attributes",
+    "action_on_zero": "create",
+    "action_on_one": "update",
+    "action_on_multiple": "error",
+    "delete_policy": "ignore",
+    "delete_policy_update": "",
+    "delete_policy_retention": "0",
+    "attribute_list": [
+        {
+            "attcode": "org_id",
+            "update": "1",
+            "reconcile": "1",
+            "update_policy": "write_if_empty",
+            "reconciliation_attcode": "",
+            "finalclass": "SynchroAttExtKey"
+        },
+        {
+            "attcode": "firstip",
+            "update": "1",
+            "reconcile": "1",
+            "update_policy": "write_if_empty",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "lastip",
+            "update": "1",
+            "reconcile": "1",
+            "update_policy": "write_if_empty",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "name",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "write_if_empty",
+            "finalclass": "SynchroAttribute"
+        }
+    ],
+    "user_delete_policy": "everybody",
+    "url_icon": "",
+    "url_application": ""
+}

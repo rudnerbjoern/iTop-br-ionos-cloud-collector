@@ -26,7 +26,8 @@ The [launch sequence](../collectors/params.distrib.xml) orders sources by depend
 | `php exec.php`                  | Reads Compute and selected VPN resources. Includes boot images for OS import and `/ipblocks` for TeemIP reservation import. Synchronizes the objects and relationships below.                  |
 
 The import requires fresh provider data and rejects `--synchro_only`.
-Clouds and LANs run first (ranks 1–2), followed by optional VDC allocation links
+With the bridge and IPv6 Management, the VDC block source runs at rank 0.
+Clouds and LANs run at ranks 1–2, followed by optional VDC allocation links
 (3), OS families (4), OS versions (5), VMs (6) and NICs (7). The bridge's shared
 TeemIP hosts run at 8–9, followed by native NIC address links at 10–11.
 The [boot image decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-boot-image-os) describes field ownership and lookup order.
@@ -71,7 +72,7 @@ these fields and the additional fields shown while the CI is synchronized.
 
 For both VPN sources the bridge replaces `public_endpoint` with
 `public_endpoint_id` under the same locking policy. Association sources
-have their own field policies. For example, the IPv4 host source reconciles on organization and IP. It locks organization, IP and IP configuration, and initializes status with `write_if_empty`. The IPv4 source supplies the uniquely resolved subnet with `write_if_empty`. For private addresses the subnet or its parent block must be linked to the Cloud. The IPv6 source uses `write_if_empty` for organization, subnet, address and initial status. Reservation-backed public IPv4 hosts also take part in the [reserved IPv4 occupancy decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#reserved-public-ipv4).
+have their own field policies. For example, the IPv4 host source reconciles on organization and IP. It locks organization, IP and IP configuration, and initializes status with `write_if_empty`. The IPv4 source supplies a uniquely eligible subnet with `write_if_empty`. IPv4 addresses can be created and linked without a subnet when the address organization has no covering subnet. A known private subnet must be linked to the Cloud directly or through its parent block. The IPv6 source uses `write_if_empty` for organization, subnet, address and initial status. Reservation-backed public IPv4 hosts also take part in the [reserved IPv4 occupancy decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#reserved-public-ipv4).
 
 All source definitions take `full_load_periodicity` from
 `json_placeholders/full_load_interval` (default 604800 seconds, seven days).
@@ -81,7 +82,7 @@ TeemIP host stays in iTop (`delete_policy=ignore`). The following sources handle
 - **Cloud LANs.** A manually created LAN starts in `implementation`. Each observed LAN supplies `status=production`. A complete synchronization, including an empty LAN inventory, sets a LAN missing past the configured interval to `obsolete` (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete VDC or LAN list stops the import. When the same Cloud and local LAN ID reappear, the existing CI returns to `production` with its gateway relationships.
 - **Virtual machines.** Each observed server supplies `status=production` independently of its power state. Once the interval has elapsed, a successful VM synchronization, including a complete empty listing, marks a missing VM obsolete (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete server listing stops the VM source. The native mass-disappearance guard applies. A returning server restores the same CI to `production`.
 - **Logical interfaces and NIC address assignments.** Native sources use `delete_policy=delete` with separate native IPv4 and IPv6 link sources on Bridge. A complete inventory can expire replicas for missing records. The engine deletes source-created destinations and retains pre-existing ones. A failed page, conflicting placement or incomplete target read withholds the affected sources before staging. An explicit empty host array permits withdrawal for that family. [NIC reconciliation and acceptance](modeling-backlog.md#net-1--vm-interfaces-lan-membership-and-addresses)
-- **VDC IPv6 allocation links.** With the bridge and IPv6 management, each observed VDC gets a source for `lnkCloudToIPObject`. A reported allocation must match an existing customer IPv6 block at both boundaries of the /56. A new prefix or explicit null lets the source retire its own previous link after the interval (`delete_policy=delete`). A missing VDC keeps its links. An omitted allocation field or an unresolved block stops the import. Pre-existing manual links survive, including a manual link that already satisfies the allocation. The Cloud source omits the IP object list.
+- **VDC IPv6 allocation links.** With the bridge and IPv6 management, each observed VDC gets a source for `lnkCloudToIPObject`. The preceding native `IPv6Block` source creates or reuses the block by customer and both boundaries of the reported /56. The block survives allocation withdrawal. A new prefix or explicit null lets the source retire its own previous link after the interval (`delete_policy=delete`). A missing VDC keeps its links. An omitted allocation field or a failed or ambiguous block reconciliation prevents the link update. Pre-existing manual links survive, including a manual link that already satisfies the allocation. The Cloud source omits the IP object list.
 
 ## NAT gateway reconciliation
 
@@ -111,8 +112,7 @@ including after a complete empty list. Unrelated manual records remain in place.
 Without TeemIP the assignment key uses the canonical host in `address`.
 The bridge replaces that field with the required `ipaddress_id`. The IPv4 and
 IPv6 sources synchronize TeemIP hosts before the assignments resolve their
-references. Private hosts use a subnet linked to the Cloud or a subnet whose
-parent block is linked to the Cloud. The prefix reported by IONOS belongs
+references. A private IPv4 host may have no subnet. When the source supplies a private subnet, the Cloud must link to the subnet or its parent block. The prefix reported by IONOS belongs
 to the assignment. TeemIP uses its own subnet prefix for membership.
 
 ## Network load balancer reconciliation
@@ -147,7 +147,8 @@ and `CloudWireGuardGateway`, both derived from `CloudVpnGateway`. The parent
 Cloud supplies the location. The gateway replica key is `VDC-UUID/gateway-ID`.
 An incomplete list or invalid connection contributes no rows for its region
 and protocol. Complete scopes can still refresh their records, and the run
-reports the failure.
+reports the failure. A gateway whose local VDC is absent from a complete Compute
+inventory is skipped individually under the [shared VPN coverage rules](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/08_concepts.adoc).
 
 Both sources import the IONOS tier and public endpoint. IPsec also imports
 the IKE version. WireGuard imports the listen port and has a separate source
@@ -182,7 +183,7 @@ The following mappings are candidates for future sources. The current collector 
 
 - **Normalize facts before reconciliation.** `ipFacts` retains literals, address family, origin field and optional prefix. Preserve whether an address was assigned to a NIC, exposed by a gateway, listed as a listener, used by a backend or present in a firewall rule. Matching text in two fields does not automatically identify the owner of that address.
 - **IPv4 and IPv6 addresses.** Use `IPv4Address` and `IPv6Address`. Resolve an existing customer address space and, where available, its subnet and network context. Compare canonical addresses. The `org_id` on `IPObject` is mandatory. The native models support subnet references on addresses. Overlapping private space across VDCs or routing domains can make even an organization plus address ambiguous. Keep the scope unresolved until the subnet or VRF can distinguish the address.
-- **Subnets and blocks.** `IPv4Subnet` and `IPv6Subnet` require a same-family parent `block_id`, IP and mask. Choose `IPv4Block` or `IPv6Block` only for an evidenced administrative allocation. A single host address with a prefix, a NAT source or destination filter, a backup connection or a list of reserved addresses does not establish an administratively owned subnet or block. Create native ranges only with evidence of the interval and parent.
+- **Subnets and blocks.** `IPv4Subnet` and `IPv6Subnet` require a same-family parent `block_id`, IP and mask. Choose `IPv4Block` or `IPv6Block` only for an evidenced administrative allocation. A single host address with a prefix, a NAT source or destination filter, a backup connection or a list of reserved addresses does not establish an administratively owned subnet or block. Automatic IPv4 subnet creation is deferred until the parent IPv4 block policy is defined. TeemIP can associate an existing IPv4 address when a covering subnet is added later. Create native ranges only with evidence of the interval and parent.
 - **Interface links.** The Bridge uses `lnkIPInterfaceToIPAddress` when the host resolves in the verified address space. TeemIP exposes these native pairs in the inherited `ip_list`. Bare writes the first IPv4 host in provider order to `ipaddress`. The inventory report retains all observations, including provider prefixes and hosts that cannot be linked. A VM's `managementip_id` requires independent evidence for the management role. [TeemIP IPv4 model][ip4] · [TeemIP IPv6 model][ip6] · [TeemIP virtualization adapter][adapter]
 
 ### Other managed services

@@ -96,12 +96,8 @@ final class VdcResolver
         return $object['key'];
     }
 
-    /**
-     * Find an existing block in the tenant's address space with the exact VDC /56 boundaries.
-     *
-     * @throws RuntimeException If the CIDR is malformed, misaligned or the tenant or block cannot be resolved.
-     */
-    public function ipv6Block(int $tenantId, string $cidr): int
+    /** @return array{string,string} Expanded first and last addresses of an aligned VDC /56. */
+    public static function ipv6Bounds(string $cidr): array
     {
         [$address, $prefix] = array_pad(explode('/', $cidr, 2), 2, null);
         if ($prefix !== '56' || filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
@@ -111,11 +107,21 @@ final class VdcResolver
         if ($packed === false || substr($packed, 7) !== str_repeat("\0", 9)) {
             throw new RuntimeException('The IPv6 /56 prefix contains host bits.');
         }
-        $this->organization($tenantId);
-
         // TeemIP exposes its canonical, zero-padded _text columns as iTop 3.3 OQL fields.
         $first = implode(':', str_split(bin2hex($packed), 4));
         $last = implode(':', str_split(bin2hex(substr($packed, 0, 7) . str_repeat("\xff", 9)), 4));
+        return [$first, $last];
+    }
+
+    /**
+     * Find an existing block in the tenant's address space with the exact VDC /56 boundaries.
+     *
+     * @throws RuntimeException If the CIDR is malformed, misaligned or the tenant or block cannot be resolved.
+     */
+    public function ipv6Block(int $tenantId, string $cidr): int
+    {
+        [$first, $last] = self::ipv6Bounds($cidr);
+        $this->organization($tenantId);
         $query = "SELECT IPv6Block WHERE org_id = $tenantId AND firstip_text = '$first' AND lastip_text = '$last'";
         $object = $this->one('IPv6Block', $query, 'org_id');
         if ((string) ($object['fields']['org_id'] ?? '') !== (string) $tenantId) {

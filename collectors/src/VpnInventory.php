@@ -7,6 +7,7 @@ namespace BR\IonosCloud\Collector;
 use RuntimeException;
 
 require_once __DIR__ . '/IpFacts.php';
+require_once __DIR__ . '/VmInventory.php';
 
 /** Validate the data and references within one complete regional gateway list. */
 final class VpnInventory
@@ -18,11 +19,14 @@ final class VpnInventory
      * Validate each regional service list and reject ambiguous gateway identities before staging.
      *
      * @param callable(string):void $reportError Records a failure without discarding other regions or protocols.
+     * @param array $vdcRows Rows from the complete, validated Compute VDC inventory.
+     * @param callable(string):void $reportWarning Reports a gateway whose only VDC is outside that inventory.
      * @param list<string> $protocols Protocols with an enabled native gateway source.
      * @return list<array> Gateway observations from the accepted provider scopes.
      */
     public static function snapshot(
-        array $report, array $vdcRows, array $lanRows, callable $reportError, array $protocols = ['ipsec', 'wireguard']
+        array $report, array $vdcRows, array $lanRows, callable $reportError,
+        callable $reportWarning, array $protocols = ['ipsec', 'wireguard']
     ): array {
         $vdcs = $lans = $groups = [];
         foreach ($vdcRows as $row) {
@@ -78,7 +82,18 @@ final class VpnInventory
             unset($groups[$collection]);
             $reportError("IONOS VPN $collection: Duplicate VPN gateway identity $key in regional collections.");
         }
-        return array_merge([], ...array_values($groups));
+        $visible = [];
+        foreach ($groups as $collection => $gateways) {
+            foreach ($gateways as $gateway) {
+                if (!isset($vdcs[$gateway['cloud']])) {
+                    $reportWarning("IONOS VPN $collection: Skipping gateway {$gateway['id']}. VDC {$gateway['cloud']}"
+                        . ' is absent from the complete Compute inventory.');
+                    continue;
+                }
+                $visible[] = $gateway;
+            }
+        }
+        return $visible;
     }
 
     /** @return list<array> Gateways with normalized endpoint, LAN and interface hosts. */
@@ -118,11 +133,17 @@ final class VpnInventory
                 $vdc = $connection['datacenterId'] ?? null;
                 $lan = $connection['lanId'] ?? null;
                 $vdc = is_string($vdc) ? strtolower($vdc) : '';
-                if (($cloud !== null && $cloud !== $vdc) || !isset($vdcs[$vdc])) {
-                    throw new RuntimeException("Gateway $id has connections outside one observed VDC.");
+                if ($vdc === '') {
+                    throw new RuntimeException("Gateway $id has a connection without a datacenterId.");
+                }
+                if (VmInventory::uuid($vdc) === null) {
+                    throw new RuntimeException("Gateway $id has an invalid datacenterId.");
+                }
+                if ($cloud !== null && $cloud !== $vdc) {
+                    throw new RuntimeException("Gateway $id has connections to multiple VDCs ($cloud, $vdc).");
                 }
                 if ((!is_int($lan) && !is_string($lan)) || !preg_match('/^[1-9][0-9]*$/D', (string) $lan)
-                    || !isset($lans[$vdc][$lan]) || isset($attachments[$lan])) {
+                    || (isset($vdcs[$vdc]) && !isset($lans[$vdc][$lan])) || isset($attachments[$lan])) {
                     throw new RuntimeException("Gateway $id has an unresolved or duplicate LAN connection.");
                 }
                 $cloud = $vdc;

@@ -346,15 +346,11 @@ $expectedBridge = in_array($mode, ['Bridge', 'GenericBridge'], true);
 verify($bridge === $expectedBridge, 'Installed bridge differs from requested test configuration.');
 verify(MetaModel::IsValidAttCode('Cloud', 'ip_objects_list') === $expectedBridge,
     'The neutral IP object list must follow TeemIP availability independently of the IONOS add-on.');
-$blockId = null;
 if ($bridge) {
-    $block = MetaModel::NewObject('IPv6Block');
-    $block->Set('name', 'Test VDC allocation');
-    $block->Set('org_id', $customer->GetKey());
-    $block->Set('firstip', '2001:db8:abcd:1200::');
-    $block->Set('lastip', '2001:db8:abcd:12ff:ffff:ffff:ffff:ffff');
-    $block->DBInsert();
-    $blockId = (int) $block->GetKey();
+    $customerBlocks = DBObjectSearch::FromOQL('SELECT IPv6Block WHERE org_id = :org');
+    $customerScope = ['org' => $customer->GetKey()];
+    verify((new DBObjectSet($customerBlocks, [], $customerScope))->Count() === 0,
+        'The first import must start with an empty customer IPv6 address space.');
 }
 $xml = new SimpleXMLElement('<parameters/>');
 $xml->itop_url = 'http://127.0.0.1:8082';
@@ -531,8 +527,16 @@ try {
     $allocationSources = new DBObjectSet(DBObjectSearch::FromOQL("SELECT SynchroDataSource WHERE scope_class = 'lnkCloudToIPObject'"));
     verify(($allocationSources->Count() > 0) === $bridge, 'Native VDC allocation sources must follow TeemIP availability.');
     if ($bridge) {
+        $firstBlock = one('SELECT IPv6Block WHERE org_id = :org AND firstip_text = :first AND lastip_text = :last', [
+            'org' => $customer->GetKey(), 'first' => '2001:0db8:abcd:1200:0000:0000:0000:0000',
+            'last' => '2001:0db8:abcd:12ff:ffff:ffff:ffff:ffff',
+        ]);
+        $blockId = (int) $firstBlock->GetKey();
+        $blockReplica = one("SELECT SynchroReplica WHERE dest_class = 'IPv6Block' AND dest_id = :id", ['id' => $blockId]);
+        verify($blockReplica->Get('status') === 'synchronized' && (bool) $blockReplica->Get('status_dest_creator'),
+            'The native IPv6 block source must create the reported /56 in the empty customer address space.');
         $initial = ipLinks((int) $id);
-        verify(array_keys($initial) === [$blockId], 'The first import must create only the allocated IPv6 link.');
+        verify(array_keys($initial) === [$blockId], 'The first import must link the newly synchronized block.');
         $allocationSourceName = 'IONOS VDC IPv6 - org '.$customer->GetKey().' - provider '.$provider->GetKey().' - VDC '.$uuid;
         verifyAllocationReplica($initial[$blockId], true, $allocationSourceName, "$uuid/$blockId");
         $defaultPeriod = 604800;
@@ -594,6 +598,10 @@ try {
     $secondLan = one($lanLookup, ['cloud' => $otherCloud->GetKey()]);
     verify($secondLan->GetKey() == $otherLan->GetKey() && $secondLan->Get('name') === 'LAN 1',
         'Renaming one LAN must preserve the LAN with the same provider ID in the other VDC.');
+    if ($bridge) {
+        verify(ipLinks((int) $id) === $combined && (new DBObjectSet($customerBlocks, [], $customerScope))->Count() === 2,
+            'A repeat import must preserve both IPv6 blocks and every original link ID.');
+    }
     setLan($directory, $uuid, 'Partial inventory', false);
     setLan($directory, SECOND_VDC, null, true, 403);
     runCollector($directory, false);
@@ -612,11 +620,11 @@ try {
     runCollector($directory, false);
     verify(one($lookup, ['uuid'=>$uuid, 'provider'=>$provider->GetKey()])->Get('name') === 'VDC after rename', 'A failed source read changed the VDC.');
     if ($bridge) {
-        setPage($directory, $uuid, 'Unresolved IPv6 allocation', true, 200, '2001:db8:dead:ab00::/56');
+        setPage($directory, $uuid, 'Invalid IPv6 allocation', true, 200, '2001:db8:dead:ab01::/56');
         runCollector($directory, false);
         $unchanged = one($lookup, ['uuid'=>$uuid, 'provider'=>$provider->GetKey()]);
         verify(ipLinks((int) $id) === $combined && $unchanged->Get('name') === 'VDC after rename',
-            'An unresolved IPv6 allocation must preserve the previous VDC.');
+            'A misaligned IPv6 allocation must preserve the previous VDC and its links.');
         $pages = (array) json_decode(file_get_contents("$directory/pages.json"), flags: JSON_THROW_ON_ERROR);
         setEndpoint($directory, '/datacenters', [$pages['/datacenters']->items[1]]);
         runCollector($directory, true);
@@ -633,6 +641,9 @@ try {
         runCollector($directory, true);
         $replaced = ipLinks((int) $id);
         $replacementId = (int) $replacement->GetKey();
+        $adopted = one("SELECT SynchroReplica WHERE dest_class = 'IPv6Block' AND dest_id = :id", ['id' => $replacementId]);
+        verify($adopted->Get('status') === 'synchronized' && !(bool) $adopted->Get('status_dest_creator'),
+            'The native block source must reconcile the pre-existing replacement block.');
         verify(isset($replaced[$replacementId]) && array_diff_key($replaced, [$replacementId => true]) === $combined,
             'A new allocation must appear immediately while the previous allocation and manual links remain.');
         verifyAllocationReplica($replaced[$replacementId], true, $allocationSourceName, "$uuid/$replacementId");
@@ -695,6 +706,8 @@ try {
         } finally {
             $xml->asXML($configPath);
         }
+        verify(one('SELECT IPv6Block WHERE id = :id', ['id' => $replacementId])->Get('name') === 'Replacement IPv6 block',
+            'A withdrawn allocation must retain the pre-existing IPv6 block with its manual name.');
         verify(ipLinks((int) $foreignCloud->GetKey()) === [$blockId => $foreignLinkId],
             'A Cloud with the same provider resource ID under a different provider must retain its original link.');
     }

@@ -140,11 +140,11 @@ final class VdcSync
     }
 
     /**
-     * Resolve all observed IPv6 allocations before any synchronization source is configured or written.
+     * Validate the observed allocations without depending on existing iTop blocks.
      * @param list<array> $items Items from the complete VDC scope validated by rows().
-     * @return array<string,?int> VDC UUID to exact TeemIP block ID, or null for an explicit release.
+     * @return array<string,?string> VDC UUID to canonical IPv6 /56, or null for an explicit release.
      */
-    public static function ipv6Allocations(array $items, VdcResolver $resolver, int $org): array
+    public static function ipv6Allocations(array $items): array
     {
         $allocations = [];
         foreach ($items as $item) {
@@ -152,7 +152,14 @@ final class VdcSync
                 throw new RuntimeException('The VDC response omitted its IPv6 allocation.');
             }
             $prefix = $item['attributes']['ipv6CidrBlock'];
-            $allocations[$item['id']] = $prefix === null ? null : $resolver->ipv6Block($org, $prefix);
+            if ($prefix !== null) {
+                if (!is_string($prefix)) {
+                    throw new RuntimeException('Invalid IPv6 allocation in VDC inventory.');
+                }
+                [$first] = VdcResolver::ipv6Bounds($prefix);
+                $prefix = inet_ntop(inet_pton($first)) . '/56';
+            }
+            $allocations[$item['id']] = $prefix;
         }
         return $allocations;
     }

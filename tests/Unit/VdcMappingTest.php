@@ -177,7 +177,7 @@ final class VdcMappingTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('omitted its IPv6 allocation');
-        VdcSync::ipv6Allocations([self::ITEM], self::providerResolver(), 27);
+        VdcSync::ipv6Allocations([self::ITEM]);
     }
 
     /** Explicit null releases the allocation for this VDC. */
@@ -185,29 +185,24 @@ final class VdcMappingTest extends TestCase
     {
         $item = self::ITEM;
         $item['attributes']['ipv6CidrBlock'] = null;
-        self::assertSame([self::UUID => null], VdcSync::ipv6Allocations([$item], self::providerResolver(), 27));
+        self::assertSame([self::UUID => null], VdcSync::ipv6Allocations([$item]));
     }
 
-    /** A reported prefix resolves to the exact existing block. */
-    public function testReportedPrefixMapsToExistingBlock(): void
+    /** First imports can stage a canonical prefix before a target block exists. */
+    public function testReportedPrefixNeedsNoTargetLookup(): void
     {
         $item = self::ITEM;
-        $item['attributes']['ipv6CidrBlock'] = '2001:db8::/56';
-        $resolver = new VdcResolver(static fn ($class) => $class === 'Organization'
-            ? RestResponse::one($class, 27) : RestResponse::one('IPv6Block', 75, ['org_id' => 27]));
-        self::assertSame([self::UUID => 75], VdcSync::ipv6Allocations([$item], $resolver, 27));
+        $item['attributes']['ipv6CidrBlock'] = '2001:0DB8:0000::/56';
+        self::assertSame([self::UUID => '2001:db8::/56'], VdcSync::ipv6Allocations([$item]));
     }
 
-    /** A reported allocation must have a matching block in the target organization. */
-    public function testUnresolvedPrefixIsRejected(): void
+    /** Reject a misaligned allocation before initializing native sources. */
+    public function testRejectsPrefixWithHostBits(): void
     {
         $item = self::ITEM;
-        $item['attributes']['ipv6CidrBlock'] = '2001:db8::/56';
-        $resolver = new VdcResolver(static fn ($class) => $class === 'Organization'
-            ? RestResponse::one($class, 27) : ['code' => 0, 'objects' => []]);
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Expected exactly one matching iTop IPv6Block');
-        VdcSync::ipv6Allocations([$item], $resolver, 27);
+        $item['attributes']['ipv6CidrBlock'] = '2001:db8::1/56';
+        $this->expectExceptionMessage('contains host bits');
+        VdcSync::ipv6Allocations([$item]);
     }
 
     /** An incomplete inventory must stop VDC row generation. */

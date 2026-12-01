@@ -53,7 +53,9 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
         $consumed = '198.51.100.91';
         $unknown = '198.51.100.11';
         $gatewayIp = '198.51.100.200';
-        $unplaced = '198.51.100.245';
+        $orphan = '198.51.100.245';
+        $privateGateway = '10.87.4.1';
+        $privateNic = '10.87.4.17';
         $block = nicBlock($ipOrg, '198.51.100.0', '198.51.100.255', 'Public reservation fixture');
         $subnet = nicSubnet($ipOrg, $block, '198.51.100.0', '255.255.255.128', 'Public reservation subnet');
         manualIpLink($cloud, $subnet);
@@ -65,12 +67,16 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
         $servers = "/datacenters/$vdc/servers";
         $nicPath = "$servers/$server/nics";
         $nicProperties = ['name' => 'Public reservation NIC', 'mac' => '02:00:5e:10:02:01', 'lan' => 1,
-            'ips' => [], 'ipv6Ips' => []];
+            'ips' => [$privateNic], 'ipv6Ips' => []];
         setEndpoint($directory, $servers, [vmServer($server, 'Public reservation VM')]);
-        setLan($directory, $vdc, 'Public reservation LAN', true);
+        setEndpoint($directory, "/datacenters/$vdc/lans", [
+            ['id' => '1', 'type' => 'lan', 'properties' => ['name' => 'Public reservation LAN', 'public' => true]],
+            ['id' => '2', 'type' => 'lan', 'properties' => ['name' => 'Private gateway LAN', 'public' => false]],
+        ]);
         setEndpoint($directory, $nicPath, [nicObservation($nic, $nicProperties)]);
         setEndpoint($directory, "/datacenters/$vdc/natgateways", [['id' => $gatewayId, 'type' => 'natgateway',
-            'properties' => ['name' => 'Public reservation gateway', 'publicIps' => [$gatewayIp], 'lans' => []]]]);
+            'properties' => ['name' => 'Public reservation gateway', 'publicIps' => [$gatewayIp],
+                'lans' => [['id' => 2, 'gatewayIps' => [$privateGateway.'/24']]]]]]);
         runCollector($directory, true);
         $vm = (int) vmByIdentity($cloud, $server)->GetKey();
         $interface = (int) nicObject($nic)->GetKey();
@@ -96,10 +102,12 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
             return $counts;
         };
         $existingAddressSpace = $addressSpace();
+        verify($existingAddressSpace === ['IPv4Block' => 1, 'IPv4Subnet' => 1, 'IPv4Range' => 0],
+            'Importing private addresses with a reported prefix must preserve the fixture address space.');
         $pools = [
             ['id' => 'a17fd0fd-7b6a-4b2f-9f32-ce8649d15310', 'type' => 'ipblock', 'properties' => [
                 'name' => 'Public reservation west', 'location' => 'de/txl', 'size' => 6,
-                'ips' => [$unused, $moving, $manualIp, $consumed, $gatewayIp, $unplaced],
+                'ips' => [$unused, $moving, $manualIp, $consumed, $gatewayIp, $orphan],
                 'ipConsumers' => [['ip' => $consumed, 'mac' => '02:00:5e:10:02:03', 'datacenterId' => $vdc,
                     'serverId' => $server, 'nicId' => 'ebcce426-2c40-47a5-b141-70c5e7908200']],
             ]],
@@ -109,16 +117,27 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
         ];
         setEndpoint($directory, '/ipblocks', $pools);
         file_put_contents($trace, '');
-        $output = runCollector($directory, true);
-        $missing = new DBObjectSet(DBObjectSearch::FromOQL('SELECT IPv4Address WHERE org_id = :org AND ip = :ip'),
-            [], ['org' => $ipOrg, 'ip' => $unplaced]);
-        verify($missing->Count() === 0 && str_contains($output, $pools[0]['id'].' member '.$unplaced),
-            'An unplaceable member must be reported with the reservation UUID and its IP.');
+        runCollector($directory, true);
         $offsets = file($trace, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         verify(in_array('0', $offsets, true) && in_array('1', $offsets, true), 'Both IONOS reservation pages must be read.');
         $statuses = [$unused => 'reserved', $moving => 'reserved', $manualIp => 'reserved', $consumed => 'allocated',
-            $gatewayIp => 'allocated', $unknown => 'unassigned'];
+            $gatewayIp => 'allocated', $unknown => 'unassigned', $orphan => 'reserved'];
         $ids = reservationHosts($ipOrg, $statuses);
+        verify((int) MetaModel::GetObject('IPv4Address', $ids[$orphan])->Get('subnet_id') === 0,
+            'A new public reservation outside all subnets must be created with its confirmed occupancy.');
+        $privateHosts = [];
+        foreach ([$privateGateway, $privateNic] as $ip) {
+            $host = one('SELECT IPv4Address WHERE org_id = :org AND ip = :ip', ['org' => $ipOrg, 'ip' => $ip]);
+            verify((int) $host->Get('subnet_id') === 0, 'Private hosts outside all subnets must be created without subnet placement.');
+            $privateHosts[$ip] = (int) $host->GetKey();
+        }
+        $lanAssignment = static fn () => one('SELECT CloudNatGatewayLanAddress AS a JOIN CloudNatGatewayLan AS l'
+            .' ON a.attachment_id = l.id WHERE l.nat_gateway_id = :gateway AND a.ipaddress_id = :ip',
+            ['gateway' => $gateway->GetKey(), 'ip' => $privateHosts[$privateGateway]]);
+        $privateNatLink = (int) $lanAssignment()->GetKey();
+        $privateNicLink = nicAddresses($interface)[$privateNic];
+        verify((int) $lanAssignment()->Get('prefix_length') === 24 && $privateNicLink['host'] === $privateHosts[$privateNic],
+            'The NAT attachment must retain its observed prefix and the NIC must link to the subnetless host.');
         verify($ids[$gatewayIp] === $gatewayHost && $ids[$manualIp] === $manualHost, 'Existing public hosts must be reused.');
         $linksIntact = static function () use ($gatewayLookup, $gatewayLink, $manualNic, $manualIp, $manualLink): void {
             verify((int) $gatewayLookup()->GetKey() === $gatewayLink && nicAddresses($manualNic)[$manualIp]['id'] === $manualLink
@@ -127,7 +146,7 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
         };
         $linksIntact();
 
-        $nicProperties['ips'] = [$moving];
+        $nicProperties['ips'] = [$privateNic, $moving];
         setEndpoint($directory, $nicPath, [nicObservation($nic, $nicProperties)]);
         runCollector($directory, true);
         $statuses[$moving] = 'allocated';
@@ -139,7 +158,7 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
             'A replay must preserve host and native NIC link identities.');
         $linksIntact();
 
-        $nicProperties['ips'] = [];
+        $nicProperties['ips'] = [$privateNic];
         setEndpoint($directory, $nicPath, [nicObservation($nic, $nicProperties)]);
         $firstPageChanged = $pools;
         $firstPageChanged[0]['properties']['ipConsumers'] = [];
@@ -157,7 +176,7 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
             ['ip' => $unknown, 'k8sNodePoolUuid' => '55892862-6911-4d82-b61a-746f6189dc65'],
         ];
         setEndpoint($directory, '/ipblocks', $unknownConsumers);
-        $nicProperties['ips'] = [$moving];
+        $nicProperties['ips'] = [$privateNic, $moving];
         setEndpoint($directory, $nicPath, [nicObservation($nic, $nicProperties)]);
         runCollector($directory, true);
         $statuses[$unknown] = 'allocated';
@@ -165,7 +184,7 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
             'Incomplete consumers must preserve known occupancy and links while allowing confirmed use.');
 
         setEndpoint($directory, '/ipblocks', $pools);
-        $nicProperties['ips'] = [];
+        $nicProperties['ips'] = [$privateNic];
         setEndpoint($directory, $nicPath, [nicObservation($nic, $nicProperties)]);
         ageNicReplica('lnkIPInterfaceToIPAddress', $attachment['id'], 604800);
         runCollector($directory, true);
@@ -174,6 +193,14 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
             'The complete detach must leave the same host reserved after the native link phase.');
         $linksIntact();
         verify($addressSpace() === $existingAddressSpace, 'Public reservation membership must not create subnets, blocks or ranges.');
+        verify((int) $lanAssignment()->GetKey() === $privateNatLink && nicAddresses($interface)[$privateNic] === $privateNicLink,
+            'Repeated imports must keep the original private NAT and NIC link identities.');
+        $addedSubnet = nicSubnet($ipOrg, $block, '198.51.100.128', '255.255.255.128', 'Later public subnet');
+        verify((int) MetaModel::GetObject('IPv4Address', $ids[$orphan])->Get('subnet_id') === $addedSubnet,
+            'Creating a containing subnet in TeemIP must attach the existing public host without another import.');
+        runCollector($directory, true);
+        verify(reservationHosts($ipOrg, $statuses) === $ids && (int) MetaModel::GetObject('IPv4Address', $ids[$orphan])->Get('subnet_id') === $addedSubnet,
+            'Replay must preserve the public host, its status and the subnet assigned by TeemIP.');
         echo "Two-page public IPv4 reservations, occupancy, link ownership, replay and partial inventory passed.\n";
     } finally {
         file_put_contents($config, $previousConfig);

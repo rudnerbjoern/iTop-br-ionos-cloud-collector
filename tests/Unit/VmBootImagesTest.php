@@ -39,7 +39,7 @@ final class VmBootImagesTest extends TestCase
     public function testCatalogFailureDoesNotDiscardServerObservations(): void
     {
         $calls = [];
-        $report = $this->snapshot($calls, true);
+        $report = $this->snapshot($calls, true, 'WINDOWS2025');
         self::assertFalse($report['complete']);
         self::assertSame([], VmBootImages::byServer($report));
         $rows = VmInventory::rows($report, [['provider_resource_id' => self::VDC, 'org_id' => 1]],
@@ -70,10 +70,27 @@ final class VmBootImagesTest extends TestCase
         self::assertSame([], VmBootImages::byServer($report));
     }
 
-    /** Build the real reader's projected snapshot from synthetic Cloud API responses. */
-    private function snapshot(array &$calls, bool $incomplete = false): array
+    /** A specific boot-volume licence is eligible only when its original image is absent. */
+    public function testVolumeLicenceFallbackRequiresAnUnambiguousBootVolumeAndCompleteCatalog(): void
     {
-        $get = static function (string $base, string $path) use (&$calls, $incomplete): array {
+        $calls = [];
+        $report = $this->snapshot($calls, volumeLicence: 'WINDOWS2025');
+        $scopes = array_column($report['scopes'], null, 'template');
+        $evidence = static fn (array $scopes): array => VmBootImages::byServer(['scopes' => array_values($scopes)]);
+        self::assertSame('Ubuntu 24.04', $evidence($scopes)[self::VDC][self::VM]['name']);
+        $image = $scopes[VmBootImages::IMAGES]['items'][0];
+        $scopes[VmBootImages::IMAGES]['items'][] = $image;
+        self::assertSame([], $evidence($scopes));
+        $scopes[VmBootImages::IMAGES]['items'] = [];
+        self::assertSame([self::VDC => [self::VM => ['bootVolumeLicenceType' => 'WINDOWS2025']]], $evidence($scopes));
+        $scopes[VmBootImages::VOLUMES]['items'][] = $scopes[VmBootImages::VOLUMES]['items'][0];
+        self::assertSame([], $evidence($scopes));
+    }
+
+    /** Build the real reader's projected snapshot from synthetic Cloud API responses. */
+    private function snapshot(array &$calls, bool $incomplete = false, string $volumeLicence = 'LINUX'): array
+    {
+        $get = static function (string $base, string $path) use (&$calls, $incomplete, $volumeLicence): array {
             $calls[$path] = ($calls[$path] ?? 0) + 1;
             $items = match ($path) {
                 '/datacenters' => [['id' => self::VDC]],
@@ -92,7 +109,7 @@ final class VmBootImagesTest extends TestCase
                     ]],
                 ],
                 self::DC_PATH . '/volumes' => [
-                    ['id' => self::VOLUME, 'properties' => ['image' => self::IMAGE, 'imagePassword' => 'secret-marker']],
+                    ['id' => self::VOLUME, 'properties' => ['image' => self::IMAGE, 'licenceType' => $volumeLicence, 'imagePassword' => 'secret-marker']],
                     ['id' => self::SECOND_VOLUME, 'properties' => ['image' => self::IMAGE]],
                 ],
                 default => self::fail("Unexpected request $path"),
