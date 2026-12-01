@@ -45,7 +45,7 @@ namespace BR\IonosCloud\Collector {
         /** Use the same definition for every VDC while iTop assigns each source its own replica table. */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/VdcIpv6AllocationCollector.json';
+            return dirname(__DIR__) . '/json/VdcIpv6AllocationCollector.json';
         }
 
         /** Keep old and new blocks independently identifiable during replacement. */

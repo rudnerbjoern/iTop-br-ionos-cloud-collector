@@ -29,7 +29,7 @@ namespace BR\IonosCloud\Collector {
         /** Locate the source template independently of the PHP namespace. */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/VdcCollector.json';
+            return dirname(__DIR__) . '/json/VdcCollector.json';
         }
     }
 }

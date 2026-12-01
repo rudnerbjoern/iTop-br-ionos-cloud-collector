@@ -17,7 +17,7 @@ final class NetworkSourceDefinitionTest extends TestCase
             'NicAddressLinkCollector' => ['lnkIPInterfaceToIPAddress', ['ipinterface_id', 'ipaddress_id']],
         ];
         foreach ($definitions as $file => [$class, $keys]) {
-            $definition = json_decode(file_get_contents(__DIR__ . '/../../collectors/' . $file . '.json'),
+            $definition = json_decode(file_get_contents(__DIR__ . '/../../collectors/json/' . $file . '.json'),
                 true, flags: JSON_THROW_ON_ERROR);
             self::assertSame($class, $definition['scope_class']);
             self::assertSame('use_attributes', $definition['reconciliation_policy']);
@@ -79,7 +79,7 @@ final class NetworkSourceDefinitionTest extends TestCase
     #[DataProvider('definitions')]
     public function testSourcePolicy(string $file, string $target, array $keys): void
     {
-        $path = __DIR__ . '/../../collectors/' . $file . '.json';
+        $path = __DIR__ . '/../../collectors/json/' . $file . '.json';
         $definition = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame($target, $definition['scope_class']);
         self::assertSame('use_attributes', $definition['reconciliation_policy']);

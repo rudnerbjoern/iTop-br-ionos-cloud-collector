@@ -91,7 +91,7 @@ namespace BR\IonosCloud\Collector {
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             if (static::PARENT === 'cloud_id' && self::$ipam) {
-                return dirname(__DIR__) . '/' . static::DEFINITION . 'TeemIp.json';
+                return dirname(__DIR__) . '/json/' . static::DEFINITION . 'TeemIp.json';
             }
             return parent::GetSynchroDataSourceDefinitionFile();
         }
