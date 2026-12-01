@@ -108,7 +108,7 @@ abstract class NetworkInventoryCollector extends InventorySyncCollector
         if (isset($row[$field])) {
             $host = $row[$field];
             $key = 'ip/' . $cloud . '/' . (int) $private . '/' . $host;
-            $row[$field] = $this->ids[$key] ??= NetworkIpSources::hostId(self::$org, $cloud, $host, $private);
+            $row[$field] = $this->ids[$key] ??= NetworkIpSources::hostId($cloud, $host, $private);
         }
     }
 }

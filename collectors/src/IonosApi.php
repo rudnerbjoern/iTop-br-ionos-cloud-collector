@@ -156,16 +156,18 @@ final class IonosApi
                     }
                 }
                 $json = json_decode($body, true, 256, JSON_THROW_ON_ERROR);
-                if (str_ends_with($path, '/nics')) {
+                $ipBlock = $path === '/ipblocks';
+                if ($ipBlock || str_ends_with($path, '/nics')) {
+                    $listFields = $ipBlock ? ['ips', 'ipConsumers'] : ['ips', 'ipv6Ips'];
                     foreach ($envelope->items ?? [] as $index => $item) {
                         $properties = $item->properties ?? null;
                         if ($properties !== null && !is_object($properties)) {
-                            throw new InventoryError('invalid_nic_properties');
+                            throw new InventoryError($ipBlock ? 'invalid_ip_block_properties' : 'invalid_nic_properties');
                         }
-                        foreach (['ips', 'ipv6Ips'] as $field) {
+                        foreach ($listFields as $field) {
                             if (is_object($properties) && property_exists($properties, $field)
                                 && !is_array($properties->$field)) {
-                                // An object, null or scalar for one family must never become an empty JSON array.
+                                // An object, null or scalar must never become an explicitly empty provider list.
                                 $json['items'][$index]['properties'][$field] = null;
                             }
                         }

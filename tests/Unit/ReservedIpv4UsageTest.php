@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector\Tests\Unit;
+
+use BR\IonosCloud\Collector\Ipv4Reservations;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../../collectors/src/Ipv4Reservations.php';
+
+/** Exercise the precedence of independent public IPv4 usage observations. */
+final class ReservedIpv4UsageTest extends TestCase
+{
+    /** A resource can confirm occupation even when the reservation's consumer field is unavailable. */
+    public function testPublicConsumersAndPrivateAddressSpaces(): void
+    {
+        $reserved = array_fill_keys(['192.0.2.1', '192.0.2.2', '192.0.2.3', '192.0.2.4', '192.0.2.5'], false);
+        $blocks = ['pool' => ['members' => $reserved + ['192.0.2.6' => null, '192.0.2.7' => true]]];
+        $nics = [
+            ['public' => true, 'hosts' => [4 => ['192.0.2.1' => null]]],
+            ['public' => false, 'hosts' => [4 => ['192.0.2.5' => null]]],
+        ];
+        $gateways = [['public_ips' => ['192.0.2.2']]];
+        $balancers = [
+            ['listener_public' => true, 'listener_ips' => ['192.0.2.3' => null]],
+            ['listener_public' => false, 'listener_ips' => ['192.0.2.5' => null]],
+        ];
+        $vpn = [['product' => 'vpn', 'template' => '/ipsecgateways', 'complete' => true,
+            'items' => [['attributes' => ['gatewayIP' => '192.0.2.4']]]]];
+        $result = Ipv4Reservations::withNetworkUsage($blocks, $nics, $gateways, $balancers, $vpn);
+        self::assertSame([true, true, true, true, false, null, true], array_values($result['pool']['members']));
+    }
+
+    /** Incomplete supporting inventories preserve uncertainty while retaining positive evidence. */
+    public function testPartialUsageEvidence(): void
+    {
+        $blocks = ['pool' => ['members' => ['192.0.2.1' => false, '192.0.2.2' => true]]];
+        $expected = ['192.0.2.1' => null, '192.0.2.2' => true];
+        foreach ([
+            [null, []],
+            [[['public' => true, 'hosts' => [4 => null]]], []],
+            [[], [['product' => 'vpn', 'template' => '/wireguardgateways', 'complete' => false, 'items' => []]]],
+        ] as [$nics, $vpn]) {
+            $result = Ipv4Reservations::withNetworkUsage($blocks, $nics, [], [], $vpn);
+            self::assertSame($expected, $result['pool']['members']);
+        }
+    }
+}

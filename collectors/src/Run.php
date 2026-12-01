@@ -63,6 +63,7 @@ final class Run
      * Collect inventory, optionally narrowing it to the endpoints used for synchronization.
      * @param array<string,mixed> $config Inventory configuration shared by both entry points.
      * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
+     * @param bool $includeReservations Read contract IPv4 reservations for TeemIP synchronization.
      * @param array|null $selectedProducts Plans previously selected from the packaged resource catalog.
      * @return array<string,mixed> Snapshot including selection and completeness evidence.
      */
@@ -72,10 +73,11 @@ final class Run
         bool $syncOnly = false,
         bool $includeOs = true,
         ?array $selectedProducts = null,
+        bool $includeReservations = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
-            $products = self::syncProducts($products, $includeOs);
+            $products = self::syncProducts($products, $includeOs, $includeReservations);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -97,11 +99,14 @@ final class Run
     }
 
     /** Select the provider endpoints used by an enabled synchronization phase. */
-    public static function syncProducts(array $products, bool $includeOs): array
+    public static function syncProducts(array $products, bool $includeOs, bool $includeReservations = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
             '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE, NicInventory::TEMPLATE];
+        if ($includeReservations) {
+            $paths[] = Ipv4Reservations::TEMPLATE;
+        }
         if ($includeOs) {
             $paths[] = VmBootImages::IMAGES;
             $paths[] = VmBootImages::VOLUMES;

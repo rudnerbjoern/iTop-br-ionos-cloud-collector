@@ -52,7 +52,7 @@ final class NetworkSourceDefinitionTest extends TestCase
             'attachment' => ['NatGatewayLanCollector', 'CloudNatGatewayLan', ['nat_gateway_id', 'cloud_lan_id']],
         ];
         foreach ([4, 6] as $family) {
-            $definitions["IPv$family host"] = ["NatIpv{$family}Collector", "IPv{$family}Address", ['org_id', 'subnet_id', 'ip']];
+            $definitions["IPv$family host"] = ["NatIpv{$family}Collector", "IPv{$family}Address", $family === 4 ? ['org_id', 'ip'] : ['org_id', 'subnet_id', 'ip']];
         }
         foreach (['' => 'address', 'TeemIp' => 'ipaddress_id'] as $variant => $field) {
             $definitions["IPsec gateway $field"] = ['VpnIpsecGatewayCollector' . $variant,
@@ -92,6 +92,7 @@ final class NetworkSourceDefinitionTest extends TestCase
         $reconcile = array_filter($fields, static fn (array $field): bool => $field['reconcile'] === '1');
         self::assertEqualsCanonicalizing($keys, array_keys($reconcile));
         $locked = match ($target) {
+            'IPv4Address' => ['org_id', 'ip', 'ipconfig_id'],
             'CloudLan' => ['cloud_id', 'provider_resource_id', 'org_id', 'public', 'name', 'status'],
             'CloudNatGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name'],
             'CloudNetworkLoadBalancer' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'listener_lan_id', 'backend_lan_id'],
@@ -106,6 +107,14 @@ final class NetworkSourceDefinitionTest extends TestCase
         }
         foreach (array_diff($keys, $locked) as $code) {
             self::assertSame('write_if_empty', $fields[$code]['update_policy'], $code);
+        }
+        if ($target === 'IPv4Address') {
+            self::assertSame('name', $fields['org_id']['reconciliation_attcode']);
+            self::assertSame('org_name', $fields['ipconfig_id']['reconciliation_attcode']);
+            self::assertSame('1', $fields['subnet_id']['update']);
+            self::assertSame('0', $fields['subnet_id']['reconcile']);
+            self::assertSame('write_if_empty', $fields['subnet_id']['update_policy']);
+            self::assertArrayNotHasKey('short_name', $fields);
         }
         if (in_array($target, ['IPv4Address', 'IPv6Address'], true)) {
             self::assertSame('write_if_empty', $fields['status']['update_policy']);

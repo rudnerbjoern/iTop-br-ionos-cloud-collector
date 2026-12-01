@@ -25,9 +25,9 @@ final class VdcResolverTest extends TestCase
         $blockKey = "SELECT IPv6Block WHERE org_id = 27 AND firstip_text = '2001:0db8:abcd:1200:0000:0000:0000:0000'"
             . " AND lastip_text = '2001:0db8:abcd:12ff:ffff:ffff:ffff:ffff'";
         $expected = [
-            ['Organization', 18, 'id', 2],
+            ['Organization', 18, 'id,name', 2],
             ['Location', ['org_id' => 18, 'name' => 'de/fra/2'], 'name,org_id', 2],
-            ['Organization', 27, 'id', 2],
+            ['Organization', 27, 'id,name', 2],
             ['IPv6Block', $blockKey, 'org_id', 2],
             ['Cloud', ['provider_id' => 18, 'provider_resource_id' => self::UUID], 'provider_id,provider_resource_id,org_id', 2],
         ];

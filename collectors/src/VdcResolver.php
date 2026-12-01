@@ -17,7 +17,7 @@ final class VdcResolver
     /** @var Closure(string,int|string|array,string,int):mixed Base core/get transport. */
     private readonly Closure $get;
 
-    /** @var array<int,int> Organizations confirmed during this collection. */
+    /** @var array<int,array> Organization fields cached during this collection. */
     private array $organizations = [];
 
     /**
@@ -39,13 +39,24 @@ final class VdcResolver
             throw new RuntimeException('The configured iTop organization ID must be positive.');
         }
         if (!isset($this->organizations[$id])) {
-            $object = $this->one('Organization', $id, 'id');
+            $object = $this->one('Organization', $id, 'id,name');
             if ($object['key'] !== $id) {
                 throw new RuntimeException('The returned organization differs from the requested ID.');
             }
-            $this->organizations[$id] = $id;
+            $this->organizations[$id] = $object['fields'];
         }
         return $id;
+    }
+
+    /** Return the configured organization's exact name for native IPv4 external-key reconciliation. */
+    public function organizationName(int $id): string
+    {
+        $this->organization($id);
+        $name = $this->organizations[$id]['name'] ?? null;
+        if (!is_string($name) || trim($name) === '') {
+            throw new RuntimeException('The configured IPv4 address organization has no readable name.');
+        }
+        return $name;
     }
 
     /**

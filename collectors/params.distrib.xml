@@ -18,6 +18,8 @@
          Required by VDC and LAN synchronization. Inventory collection uses neither value. -->
     <ionos_org_id/>
     <ionos_provider_id/>
+    <!-- Optional TeemIP address owner. Empty uses ionos_org_id. -->
+    <ionos_ip_org_id/>
 
     <!-- iTop installation root for synchronization. -->
     <itop_url/>
@@ -190,6 +192,11 @@
             <name>BRIonosVpnInterfaceAddressCollector</name>
             <enable>yes</enable>
             <rank>30</rank>
+        </collector>
+        <collector>
+            <name>BRIonosReservedIpv4StatusCollector</name>
+            <enable>yes</enable>
+            <rank>32</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>

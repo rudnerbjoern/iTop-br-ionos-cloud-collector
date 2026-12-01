@@ -28,6 +28,7 @@ final class NicSync
         private readonly ?string $inventoryError,
         private readonly int $org,
         private readonly int $provider,
+        private readonly int $ipOrg,
         private readonly array $nativeLinks,
     ) {
     }
@@ -261,7 +262,7 @@ final class NicSync
     /** Reuse one exact scoped host, or allow creation only in a unique eligible subnet. */
     private function resolveHost(int $family, int $cloud, string $ip, bool $private): array
     {
-        [$hostQuery, $subnetQuery] = TeemIpHostQueries::forHost($this->org, $cloud, $ip, $private);
+        [$hostQuery, $subnetQuery] = TeemIpHostQueries::forHost($this->ipOrg, $cloud, $ip, $private);
         $hosts = $this->read->objects("IPv{$family}Address", $hostQuery, ['subnet_id']);
         if (count($hosts) === 1) {
             return ['host_exists' => true, 'subnet_id' => CheckedTargetRead::id(reset($hosts)['subnet_id'], !$private)];
@@ -274,7 +275,7 @@ final class NicSync
             return ['reason' => $subnets === [] ? 'no eligible TeemIP subnet' : 'multiple eligible TeemIP subnets'];
         }
         if ($private) {
-            [$organizationHosts] = TeemIpHostQueries::forHost($this->org, 0, $ip, false);
+            [$organizationHosts] = TeemIpHostQueries::forHost($this->ipOrg, 0, $ip, false);
             if ($this->read->objects("IPv{$family}Address", $organizationHosts) !== []) {
                 return ['reason' => 'host already exists outside the Cloud-linked TeemIP address space'];
             }

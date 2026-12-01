@@ -1,6 +1,6 @@
 {
     "name": "IONOS NAT IPv4 addresses",
-    "description": "Shared TeemIP IPv4 hosts observed on IONOS NAT gateways, network load balancers, VPN gateways and server interfaces.",
+    "description": "Shared TeemIP IPv4 hosts from IONOS reservations and network resources.",
     "status": "production",
     "user_id": "$synchro_user$",
     "notify_contact_id": "$contact_to_notify$",
@@ -20,23 +20,15 @@
             "attcode": "org_id",
             "update": "1",
             "reconcile": "1",
-            "update_policy": "write_if_empty",
-            "reconciliation_attcode": "",
-            "finalclass": "SynchroAttExtKey"
-        },
-        {
-            "attcode": "subnet_id",
-            "update": "1",
-            "reconcile": "1",
-            "update_policy": "write_if_empty",
-            "reconciliation_attcode": "",
+            "update_policy": "master_locked",
+            "reconciliation_attcode": "name",
             "finalclass": "SynchroAttExtKey"
         },
         {
             "attcode": "ip",
             "update": "1",
             "reconcile": "1",
-            "update_policy": "write_if_empty",
+            "update_policy": "master_locked",
             "finalclass": "SynchroAttribute"
         },
         {
@@ -45,9 +37,25 @@
             "reconcile": "0",
             "update_policy": "write_if_empty",
             "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "ipconfig_id",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "reconciliation_attcode": "org_name",
+            "finalclass": "SynchroAttExtKey"
+        },
+        {
+            "attcode": "subnet_id",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "write_if_empty",
+            "reconciliation_attcode": "",
+            "finalclass": "SynchroAttExtKey"
         }
     ],
-    "user_delete_policy": "everybody",
+    "user_delete_policy": "administrators",
     "url_icon": "",
     "url_application": ""
 }

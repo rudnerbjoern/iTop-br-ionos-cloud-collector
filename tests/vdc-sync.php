@@ -69,6 +69,9 @@ function serveIonos(string $directory): void
             ]]];
         }
         $offset = (int) ($query['offset'] ?? 0);
+        if ($path === '/ipblocks' && is_file("$directory/reservation-offsets")) {
+            file_put_contents("$directory/reservation-offsets", "$offset\n", FILE_APPEND);
+        }
         $status = $authenticated ? ($offset > 0 ? ($response['pageTwoStatus'] ?? $response['status']) : $response['status']) : 403;
         $rows = str_ends_with($path, '/networkloadbalancers') ? $response['items']
             : array_slice($response['items'], $offset, isset($query['limit']) ? (int) $query['limit'] : null);
@@ -311,7 +314,7 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
     'resources'=>['/datacenters'=>$listOptions, '/datacenters/{datacenterId}/lans'=>$listOptions,
         '/datacenters/{datacenterId}/natgateways'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers'],
-        '/images'=>['offset'=>false, 'depth'=>1],
+        '/ipblocks'=>$listOptions, '/images'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/volumes'=>$listOptions,
         '/datacenters/{datacenterId}/servers'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions]]];
@@ -391,6 +394,7 @@ try {
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/natgateways", []);
     setEndpoint($directory, "/datacenters/$uuid/networkloadbalancers", []);
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/networkloadbalancers", []);
+    setEndpoint($directory, '/ipblocks', []);
     setEndpoint($directory, '/images', []);
     setEndpoint($directory, "/datacenters/$uuid/volumes", []);
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/volumes", []);
@@ -435,7 +439,7 @@ try {
         $invalid->asXML($configPath);
         try {
             $failure = runCollector($directory, false, '--configure_only');
-            verify(str_contains($failure, "prerequisites for $name"), "Invalid source order was not rejected for $name.");
+            verify(str_contains($failure, "prerequisites for $name"), "Invalid source order was not rejected for $name. ".substr($failure, -1000));
         } finally {
             $xml->asXML($configPath);
         }
@@ -459,6 +463,13 @@ try {
     $cloud = one($lookup, ['uuid'=>$uuid, 'provider'=>$provider->GetKey()]);
     $id = $cloud->GetKey();
     $otherCloud = one($lookup, ['uuid' => SECOND_VDC, 'provider' => $provider->GetKey()]);
+    require_once __DIR__ . '/reservation-import.php';
+    if (is_file("$inputs/reservation-only")) {
+        verifyReservationImport($directory, $uuid, (int) $id, (int) $customer->GetKey(), $bridge);
+        if (!is_file("$inputs/nic-only")) {
+            return;
+        }
+    }
     if (($argv[1] ?? '') === 'nic-only' || is_file("$inputs/nic-only")) {
         $xml->ionos_page_size = '1';
         $xml->asXML($configPath);
@@ -691,6 +702,7 @@ try {
         echo 'VDC IPv6 allocation fixture passed '.($bridge ? 'with' : 'without')." TeemIP.\n";
         return;
     }
+    verifyReservationImport($directory, $uuid, (int) $id, (int) $customer->GetKey(), $bridge);
     verifyNatImport($directory, $uuid, (int) $id, (int) $lan->GetKey(), (int) $customer->GetKey(), $bridge);
     require_once __DIR__ . '/nlb-import.php';
     verifyNlbImport($directory, $uuid, (int) $id, (int) $lan->GetKey(), (int) $customer->GetKey(), $bridge);

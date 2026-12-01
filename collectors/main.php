@@ -116,6 +116,17 @@ if ($capabilities['ipv6']) {
 $resolver = new VdcResolver($client->Get(...));
 $resolver->organization($org);
 $resolver->organization($provider);
+$ipOrg = $org;
+if ($capabilities['ipam']) {
+    $value = trim((string) Utils::GetConfigurationValue('ionos_ip_org_id'));
+    if ($value !== '') {
+        $ipOrg = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($ipOrg === false) {
+            throw new RuntimeException('Set ionos_ip_org_id to an existing positive iTop organization ID or leave it empty.');
+        }
+        $resolver->organization($ipOrg);
+    }
+}
 $config = inventoryConfig();
 $contract = trim((string) ($config['ionos_contract_number'] ?? ''));
 if ($contract !== '' && !ctype_digit($contract)) {
@@ -135,14 +146,25 @@ $plan = IonosCollectionPlan::GetPlan();
 $enabled = array_column($plan->GetSortedLaunchSequence(), 'enable', 'name');
 $familyEnabled = ($enabled['BRIonosOSFamilyCollector'] ?? 'no') === 'yes';
 $versionEnabled = ($enabled['BRIonosOSVersionCollector'] ?? 'no') === 'yes';
+$reservationsEnabled = $capabilities['ipam'] && ($enabled['BRIonosReservedIpv4StatusCollector'] ?? 'no') === 'yes';
+$reservations = [];
 $resolveCloud = static fn (string $uuid): int => $resolver->cloud($provider, $org, $uuid);
 if (!$configureOnly) {
-    $report = Run::read(APPROOT, $config, syncOnly: true, includeOs: $familyEnabled, selectedProducts: $products);
+    $report = Run::read(APPROOT, $config, syncOnly: true, includeOs: $familyEnabled,
+        selectedProducts: $products, includeReservations: $reservationsEnabled);
+    if ($reservationsEnabled) {
+        foreach ($report['scopes'] as $scope) {
+            if ($scope['product'] === 'compute' && $scope['template'] === Ipv4Reservations::TEMPLATE && !$scope['complete']) {
+                throw new RuntimeException("Incomplete IONOS /ipblocks inventory ({$scope['status']}). Synchronization stopped.");
+            }
+        }
+        $reservations = Ipv4Reservations::blocks($report);
+    }
     $compute = $report;
     $compute['scopes'] = array_values(array_filter($report['scopes'],
         static fn ($scope) => $scope['product'] === 'compute'
             && !in_array($scope['template'], [VmInventory::TEMPLATE, NicInventory::TEMPLATE,
-                VmBootImages::IMAGES, VmBootImages::VOLUMES], true)));
+                VmBootImages::IMAGES, VmBootImages::VOLUMES, Ipv4Reservations::TEMPLATE], true)));
     foreach ($compute['scopes'] as $scope) {
         if (!$scope['complete']) {
             throw new RuntimeException("Incomplete IONOS inventory for {$scope['path']} ({$scope['status']}). Synchronization stopped.");
@@ -171,7 +193,7 @@ $os = VmOperatingSystems::prepare($servers, $images, $familyMapping->MapValue(..
 VmCollector::setContext($os['servers'], $serverErrors, "IONOS VMs - $sourceScope", $org, $provider);
 $nics = [];
 $nicError = null;
-if (!$configureOnly && ($enabled['BRIonosNicCollector'] ?? 'no') === 'yes') {
+if (!$configureOnly && ($reservationsEnabled || ($enabled['BRIonosNicCollector'] ?? 'no') === 'yes')) {
     try {
         $nics = NicInventory::observations($report, $vdcs, $lans);
     } catch (RuntimeException $error) {
@@ -179,7 +201,7 @@ if (!$configureOnly && ($enabled['BRIonosNicCollector'] ?? 'no') === 'yes') {
         $nicError = $error->getMessage();
     }
 }
-$nicSync = new NicSync(new CheckedTargetRead($client->Get(...)), $nics, $nicError, $org, $provider, [
+$nicSync = new NicSync(new CheckedTargetRead($client->Get(...)), $nics, $nicError, $org, $provider, $ipOrg, [
     4 => $capabilities['ipam'] && ($enabled['BRIonosNicIpv4LinkCollector'] ?? 'no') === 'yes',
     6 => $capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosNicIpv6LinkCollector'] ?? 'no') === 'yes',
 ]);
@@ -187,7 +209,7 @@ foreach ([\BRIonosNicCollector::class, \BRIonosNicIpv4LinkCollector::class, \BRI
     $source::setContext($nicSync, $sourceScope);
 }
 if ($capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosVdcIpv6AllocationCollector'] ?? 'no') === 'yes') {
-    $allocations = $configureOnly ? [] : VdcSync::ipv6Allocations($report['scopes'][0]['items'], $resolver, $org);
+    $allocations = $configureOnly ? [] : VdcSync::ipv6Allocations($compute['scopes'][0]['items'], $resolver, $org);
     \BRIonosVdcIpv6AllocationCollector::setContext($allocations, "IONOS VDC IPv6 - $sourceScope", $org, $provider);
 }
 if ($plan->lastVpnSource !== null) {
@@ -201,6 +223,9 @@ if ($plan->lastVpnSource !== null) {
     VpnSources::reportErrorsAfter($plan->lastVpnSource, $vpnErrors);
 }
 if ($capabilities['ipam']) {
-    NetworkIpSources::setContext($gateways, $balancers, $sourceScope, $org, $provider, $capabilities['ipv6'], $enabled,
-        $vpnGateways, $nicSync);
+    if ($reservations !== []) {
+        $reservations = Ipv4Reservations::withNetworkUsage($reservations, $nics, $gateways, $balancers, $report['scopes']);
+    }
+    NetworkIpSources::setContext($gateways, $balancers, $sourceScope, $org, $provider, $ipOrg, $resolver->organizationName($ipOrg), $capabilities['ipv6'], $enabled,
+        $vpnGateways, $nicSync, $reservations);
 }

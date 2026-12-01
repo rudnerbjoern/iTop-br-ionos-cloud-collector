@@ -38,8 +38,10 @@ final class TeemIpHostQueries
         $subnetQuery = "SELECT $subnet AS s WHERE $scope AND $bounds";
         if ($requireMissingHost) {
             // LookupTable logs a failed read as an empty map. Require positive evidence before staging a new host.
+            // IPv4 reconciliation matches organization and IP across all Clouds.
+            $existingHost = $family === 4 ? " WHERE a.org_id = $org AND a.ip = '$literal'" : "$hostJoins WHERE $where";
             $subnetQuery .= " AND s.org_id NOT IN (SELECT Organization AS owner JOIN $address AS a"
-                . " ON a.org_id = owner.id$hostJoins WHERE $where)";
+                . " ON a.org_id = owner.id$existingHost)";
         }
         return ["SELECT $address AS a$hostJoins WHERE $where", $subnetQuery];
     }
