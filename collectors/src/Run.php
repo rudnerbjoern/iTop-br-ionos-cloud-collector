@@ -9,7 +9,7 @@ namespace BR\IonosCloud\Collector;
 require_once __DIR__ . '/IonosApi.php';
 require_once __DIR__ . '/Inventory.php';
 require_once __DIR__ . '/Summary.php';
-require_once __DIR__ . '/VmInventory.php';
+require_once __DIR__ . '/VmBootImages.php';
 require_once __DIR__ . '/NicInventory.php';
 
 /** Shared inventory entry point for the standalone PHP CLI and the Combodo collector. */
@@ -27,12 +27,8 @@ final class Run
         return self::save($root, $report);
     }
 
-    /**
-     * Collect inventory, optionally narrowing it to the endpoints used for synchronization.
-     * @param array<string,mixed> $config Inventory configuration shared by both entry points.
-     * @return array<string,mixed> Snapshot including selection and completeness evidence.
-     */
-    public static function read(string $root, array $config, bool $syncOnly = false): array
+    /** Return the resource plans whose products and API bases match the operator configuration. */
+    public static function selectedProducts(array $config): array
     {
         $all = json_decode(file_get_contents(__DIR__ . '/../resources.json'), true, flags: JSON_THROW_ON_ERROR);
         $selection = trim((string)($config['ionos_products'] ?? 'all'));
@@ -60,21 +56,26 @@ final class Run
                 }
             }
         }
+        return $products;
+    }
+
+    /**
+     * Collect inventory, optionally narrowing it to the endpoints used for synchronization.
+     * @param array<string,mixed> $config Inventory configuration shared by both entry points.
+     * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
+     * @param array|null $selectedProducts Plans previously selected from the packaged resource catalog.
+     * @return array<string,mixed> Snapshot including selection and completeness evidence.
+     */
+    public static function read(
+        string $root,
+        array $config,
+        bool $syncOnly = false,
+        bool $includeOs = true,
+        ?array $selectedProducts = null,
+    ): array {
+        $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
-            $compute = $products['compute'] ?? [];
-            $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
-                '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE, NicInventory::TEMPLATE];
-            if (count($compute['bases'] ?? []) !== 1 || array_diff($paths, array_keys($compute['resources'] ?? []))) {
-                throw new InventoryError('vdc_endpoint_outside_selection');
-            }
-            $compute['resources'] = array_intersect_key($compute['resources'], array_flip($paths));
-            $compute['resources'][VmInventory::TEMPLATE]['serverSync'] = true;
-            $vpn = $products['vpn'] ?? null;
-            $products = ['compute' => $compute];
-            if ($vpn !== null) {
-                $vpn['resources'] = array_intersect_key($vpn['resources'], array_flip(['/ipsecgateways', '/wireguardgateways']));
-                $products['vpn'] = $vpn;
-            }
+            $products = self::syncProducts($products, $includeOs);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -93,6 +94,30 @@ final class Run
         $report['cloudApiContract'] = $contract === '' ? null : $contract;
         $report['planSha256'] = hash_file('sha256', __DIR__ . '/../resources.json');
         return $report;
+    }
+
+    /** Select the provider endpoints used by an enabled synchronization phase. */
+    public static function syncProducts(array $products, bool $includeOs): array
+    {
+        $compute = $products['compute'] ?? [];
+        $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
+            '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE, NicInventory::TEMPLATE];
+        if ($includeOs) {
+            $paths[] = VmBootImages::IMAGES;
+            $paths[] = VmBootImages::VOLUMES;
+        }
+        if (count($compute['bases'] ?? []) !== 1 || array_diff($paths, array_keys($compute['resources'] ?? []))) {
+            throw new InventoryError('vdc_endpoint_outside_selection');
+        }
+        $compute['resources'] = array_intersect_key($compute['resources'], array_flip($paths));
+        $compute['resources'][VmInventory::TEMPLATE]['serverSync'] = true;
+        $vpn = $products['vpn'] ?? null;
+        $products = ['compute' => $compute];
+        if ($vpn !== null) {
+            $vpn['resources'] = array_intersect_key($vpn['resources'], array_flip(['/ipsecgateways', '/wireguardgateways']));
+            $products['vpn'] = $vpn;
+        }
+        return $products;
     }
 
     /** Persist a private snapshot and report whether all its scopes were read. */

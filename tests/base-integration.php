@@ -104,6 +104,29 @@ check(\Utils::GetCredentials() === ['auth_token'=>'fixture-itop-token'] && \Util
     && \Utils::GetConfigurationValue('synchro_user') === 'fixture-user'
     && \Utils::GetConfigurationValue('itop_url') === 'https://cmdb.example.invalid',
     'Base token authentication or synchronization owner did not resolve.');
+require_once APPROOT.'core/mappingtable.class.inc.php';
+$osFamilies = new \MappingTable('os_family_mapping');
+$osVersions = new \MappingTable('os_version_mapping');
+foreach ([
+    ['ubuntu-22.04-server-cloudimg-amd64', 'Ubuntu server', '22.04 LTS'],
+    ['Ubuntu Server 24.04', 'Ubuntu server', '24.04 LTS'],
+    ['ubuntu:22.04', 'Ubuntu', '22.04 LTS'],
+    ['ubuntu:23.04', 'Ubuntu', '23.04'],
+    ['ubuntu:latest', 'Ubuntu', null],
+    ['WINDOWS2022', 'Windows server', '2022'],
+    ['Windows Server 2022', 'Windows server', '2022'],
+    ['Windows 11', 'Windows', '11'],
+    ['Debian 11.5', 'Debian', '11.5'],
+    ['RHEL 9', 'Red Hat', '9'],
+    ['Oracle Linux 9.1', 'Oracle Linux', '9.1'],
+    ['AlmaLinux 9', 'AlmaLinux', '9'],
+    ['Rocky Linux 9', 'Rocky Linux', '9'],
+    ['SLES 15', 'SUSE Linux Enterprise Server', '15'],
+    ['LINUX', null, null],
+] as [$input, $family, $version]) {
+    check($osFamilies->MapValue($input) === $family && $osVersions->MapValue($input) === $version,
+        "Unexpected native OS catalog mapping for $input.");
+}
 file_put_contents('/work/collectors/resources.json', json_encode([
     'fixture' => ['bases' => ['https://127.0.0.1:8443', 'https://unselected.invalid'],
         'resources' => ['/inventory' => ['offset' => false]]],

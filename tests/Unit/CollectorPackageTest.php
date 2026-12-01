@@ -66,8 +66,9 @@ final class CollectorPackageTest extends TestCase
             }
             self::assertSame([
                 'BRIonosVdcCollector' => 1, 'BRIonosLanCollector' => 2, 'BRIonosVdcIpv6AllocationCollector' => 3,
-                'BRIonosVmCollector' => 4, 'BRIonosNicCollector' => 5, 'BRIonosNatIpv4Collector' => 7,
-                'BRIonosNatIpv6Collector' => 8, 'BRIonosNicIpv4LinkCollector' => 9, 'BRIonosNicIpv6LinkCollector' => 10,
+                'BRIonosOSFamilyCollector' => 4, 'BRIonosOSVersionCollector' => 5,
+                'BRIonosVmCollector' => 6, 'BRIonosNicCollector' => 7, 'BRIonosNatIpv4Collector' => 8,
+                'BRIonosNatIpv6Collector' => 9, 'BRIonosNicIpv4LinkCollector' => 10, 'BRIonosNicIpv6LinkCollector' => 11,
                 'BRIonosNatGatewayCollector' => 19, 'BRIonosNatGatewayLanCollector' => 20,
                 'BRIonosNatGatewayPublicAddressCollector' => 21, 'BRIonosNatGatewayLanAddressCollector' => 22,
                 'BRIonosNlbCollector' => 23, 'BRIonosNlbListenerAddressCollector' => 24,

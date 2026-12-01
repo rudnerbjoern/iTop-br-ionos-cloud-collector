@@ -19,6 +19,15 @@ namespace BR\IonosCloud\Collector {
         private static int $providerId;
         private LookupTable $clouds;
 
+        /** @var LookupTable|null Native OS versions indexed by family name and version name. */
+        private ?LookupTable $osVersions;
+
+        /** @var int Position of the version in the current Base CSV chunk. */
+        private int $versionColumn;
+
+        /** @var bool Whether any incoming VM has version evidence. */
+        private static bool $hasOsVersions;
+
         /**
          * Supply the current snapshot and the organization scope for the Base parent lookup.
          *
@@ -28,6 +37,7 @@ namespace BR\IonosCloud\Collector {
         public static function setContext(array $rows, array $errors, string $source, int $org, int $provider): void
         {
             parent::setSnapshot($errors === [] ? $rows : [], $source);
+            self::$hasOsVersions = $errors === [] && array_filter(array_column($rows, 'osversion_id'), 'is_string') !== [];
             self::$inventoryErrors = $errors;
             self::$organizationId = $org;
             self::$providerId = $provider;
@@ -46,10 +56,10 @@ namespace BR\IonosCloud\Collector {
                 ? $row['virtualhost_id'] . '/' . $row['provider_resource_id'] : null;
         }
 
-        /** SQL NULL in staging tells iTop to leave an unreported metric alone. */
+        /** SQL NULL preserves unreported measurements and unresolved boot-image observations. */
         public function AttributeIsNullified($sAttCode): bool
         {
-            return in_array($sAttCode, ['cpu', 'ram'], true) || parent::AttributeIsNullified($sAttCode);
+            return in_array($sAttCode, ['cpu', 'ram', 'osfamily_id', 'osversion_id'], true) || parent::AttributeIsNullified($sAttCode);
         }
 
         /** Resolve parent references in the Base preprocessing pass. */
@@ -63,13 +73,31 @@ namespace BR\IonosCloud\Collector {
         {
             $query = sprintf('SELECT Cloud WHERE provider_id = %d AND org_id = %d', self::$providerId, self::$organizationId);
             $this->clouds = new LookupTable($query, ['provider_resource_id'], false);
+            $this->osVersions = self::$hasOsVersions
+                ? new LookupTable('SELECT OSVersion', ['osfamily_id_friendlyname', 'name'])
+                : null;
         }
 
-        /** Map the provider VDC UUID to the native virtualhost_id for each data row. */
+        /** Resolve the parent Cloud and the family-qualified OS version as in the vSphere VM source. */
         protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
         {
             if (!$this->clouds->Lookup($aLineData, ['virtualhost_id'], 'virtualhost_id', $iLineIndex)) {
                 throw new RuntimeException('Cannot resolve the VM parent Cloud in the configured provider and organization.');
+            }
+            if ($this->osVersions === null) {
+                return;
+            }
+            if ($iLineIndex === 0) {
+                $column = array_search('osversion_id', $aLineData, true);
+                if ($column === false) {
+                    throw new RuntimeException('Missing OS version column in the VM source.');
+                }
+                $this->versionColumn = $column;
+            } elseif ($aLineData[$this->versionColumn] === NULL_VALUE) {
+                return;
+            }
+            if (!$this->osVersions->Lookup($aLineData, ['osfamily_id', 'osversion_id'], 'osversion_id', $iLineIndex)) {
+                $aLineData[$this->versionColumn] = NULL_VALUE;
             }
         }
 

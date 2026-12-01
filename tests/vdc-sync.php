@@ -311,6 +311,8 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
     'resources'=>['/datacenters'=>$listOptions, '/datacenters/{datacenterId}/lans'=>$listOptions,
         '/datacenters/{datacenterId}/natgateways'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers'],
+        '/images'=>['offset'=>false, 'depth'=>1],
+        '/datacenters/{datacenterId}/volumes'=>$listOptions,
         '/datacenters/{datacenterId}/servers'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions]]];
 $fixturePlan['vpn'] = ['bases' => ['https://vpn.de-txl.localhost:8443', 'https://vpn.de-fra.localhost:8443'], 'resources' => [
@@ -389,6 +391,9 @@ try {
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/natgateways", []);
     setEndpoint($directory, "/datacenters/$uuid/networkloadbalancers", []);
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/networkloadbalancers", []);
+    setEndpoint($directory, '/images', []);
+    setEndpoint($directory, "/datacenters/$uuid/volumes", []);
+    setEndpoint($directory, "/datacenters/".SECOND_VDC."/volumes", []);
     setEndpoint($directory, "/datacenters/$uuid/servers", []);
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/servers", []);
     if ($genericOnly) {

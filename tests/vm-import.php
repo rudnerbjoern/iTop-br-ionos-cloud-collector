@@ -72,6 +72,134 @@ function stageVmName(int $source, string $key): void
         'Could not stage an interrupted VM import.');
 }
 
+/** Verify OS catalog reconciliation, first-fill policies and editable OS references on a real VM. */
+function verifyVmOperatingSystems(string $dir, string $vdc, int $host, int $org, int $source): void
+{
+    foreach (['osfamily_id', 'osversion_id'] as $code) {
+        $att = one('SELECT SynchroAttribute WHERE sync_source_id = :source AND attcode = :code',
+            ['source' => $source, 'code' => $code]);
+        verify((bool) $att->Get('update') && !(bool) $att->Get('reconcile')
+            && $att->Get('update_policy') === 'write_if_empty',
+            "The native VM source must only seed an empty $code.");
+    }
+
+    $familyQuery = 'SELECT OSFamily WHERE name = :name';
+    $versionQuery = 'SELECT OSVersion WHERE osfamily_id = :family AND name = :name';
+    $ubuntu = (int) one($familyQuery, ['name' => 'Ubuntu server'])->GetKey();
+    $desktop = (int) one($familyQuery, ['name' => 'Ubuntu'])->GetKey();
+    $windows = (int) one($familyQuery, ['name' => 'Windows server'])->GetKey();
+    $release = (int) one($versionQuery, ['family' => $ubuntu, 'name' => '22.04 LTS'])->GetKey();
+    $desktopRelease = (int) one($versionQuery, ['family' => $desktop, 'name' => '22.04 LTS'])->GetKey();
+    $windowsRelease = (int) one($versionQuery, ['family' => $windows, 'name' => '2022'])->GetKey();
+    verify($release !== $desktopRelease, 'The fixture requires both native Ubuntu releases with the same name.');
+    $families = new DBObjectSearch('OSFamily');
+    $versions = new DBObjectSearch('OSVersion');
+    $familyCount = (new DBObjectSet($families))->Count();
+    $versionCount = (new DBObjectSet($versions))->Count();
+
+    $image = '9c84741f-30f5-4e16-9bc5-cb06480b8e3f';
+    $windowsImage = '25290b93-cba5-41e6-b591-59f9aa9ef7a9';
+    $genericImage = 'cd2457c1-a19f-4de0-812a-e62b8b350174';
+    $createdVolume = 'bf184fb6-5428-45d7-87cc-1942d83aa413';
+    $adoptedVolume = '556e8f4c-9f3c-47b6-a506-444b764903cc';
+    $conflictingVolume = 'b2dbb627-fbc5-47cf-b78e-b8deb70358e1';
+    $unknownVolume = '808fe80e-6e32-4e0e-9441-9af694f99242';
+    $created = '434de61d-a870-48a0-9700-bcffc67a8564';
+    $adopted = 'ca2fd1ec-0312-4549-a28c-a6153aaa5f5e';
+    $conflicting = 'aea8d42f-81e6-41a6-a8f7-72b6b151a507';
+    $unknown = '4e5056a2-fdda-4428-94a9-9b67fa0e4dc1';
+    $windowsVm = '84ba9cfc-9054-4a56-872f-0c01df746e8f';
+    $windowsVolume = '2de6a320-63bf-423b-9258-382f00844a64';
+    $genericVm = 'f53397bb-7158-4581-8c8f-ddb667970bf7';
+    $genericVolume = 'f2189828-a198-4ea2-9089-3d613fe52ec1';
+    $placement = ['virtualhost_id' => $host, 'org_id' => $org];
+    $reservation = natFixtureObject('VirtualMachine', $placement + ['name' => 'Reserved OS fixture']);
+    $pinned = natFixtureObject('VirtualMachine', $placement + ['name' => 'Reserved alternate OS', 'osfamily_id' => $desktop]);
+
+    setEndpoint($dir, '/images', [
+        ['id' => $image, 'type' => 'image', 'properties' => [
+            'name' => 'ubuntu-22.04-server-cloudimg-amd64', 'imageAliases' => ['ubuntu:22.04'],
+            'imageType' => 'HDD', 'licenceType' => 'LINUX',
+        ]],
+        ['id' => $windowsImage, 'type' => 'image', 'properties' => [
+            'name' => 'Windows Server 2022', 'imageType' => 'HDD', 'licenceType' => 'WINDOWS',
+        ]],
+        ['id' => $genericImage, 'type' => 'image', 'properties' => [
+            'name' => 'Private appliance', 'imageType' => 'HDD', 'licenceType' => 'LINUX',
+        ]],
+    ]);
+    setEndpoint($dir, "/datacenters/$vdc/volumes", [
+        ['id' => $unknownVolume, 'type' => 'volume', 'properties' => ['image' => 'e1c4c6cf-7842-4581-9f4d-6a776ba26a55']],
+        ['id' => $windowsVolume, 'type' => 'volume', 'properties' => ['image' => $windowsImage]],
+        ['id' => $genericVolume, 'type' => 'volume', 'properties' => ['image' => $genericImage]],
+        ['id' => $createdVolume, 'type' => 'volume', 'properties' => ['image' => $image]],
+        ['id' => $adoptedVolume, 'type' => 'volume', 'properties' => ['image' => $image]],
+        ['id' => $conflictingVolume, 'type' => 'volume', 'properties' => ['image' => $image]],
+    ]);
+    $boot = static fn (string $id): array => ['bootVolume' => ['id' => $id, 'type' => 'volume']];
+    $servers = [
+        vmServer($created, 'Created OS fixture', $boot($createdVolume)),
+        vmServer($adopted, 'Reserved OS fixture', $boot($adoptedVolume)),
+        vmServer($conflicting, 'Reserved alternate OS', $boot($conflictingVolume)),
+        vmServer($unknown, 'Unknown boot image', $boot($unknownVolume)),
+        vmServer($windowsVm, 'Windows OS fixture', $boot($windowsVolume)),
+        vmServer($genericVm, 'Generic Linux appliance', $boot($genericVolume)),
+    ];
+    $path = "/datacenters/$vdc/servers";
+    setEndpoint($dir, $path, $servers);
+    runCollector($dir, true);
+
+    verify((new DBObjectSet($families))->Count() === $familyCount && (new DBObjectSet($versions))->Count() === $versionCount,
+        'The supplied images must reuse the installed catalog without creating additional families or versions.');
+    verifyNativeReplica('OSFamily', $ubuntu, 'Ubuntu server');
+    verifyNativeReplica('OSVersion', $release, 'Ubuntu server_22.04 LTS');
+    verifyNativeReplica('OSFamily', $windows, 'Windows server');
+    verifyNativeReplica('OSVersion', $windowsRelease, 'Windows server_2022');
+    $windowsGuest = vmByIdentity($host, $windowsVm);
+    verify((int) $windowsGuest->Get('osfamily_id') === $windows && (int) $windowsGuest->Get('osversion_id') === $windowsRelease,
+        'The Windows VM must reference the installed Windows server family and its 2022 release.');
+    verify((int) vmByIdentity($host, $adopted)->GetKey() === $reservation
+        && (int) vmByIdentity($host, $conflicting)->GetKey() === $pinned, 'Both VM reservations must be adopted.');
+    foreach ([$created, $adopted] as $server) {
+        $vm = vmByIdentity($host, $server);
+        verify((int) $vm->Get('osfamily_id') === $ubuntu && (int) $vm->Get('osversion_id') === $release,
+            'Created and adopted VMs must reference the installed Ubuntu server family and its 22.04 LTS release.');
+        verifyGatewayFieldLocks($vm, ['osfamily_id', 'osversion_id'], false);
+    }
+    foreach ([$unknown, $genericVm] as $unmapped) {
+        $unresolved = vmByIdentity($host, $unmapped);
+        verify((int) $unresolved->Get('osfamily_id') === 0 && (int) $unresolved->Get('osversion_id') === 0,
+            'A missing image or generic LINUX licence alone must leave both OS fields empty.');
+    }
+    $alternate = vmByIdentity($host, $conflicting);
+    verify((int) $alternate->Get('osfamily_id') === $desktop && (int) $alternate->Get('osversion_id') === $release,
+        'Independent first-fill policies preserve the manual family and can seed a version from another family.');
+
+    $vm = vmByIdentity($host, $adopted);
+    $vm->Set('osfamily_id', $windows);
+    $vm->Set('osversion_id', $windowsRelease);
+    $vm->DBUpdate();
+    $servers[1]['properties']['cores'] = 7; // Exercise a changed replica with the original boot image.
+    setEndpoint($dir, $path, $servers);
+    runCollector($dir, true);
+    $replayed = vmByIdentity($host, $adopted);
+    verify((int) $replayed->Get('osfamily_id') === $windows && (int) $replayed->Get('osversion_id') === $windowsRelease
+        && $replayed->Get('cpu') === '7'
+        && (int) vmByIdentity($host, $created)->Get('osversion_id') === $release,
+        'Replay must preserve the operator edit while updating unrelated VM inventory.');
+
+    setEndpoint($dir, '/images', [], 403);
+    $servers[1]['properties']['cores'] = 8;
+    setEndpoint($dir, $path, $servers);
+    runCollector($dir, true);
+    $partial = vmByIdentity($host, $adopted);
+    verify($partial->Get('cpu') === '8' && (int) $partial->Get('osfamily_id') === $windows
+        && (int) $partial->Get('osversion_id') === $windowsRelease,
+        'An unreadable image catalog must preserve the OS assignment and allow the VM inventory to refresh.');
+    setEndpoint($dir, '/images', []);
+    echo "Native OS catalog reuse, boot-image seeding and manual OS ownership passed.\n";
+}
+
 /** Exercise first reconciliation, later observations, linkage, missing data and rejected matches. */
 function verifyVmImport(string $dir, string $vdc, int $host, int $otherHost, int $org, int $provider): void
 {
@@ -101,6 +229,7 @@ function verifyVmImport(string $dir, string $vdc, int $host, int $otherHost, int
         'Expected native obsolescence for missing VMs.');
 
     setPage($dir, $vdc, 'Equal cloud display name', false, 200, null, 'Equal cloud display name');
+    verifyVmOperatingSystems($dir, $vdc, $host, $org, $sourceId);
     $fields = ['org_id' => $org, 'virtualhost_id' => $host];
     $reservation = natFixtureObject('VirtualMachine', $fields + ['name' => $name, 'business_criticity' => 'high', 'status' => 'implementation']);
     $manual = natFixtureObject('VirtualMachine', $fields + ['name' => 'Manual VM outside this import', 'status' => 'production']);

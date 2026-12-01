@@ -278,8 +278,12 @@ final class Inventory
             'k8sClusterId','nodePoolId','nodepoolId','privateIps','ipv6CidrBlock','ipv6CidrBlocks',
             'ipv4CidrBlock','dhcp','cpuArchitecture','minNodeCount','maxNodeCount','nodeCount','region'];
         $attrs = [];
+        $bootVolumeId = $properties['bootVolume']['id'] ?? null;
+        if (is_string($bootVolumeId) && str_ends_with($path, '/servers')) {
+            $attrs['bootVolumeId'] = $bootVolumeId;
+        }
         if ($serverSync) {
-            $attrs = array_intersect_key($properties, array_flip(['name', 'type', 'cores', 'ram']));
+            $attrs += array_intersect_key($properties, array_flip(['name', 'type', 'cores', 'ram']));
             $attrs = array_map(static fn ($value) => is_scalar($value) || $value === null ? $value : false, $attrs);
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
         }
@@ -291,6 +295,25 @@ final class Inventory
             if (is_scalar($value) || (is_array($value) && array_is_list($value)
                 && count(array_filter($value,'is_scalar')) === count($value))) {
                 $attrs[$key] = $value;
+            }
+        }
+        if ($path === '/images') {
+            // Use provider properties only; aliases may contain moving release names.
+            unset($attrs['name']);
+            foreach (['name', 'imageType', 'licenceType'] as $key) {
+                if (isset($properties[$key]) && is_string($properties[$key])) {
+                    $attrs[$key] = $properties[$key];
+                }
+            }
+            $aliases = $properties['imageAliases'] ?? null;
+            if (is_array($aliases) && array_is_list($aliases) && count(array_filter($aliases, 'is_string')) === count($aliases)) {
+                $attrs['imageAliases'] = $aliases;
+            }
+        }
+        if (str_ends_with($path, '/volumes')) {
+            unset($attrs['image']);
+            if (isset($properties['image']) && is_string($properties['image'])) {
+                $attrs['image'] = $properties['image'];
             }
         }
         if (str_ends_with($path, '/nics')) {
