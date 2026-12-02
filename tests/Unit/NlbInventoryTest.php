@@ -23,14 +23,14 @@ final class NlbInventoryTest extends TestCase
         'ips' => ['203.0.113.10'], 'lbPrivateIps' => ['10.20.0.7/24', '2001:0db8::8/64'],
     ];
 
-    public function testProjectionRetainsDistinctRolesAndCanonicalPrefixes(): void
+    public function testProjectionRetainsDistinctRolesAndCanonicalHosts(): void
     {
         [$balancer] = self::read(self::PROPERTIES);
         self::assertSame('6', $balancer['listener_lan']);
         self::assertSame('7', $balancer['backend_lan']);
         self::assertTrue($balancer['listener_public']);
-        self::assertSame(['203.0.113.10' => null], $balancer['listener_ips']);
-        self::assertSame(['10.20.0.7' => 24, '2001:db8::8' => 64], $balancer['backend_ips']);
+        self::assertSame(['203.0.113.10'], $balancer['listener_ips']);
+        self::assertSame(['10.20.0.7', '2001:db8::8'], $balancer['backend_ips']);
     }
 
     public static function malformedProperties(): iterable

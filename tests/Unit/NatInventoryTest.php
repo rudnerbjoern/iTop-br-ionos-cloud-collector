@@ -56,7 +56,7 @@ final class NatInventoryTest extends TestCase
         self::assertSame([[
             'cloud_resource_id' => self::CLOUD, 'org_id' => 5, 'provider_resource_id' => self::GATEWAY,
             'name' => 'Edge', 'public_ips' => ['203.0.113.7'], 'lans' => [['provider_resource_id' => '7',
-                'addresses' => [['address' => '10.20.0.7', 'prefix_length' => 24], ['address' => '2001:db8::7', 'prefix_length' => 64]]]],
+                'addresses' => ['10.20.0.7', '2001:db8::7']]],
         ]], NatInventory::gateways(...$snapshot));
     }
 

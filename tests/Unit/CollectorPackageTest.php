@@ -59,6 +59,9 @@ final class CollectorPackageTest extends TestCase
             self::assertNotFalse($template, $path);
             self::assertSame('parameters', $template->getName(), $path);
             self::assertSame('604800', (string) $template->json_placeholders->full_load_interval);
+            self::assertSame('array', (string) $template->db_software_vendor_mapping['type']);
+            self::assertSame(['/^MariaDB$/MariaDB', '/^PostgreSQL$/PostgreSQL Global Development Group'],
+                array_map('strval', $template->xpath('db_software_vendor_mapping/pattern')));
             $ranks = [];
             foreach ($template->collectors_launch_sequence->collector as $stage) {
                 self::assertSame('yes', (string) $stage->enable);
@@ -76,7 +79,11 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosNlbBackendAddressCollector' => 25, 'BRIonosVpnIpsecGatewayCollector' => 26,
                 'BRIonosVpnWireGuardGatewayCollector' => 27, 'BRIonosVpnLanCollector' => 28,
                 'BRIonosVpnLanAddressCollector' => 29, 'BRIonosVpnInterfaceAddressCollector' => 30,
-                'BRIonosReservedIpv4StatusCollector' => 32,
+                'BRIonosDatabaseSoftwareCollector' => 31, 'BRIonosReservedIpv4StatusCollector' => 32,
+                'BRIonosMariaDbServiceCollector' => 33, 'BRIonosMariaDbServerCollector' => 34,
+                'BRIonosPostgreSqlServiceCollector' => 36, 'BRIonosPostgreSqlServerCollector' => 37,
+                'BRIonosPostgreSqlSchemaCollector' => 39,
+                'BRIonosMariaDbSchemaCollector' => 40,
             ], $ranks);
             $settings[$path] = array_keys((array) $template);
             foreach (['itop_login', 'itop_password', 'itop_token'] as $key) {

@@ -67,6 +67,8 @@ final class Run
      * @param bool $includeReservations Read contract IPv4 reservations for TeemIP synchronization.
      * @param bool $includeVolumes Read attached and detached volumes for their own CI source.
      * @param bool $includeAttachments Read the volume memberships of every observed server.
+     * @param bool $includeMariaDb Read the selected regional MariaDB cluster lists.
+     * @param bool $includePostgreSql Read selected PostgreSQL cluster lists.
      * @param array|null $selectedProducts Plans previously selected from the packaged resource catalog.
      * @return array<string,mixed> Snapshot including selection and completeness evidence.
      */
@@ -79,10 +81,13 @@ final class Run
         bool $includeReservations = false,
         bool $includeVolumes = false,
         bool $includeAttachments = false,
+        bool $includeMariaDb = false,
+        bool $includePostgreSql = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
-            $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments);
+            $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
+                $includeMariaDb, $includePostgreSql);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -105,7 +110,8 @@ final class Run
 
     /** Select the provider endpoints used by an enabled synchronization phase. */
     public static function syncProducts(array $products, bool $includeOs, bool $includeReservations = false,
-        bool $includeVolumes = false, bool $includeAttachments = false): array
+        bool $includeVolumes = false, bool $includeAttachments = false, bool $includeMariaDb = false,
+        bool $includePostgreSql = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
@@ -127,11 +133,19 @@ final class Run
         }
         $compute['resources'] = array_intersect_key($compute['resources'], array_flip($paths));
         $compute['resources'][VmInventory::TEMPLATE]['serverSync'] = true;
+        $databases = $includeMariaDb ? array_intersect_key($products, MariaDbInventory::PRODUCTS) : [];
+        if ($includePostgreSql) {
+            $databases += array_intersect_key($products, PostgreSqlInventory::PRODUCTS);
+        }
         $vpn = $products['vpn'] ?? null;
         $products = ['compute' => $compute];
         if ($vpn !== null) {
             $vpn['resources'] = array_intersect_key($vpn['resources'], array_flip(['/ipsecgateways', '/wireguardgateways']));
             $products['vpn'] = $vpn;
+        }
+        foreach ($databases as $product => $plan) {
+            $plan['resources'] = array_intersect_key($plan['resources'], [DatabaseClusterInventory::CLUSTERS => true]);
+            $products[$product] = $plan;
         }
         return $products;
     }

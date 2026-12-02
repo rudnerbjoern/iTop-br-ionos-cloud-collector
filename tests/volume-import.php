@@ -10,16 +10,6 @@ require_once __DIR__.'/vm-import.php';
 
 const VOLUME_LINK = 'lnkCloudBlockVolumeToVirtualMachine';
 
-/** Age a replica on the disposable target relative to the database clock. */
-function expireVolumeReplica(string $class, int $id, int $interval): void
-{
-    $replica = one('SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id', compact('class', 'id'));
-    $cutoff = \SynchroExecution::GetDataBaseCurrentDateTime();
-    $cutoff->modify('-'.($interval + 120).' seconds');
-    $replica->Set('status_last_seen', $cutoff->format('Y-m-d H:i:s'));
-    $replica->DBUpdate();
-}
-
 /** Return sorted external-key values from a native linked set on a freshly loaded CI. */
 function volumeReferences(string $class, int $id, string $list, string $column): array
 {
@@ -154,11 +144,11 @@ function verifyVolumeImport(string $dir, string $vdc, int $cloud): void
 
         setEndpoint($dir, $attachmentsA, []);
         setEndpoint($dir, $attachmentsB, [$disk]);
-        expireVolumeReplica(VOLUME_LINK, $oldLink, $interval);
+        expireFixtureReplica(VOLUME_LINK, $oldLink, $interval);
         runCollector($dir, true);
         $linkB = verifyVolumeAssignment($currentId, $vmB, $vmA);
 
-        expireVolumeReplica(VOLUME_LINK, $linkB, $interval);
+        expireFixtureReplica(VOLUME_LINK, $linkB, $interval);
         setEndpoint($dir, $servers, $machines, 200, 403);
         $failure = runCollector($dir, false);
         verify(str_contains($failure, $vdc) && verifyVolumeAssignment($currentId, $vmB, $vmA) === $linkB,
@@ -179,7 +169,7 @@ function verifyVolumeImport(string $dir, string $vdc, int $cloud): void
         runCollector($dir, true);
         $recovered = verifyVolumeAssignment($currentId, $vmA, $vmB);
 
-        expireVolumeReplica('CloudBlockVolume', $spareId, $interval);
+        expireFixtureReplica('CloudBlockVolume', $spareId, $interval);
         $machines[1] = vmServer($serverB, 'Block volume VM B', ['cores' => 6]);
         setEndpoint($dir, $servers, $machines);
         setEndpoint($dir, $volumes, [$disk, $detached], 200, 403);
@@ -192,14 +182,14 @@ function verifyVolumeImport(string $dir, string $vdc, int $cloud): void
 
         setEndpoint($dir, $volumes, [$disk, $detached]);
         setEndpoint($dir, $attachmentsA, []);
-        expireVolumeReplica(VOLUME_LINK, $recovered, $interval);
+        expireFixtureReplica(VOLUME_LINK, $recovered, $interval);
         runCollector($dir, true);
         verify(volumeReferences('CloudBlockVolume', $currentId, 'virtualmachines_list', 'virtualmachine_id') === []
             && MetaModel::GetObject('CloudBlockVolume', $currentId)->Get('status') === 'production',
             'A complete empty attachment inventory must remove the link while retaining its volume.');
 
         foreach ([$currentId, $spareId] as $id) {
-            expireVolumeReplica('CloudBlockVolume', $id, $interval);
+            expireFixtureReplica('CloudBlockVolume', $id, $interval);
         }
         setEndpoint($dir, $volumes, []);
         runCollector($dir, true);

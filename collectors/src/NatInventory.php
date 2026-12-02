@@ -40,7 +40,7 @@ final class NatInventory
                 $gateways[] = [
                     'cloud_resource_id' => $cloud, 'org_id' => $parent['org_id'],
                     'provider_resource_id' => strtolower($id), 'name' => $name,
-                    'public_ips' => array_column(self::addresses($attributes['publicIps'] ?? null, false), 'address'),
+                    'public_ips' => self::addresses($attributes['publicIps'] ?? null, false),
                     'lans' => self::attachments($attributes['lans'] ?? null, $lans[$cloud] ?? []),
                 ];
             }
@@ -48,7 +48,7 @@ final class NatInventory
         return $gateways;
     }
 
-    /** @return list<array{provider_resource_id:string,addresses:list<array>}> One attachment per private LAN in this Cloud. */
+    /** @return list<array{provider_resource_id:string,addresses:list<string>}> One attachment per private LAN in this Cloud. */
     private static function attachments(mixed $items, array $lanFlags): array
     {
         if (!is_array($items) || !array_is_list($items)) {
@@ -66,7 +66,7 @@ final class NatInventory
         return array_values($rows);
     }
 
-    /** @return list<array{address:string,prefix_length:?int}> Canonical hosts and their reported private prefix lengths. */
+    /** @return list<string> Canonical host addresses. */
     private static function addresses(mixed $values, bool $private): array
     {
         if (!is_array($values) || !array_is_list($values)) {
@@ -78,7 +78,7 @@ final class NatInventory
             if ($host === null || ($host['prefix'] !== null) !== $private || isset($rows[$host['address']])) {
                 throw new RuntimeException('A NAT gateway address has an invalid host, prefix or duplicate.');
             }
-            $rows[$host['address']] = ['address' => $host['address'], 'prefix_length' => $host['prefix']];
+            $rows[$host['address']] = $host['address'];
         }
         return array_values($rows);
     }

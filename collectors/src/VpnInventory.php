@@ -165,7 +165,7 @@ final class VpnInventory
         return array_values($gateways);
     }
 
-    /** @return array<string,int> Host literals with reported prefix lengths. */
+    /** @return list<string> Canonical host addresses. */
     private static function hosts(array $data, string $v4, string $v6, string $id): array
     {
         $hosts = [];
@@ -177,7 +177,7 @@ final class VpnInventory
             if (($ip['family'] ?? null) !== $family || $ip['prefix'] === null) {
                 throw new RuntimeException("Gateway $id has an invalid $field.");
             }
-            $hosts[$ip['address']] = $ip['prefix'];
+            $hosts[] = $ip['address'];
         }
         return $hosts;
     }
