@@ -70,7 +70,7 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
   TeemIP IPv4 and IPv6 hosts (8 and 9), NIC IPv4 and IPv6 links (10 and 11),
   block volumes (12), VM volume attachments (13), NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
   NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
-  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), and reserved IPv4 status (32).
+  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), and MariaDB initial databases (40).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
 - `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
@@ -82,13 +82,18 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
 ### Local acceptance import on port 8081
 
 Set the acceptance settings from `.env.example` in the checkout's ignored `.env`.
-Set `PREVIEW_BASE_PATH` to a Combodo Base 1.5.1 installation containing the current
-IONOS collector. Relative paths start at the checkout root. Use the loopback URL
+Set `PREVIEW_BASE_PATH` to the Combodo Base 1.5.1 installation used for the IONOS
+preview. Before each run the launcher copies the checkout's `collectors/` files
+and `VERSION` into that installation's `collectors/` directory.
+Relative paths start at the checkout root. Use the loopback URL
 of the acceptance instance. Enter the customer and provider organization IDs.
 An empty `IONOS_IP_ORG_ID` uses the customer for IP addresses. Supply either
 `ITOP_LOGIN` and `ITOP_PASSWORD`, or `ITOP_TOKEN` and its owner's login in
 `SYNCHRO_USER`. The launcher reads literal values from the file. Matching
 single or double quotes around a value are optional.
+
+The preview inherits `ionos_products` from the collector XML (default `all`).
+Set `IONOS_PRODUCTS` in `.env` only to override that selection for the preview.
 
 From the checkout root, this command starts a **live synchronization**:
 
@@ -258,7 +263,7 @@ different VPN accounts.
 The parent Cloud lists both gateway types and provides their location. Both
 types have a public IPv4 endpoint and connected LANs. IPsec gateways expose
 the IKE version. WireGuard gateways expose the listen port and their interface
-addresses. Each LAN attachment has its own host addresses and prefixes. With
+addresses. Each LAN attachment lists its host addresses. With
 TeemIP, link the private LAN and interface networks to the Cloud before import
 and ensure the customer's public endpoint can be resolved in IPAM.
 
@@ -285,11 +290,77 @@ new rows for that region and protocol. Other complete lists can refresh
 their objects. The run reports rejected scopes as errors. When iTop executes
 a shared source, it may retry pending replicas staged in an earlier run.
 
+### Database engine software
+
+MariaDB and PostgreSQL share one native `Software` catalog source. Each
+observed engine version is matched by name, version and vendor within the
+`DBServer` software type. Set `db_software_vendor_mapping` in the local XML
+parameters to match your catalog. It uses the same Base pattern syntax and
+first-match order as `os_family_mapping`. The shipped rules map MariaDB to
+`MariaDB` and PostgreSQL to `PostgreSQL Global Development Group`. An engine
+without a matching rule keeps its current software assignment.
+The software is created or adopted before the native DBServer import.
+
+An engine upgrade changes the software link on the affected server. An omitted
+version preserves its current link. The server displays the catalog entry's
+support date. Its status is initialized to `active` if empty and remains
+editable. The software license, path and business fields can be maintained
+locally. [Shared database model decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#managed-database-service)
+
+### Managed MariaDB services
+
+Select `compute,dbaas/mariadb` to synchronize MariaDB v2 alongside Compute.
+Add `mariadb-v1` to include regional v1 lists. With `ionos_products=all`,
+both generations are enabled. Set `ionos_api_bases` to limit the regional
+endpoints, including the Compute base for VDC and LAN discovery.
+
+Each cluster creates one `CloudDatabaseService` and one native `DBServer`.
+The service records the provider UUID, engine, regional provider location,
+reported database version, instance count and cluster DNS name. The provider
+owns the DNS name, LAN and host address. These optional fields appear together
+under **Network** on the service. The collector identifies the LAN by VDC and
+LAN number. With TeemIP, the shared host source uses `ionos_ip_org_id` and iTop
+resolves the reported host on the service. Without TeemIP, the service holds
+the host address as text. Missing or ambiguous observations preserve the last
+confirmed value for the affected field.
+
+A v1 and v2 observation with the same regional UUID describe one cluster.
+The collector uses v2 when both are complete. A failed cluster list stops collection before synchronization.
+The native source uses the vSphere VM status and disappearance policies.
+A v1 cluster endpoint returning HTTP 404 or 410 on the first page produces a
+warning when its regional v2 cluster list is complete.
+
+Both MariaDB and PostgreSQL services enter `production` when observed.
+After a complete inventory and expiry of `full_load_interval`, native iTop
+synchronization sets missing services to `obsolete`. A returning cluster UUID
+reactivates the same CI. Manually created services default to `implementation`.
+
+When v2 supplies `properties.credentials.database`, the collector creates or
+adopts that initial database in the native **DB schemas** tab of the cluster's
+`DBServer`. A match requires the same organization, server and name. The
+replica follows the cluster UUID and original database name, so a later manual
+rename survives repeat imports. Missing observations preserve existing schemas.
+Operators can document additional databases in the same tab.
+
+### Managed PostgreSQL services
+
+Select `compute,dbaas/psql` to synchronize PostgreSQL clusters with their LAN and host
+on the service. With an explicit `ionos_api_bases` list, include the Compute base
+and the desired regional PostgreSQL v2 bases. The collector authenticates to
+IONOS with its bearer token.
+
+Each observed cluster has one managed service and one native `DBServer`.
+When the cluster reports `properties.credentials.database`, the collector
+imports the reported database in the server's **DB schemas** tab. IONOS can
+report a different name after a later provisioning request. The cluster UUID
+keeps equal names on different servers separate. An omitted name preserves
+existing schemas. Additional databases can be documented
+manually on their server.
+
 ### NAT gateway inventory
 
 Open a NAT gateway to see its public addresses and private LAN attachments.
-Each attachment lists the gateway’s private host addresses and their reported
-prefix lengths. Source NAT rules and flow log settings remain in the inventory
+Each attachment lists the gateway’s private host addresses. Source NAT rules and flow log settings remain in the inventory
 report. This import uses the existing customer, provider and contract settings.
 
 iTop matches each gateway within its Cloud, each LAN attachment within its gateway,
@@ -302,9 +373,7 @@ to the TeemIP host imported by the IPv4 or IPv6 source. The IPv4 host and its ga
 ### Network load balancer inventory
 
 Open **Network load balancers** on the Cloud. The load balancer shows its
-listener and backend LANs and the host addresses on each LAN. The backend
-list holds the load balancer's own host addresses and their reported prefix
-lengths. Each of the three sources updates a unique existing match and keeps the
+listener and backend LANs and the host addresses on each LAN. Each of the three sources updates a unique existing match and keeps the
 same CI across imports. Missing balancers and assignments stay in the CMDB.
 
 The optional TeemIP bridge resolves private listener and backend hosts in

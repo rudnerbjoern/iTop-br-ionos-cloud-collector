@@ -137,7 +137,7 @@ final class Ipv4Reservations
         }
         foreach ($balancers as $balancer) {
             if ($balancer['listener_public']) {
-                foreach (array_keys($balancer['listener_ips']) as $ip) {
+                foreach ($balancer['listener_ips'] as $ip) {
                     $used[$ip] = true;
                 }
             }

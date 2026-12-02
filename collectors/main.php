@@ -73,6 +73,9 @@ if ($collectOnly) {
 require_once __DIR__ . '/src/VdcSync.php';
 require_once __DIR__ . '/src/VdcCollector.php';
 require_once __DIR__ . '/src/LanSync.php';
+require_once __DIR__ . '/src/MariaDbInventory.php';
+require_once __DIR__ . '/src/PostgreSqlInventory.php';
+require_once __DIR__ . '/src/ManagedDatabaseCollectors.php';
 require_once __DIR__ . '/src/LanCollector.php';
 require_once __DIR__ . '/src/VolumeCollectors.php';
 require_once __DIR__ . '/src/VdcIpv6BlockCollector.php';
@@ -139,8 +142,10 @@ $vdcs = $lans = $gateways = $balancers = [];
 $servers = $serverErrors = [];
 $vpnGateways = $vpnErrors = [];
 require_once __DIR__ . '/src/IonosCollectionPlan.php';
-$products = $configureOnly ? [] : Run::selectedProducts($config);
+$products = Run::selectedProducts($config);
 IonosCollectionPlan::$useVpn = $configureOnly || isset($products['vpn']);
+IonosCollectionPlan::$useMariaDb = isset($products['dbaas/mariadb']) || isset($products['mariadb-v1']);
+IonosCollectionPlan::$usePostgreSql = (bool) array_intersect_key($products, PostgreSqlInventory::PRODUCTS);
 IonosCollectionPlan::$useIpam = $capabilities['ipam'];
 IonosCollectionPlan::$useIpv6 = $capabilities['ipv6'];
 Orchestrator::UseCollectionPlan(IonosCollectionPlan::class);
@@ -152,12 +157,17 @@ $reservationsEnabled = $capabilities['ipam'] && ($enabled['BRIonosReservedIpv4St
 $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $volumes = $attachments = $reservations = [];
+$mariaDbServices = $postgreSqlServices = $databaseErrors = [];
+$reportDatabaseError = static function (string $error) use (&$databaseErrors): void {
+    $databaseErrors[] = $error;
+};
 $volumeError = $attachmentError = null;
 $resolveCloud = static fn (string $uuid): int => $resolver->cloud($provider, $org, $uuid);
 if (!$configureOnly) {
     $report = Run::read(APPROOT, $config, syncOnly: true, includeOs: $familyEnabled,
         selectedProducts: $products, includeReservations: $reservationsEnabled,
-        includeVolumes: $volumesEnabled, includeAttachments: $attachmentsEnabled);
+        includeVolumes: $volumesEnabled, includeAttachments: $attachmentsEnabled, includeMariaDb: $plan->hasMariaDbSources,
+        includePostgreSql: $plan->hasPostgreSqlSources);
     if ($reservationsEnabled) {
         foreach ($report['scopes'] as $scope) {
             if ($scope['product'] === 'compute' && $scope['template'] === Ipv4Reservations::TEMPLATE && !$scope['complete']) {
@@ -201,6 +211,14 @@ if (!$configureOnly) {
     $lans = LanSync::rows($compute, $vdcs);
     $gateways = NatInventory::gateways($compute, $vdcs);
     $balancers = NlbInventory::loadBalancers($compute, $vdcs, $lans);
+    $databaseLans = ($enabled['BRIonosLanCollector'] ?? 'no') === 'yes' ? $lans : null;
+    $reportDatabaseWarning = static fn (string $warning) => Utils::Log(LOG_WARNING, $warning);
+    if ($plan->hasMariaDbSources) {
+        $mariaDbServices = MariaDbInventory::snapshot($report, $reportDatabaseError, $reportDatabaseWarning, $databaseLans);
+    }
+    if ($plan->hasPostgreSqlSources) {
+        $postgreSqlServices = PostgreSqlInventory::snapshot($report, $reportDatabaseError, $reportDatabaseWarning, $databaseLans);
+    }
 }
 VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope");
 LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
@@ -249,10 +267,31 @@ if ($plan->lastVpnSource !== null) {
     VpnTargetScopes::configure($vpnGateways, $org, $provider, $capabilities['ipam'], $capabilities['ipv6'], $enabled);
     VpnSources::reportErrorsAfter($plan->lastVpnSource, $vpnErrors);
 }
+if ($plan->lastDatabaseSource !== null && ($enabled['BRIonosDatabaseSoftwareCollector'] ?? 'no') === 'yes') {
+    $vendorMapping = new \MappingTable('db_software_vendor_mapping');
+    \BRIonosDatabaseSoftwareCollector::setContext(array_merge($mariaDbServices, $postgreSqlServices), $vendorMapping->MapValue(...),
+        "IONOS database software - $sourceScope");
+}
+$databaseNetwork = $enabled;
+if (!$capabilities['ipv6']) {
+    $databaseNetwork['BRIonosNatIpv6Collector'] = 'no';
+}
+if ($plan->hasMariaDbSources) {
+    MariaDbSources::setContext($mariaDbServices, $sourceScope, $org, $provider, $capabilities['ipam'], $ipOrg, $databaseNetwork);
+}
+if ($plan->hasPostgreSqlSources) {
+    PostgreSqlSources::setContext($postgreSqlServices, $sourceScope, $org, $provider, $capabilities['ipam'], $ipOrg, $databaseNetwork);
+}
+if ($plan->lastDatabaseSource !== null) {
+    ManagedDatabaseSources::reportErrorsAfter($plan->lastDatabaseSource, $databaseErrors);
+}
 if ($capabilities['ipam']) {
     if ($reservations !== []) {
         $reservations = Ipv4Reservations::withNetworkUsage($reservations, $nics, $gateways, $balancers, $report['scopes']);
     }
     NetworkIpSources::setContext($gateways, $balancers, $sourceScope, $org, $provider, $ipOrg, $resolver->organizationName($ipOrg), $capabilities['ipv6'], $enabled,
-        $vpnGateways, $nicSync, $reservations);
+        $vpnGateways, $nicSync, $reservations, array_merge(
+            ($enabled['BRIonosMariaDbServiceCollector'] ?? 'no') === 'yes' ? $mariaDbServices : [],
+            ($enabled['BRIonosPostgreSqlServiceCollector'] ?? 'no') === 'yes' ? $postgreSqlServices : []
+        ));
 }

@@ -23,8 +23,8 @@ final class ReservedIpv4UsageTest extends TestCase
         ];
         $gateways = [['public_ips' => ['192.0.2.2']]];
         $balancers = [
-            ['listener_public' => true, 'listener_ips' => ['192.0.2.3' => null]],
-            ['listener_public' => false, 'listener_ips' => ['192.0.2.5' => null]],
+            ['listener_public' => true, 'listener_ips' => ['192.0.2.3']],
+            ['listener_public' => false, 'listener_ips' => ['192.0.2.5']],
         ];
         $vpn = [['product' => 'vpn', 'template' => '/ipsecgateways', 'complete' => true,
             'items' => [['attributes' => ['gatewayIP' => '192.0.2.4']]]]];

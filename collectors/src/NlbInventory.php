@@ -59,7 +59,7 @@ final class NlbInventory
         return (string) $id;
     }
 
-    /** @return array<string,?int> Canonical hosts mapped to their reported prefix lengths. */
+    /** @return list<string> Canonical host addresses. */
     private static function addresses(mixed $values, bool $withPrefix): array
     {
         if (!is_array($values) || !array_is_list($values)) {
@@ -72,8 +72,8 @@ final class NlbInventory
                 || array_key_exists($host['address'], $addresses)) {
                 throw new RuntimeException('A network load balancer has an invalid or duplicate host address or prefix.');
             }
-            $addresses[$host['address']] = $host['prefix'];
+            $addresses[$host['address']] = $host['address'];
         }
-        return $addresses;
+        return array_values($addresses);
     }
 }

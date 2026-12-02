@@ -28,12 +28,11 @@ namespace BR\IonosCloud\Collector {
                 if ($ipam) {
                     $listenerKey .= $balancer['listener_public'] ? '/public' : '/private';
                 }
-                foreach (array_keys($balancer['listener_ips']) as $host) {
+                foreach ($balancer['listener_ips'] as $host) {
                     $listeners[] = ['primary_key' => "$listenerKey/$host", 'load_balancer_id' => $listenerKey, $addressField => $host];
                 }
-                foreach ($balancer['backend_ips'] as $host => $prefix) {
-                    $backends[] = ['primary_key' => "$key/$host", 'load_balancer_id' => $key, $addressField => $host,
-                        'prefix_length' => $prefix];
+                foreach ($balancer['backend_ips'] as $host) {
+                    $backends[] = ['primary_key' => "$key/$host", 'load_balancer_id' => $key, $addressField => $host];
                 }
             }
             BRIonosNlbCollector::configure($rows, "IONOS network load balancers - $scope", $org, $provider, $ipam);
@@ -54,7 +53,7 @@ namespace BR\IonosCloud\Collector {
                 $row['backend_lan_id'] = $this->lan($cloud, $row['backend_lan_id']);
                 return;
             }
-            $private = isset($row['prefix_length']) || ($path[2] ?? '') === 'private';
+            $private = static::class === BRIonosNlbBackendAddressCollector::class || ($path[2] ?? '') === 'private';
             $row['load_balancer_id'] = $this->resource('CloudNetworkLoadBalancer', $cloud, $path[1]);
             $this->resolveHost($row, $cloud, $private);
         }
@@ -80,7 +79,7 @@ namespace {
         protected const IDENTITY = 'address';
     }
 
-    /** Native backend address and prefix assignment source. */
+    /** Native backend address assignment source. */
     final class BRIonosNlbBackendAddressCollector extends NlbCollector
     {
         protected const DEFINITION = 'NlbBackendAddressCollector';

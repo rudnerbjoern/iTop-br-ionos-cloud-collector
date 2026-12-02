@@ -97,11 +97,10 @@ gateways, LAN attachments, public addresses and LAN-side addresses respectively.
 | ------------------------------ | ----------------------------------------- | ------------------------------------- |
 | `CloudNatGateway`              | Cloud, customer and gateway UUID          | Gateway name and provider resource ID |
 | `CloudNatGatewayLan`           | Gateway and private Cloud LAN             | `lans[].id` in the gateway’s VDC      |
-| `CloudNatGatewayLanAddress`    | LAN attachment and canonical host address | `gatewayIps[]` host and prefix length |
+| `CloudNatGatewayLanAddress`    | LAN attachment and canonical host address | `gatewayIps[]` host address           |
 | `CloudNatGatewayPublicAddress` | Gateway and canonical host address        | `publicIps[]` host                    |
 
-A rename updates the existing gateway. A changed private prefix updates the
-existing assignment. A reported private IP belongs to its LAN attachment even
+A rename updates the existing gateway. A change to the CIDR mask alone keeps the existing host assignment. A reported private IP belongs to its LAN attachment even
 when another VDC uses the same address or LAN number.
 
 The source scope includes the customer, provider and optional contract. Each row
@@ -114,8 +113,7 @@ including after a complete empty list. Unrelated manual records remain in place.
 Without TeemIP the assignment key uses the canonical host in `address`.
 The bridge replaces that field with the required `ipaddress_id`. The IPv4 and
 IPv6 sources synchronize TeemIP hosts before the assignments resolve their
-references. A private IPv4 host may have no subnet. When the source supplies a private subnet, the Cloud must link to the subnet or its parent block. The prefix reported by IONOS belongs
-to the assignment. TeemIP uses its own subnet prefix for membership.
+references. A private IPv4 host may have no subnet. When the source supplies a private subnet, the Cloud must link to the subnet or its parent block. TeemIP determines membership from its subnet mask.
 
 ## Network load balancer reconciliation
 
@@ -127,7 +125,7 @@ resolve within the owning VDC and customer.
 | ----------------------------------------- | ---------------------------- | --------------------------------------- |
 | `CloudNetworkLoadBalancer`                | Cloud, customer and UUID     | `name`, `listenerLan`, `targetLan`      |
 | `CloudNetworkLoadBalancerListenerAddress` | Load balancer and host       | `ips[]`                                 |
-| `CloudNetworkLoadBalancerBackendAddress`  | Load balancer and host       | `lbPrivateIps[]` host and prefix length |
+| `CloudNetworkLoadBalancerBackendAddress`  | Load balancer and host       | `lbPrivateIps[]` host address           |
 
 Three native synchronization sources import the balancer, its listener addresses
 and its backend addresses. Each source creates a missing CI, updates a unique
@@ -190,9 +188,7 @@ The following mappings are candidates for future sources. The current collector 
 
 ### Other managed services
 
-These are modeling candidates for observations in the resource catalog. No synchronization sources are registered for these services.
-
-- **Databases.** `DBServer` is a `SoftwareInstance` with a required host. `DatabaseSchema` has a required `dbserver_id`. These are possible targets for software discovered on a known system and a database owned by that server. A managed database cluster with an opaque backing host remains a cluster observation. A database engine version can enrich a matching object without inventing a server. [Configuration management model][core]
+- **Databases.** `DBServer` is a `SoftwareInstance` with a required host. `DatabaseSchema` has a required `dbserver_id`. MariaDB and PostgreSQL synchronize one `CloudDatabaseService` per regional cluster UUID within the configured account and one logical `DBServer` hosted on that service. The IONOS service fields record the observed database version and instance count. Each DBServer references the native catalog entry for its engine, version and configured software vendor. The catalog supplies the displayed end-of-support date. The server status is initialized to active. The native service source sets the optional LAN (resolved within its VDC) and one host address directly on the service. TeemIP installations reference a shared IP address. Other installations store the host literal. See the [managed database decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#managed-database-service). The regional PostgreSQL and MariaDB v2 cluster responses can supply the provisioned database name for a native schema under that cluster's server. Missing names preserve existing schemas. Operators can document additional databases under either engine and can rename an imported MariaDB schema. The neutral `dns_name` on the service records the provider's reported cluster endpoint. [Configuration management model][core]
 - **DNS, circuits and networks.** TeemIP `Domain` is a candidate for a customer-owned DNS domain. A hosted secondary zone or DNS record is a different entity from domain registration. TeemIP `WANLink` can describe a validated carrier circuit and `VRF` a verified routing context. A service product name, VPN endpoint or private LAN alone cannot substantiate those relationships. [TeemIP network model][network]
 - **Other resource families.** Observe the service instance or configuration with its native IONOS identity for certificates, distributions, scaling groups, backups, pipelines, topics and gateways. Reference catalogs such as versions, regions and model offerings are useful for enrichment. A product-specific CI proposal needs a defined lifecycle, owner, relationship and intended CMDB use. [Resource catalog](resource-catalog.md)
 

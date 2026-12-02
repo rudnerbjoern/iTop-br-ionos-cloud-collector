@@ -35,6 +35,22 @@ The IPv6 allocation scenarios cover prefix changes, explicit release and
 preservation of manually assigned IP objects, including a manual link to the exact reported block.
 Use `-Variant Both -AllocationOnly` to run the focused allocation scenarios with and without TeemIP.
 
+Use `-Variant Both -MariaDbOnly` to exercise the service, database engine, schema
+and direct service endpoint imports against synthetic regional MariaDB v1 and v2 endpoints. It checks
+DNS changes, missing values, host placement with TeemIP and partial coverage.
+Database fixtures also exercise shared Software entries, upgrades, missing
+versions and retention of a manually inactivated database server. Service
+lifecycle checks cover partial inventory, replica expiry, a complete empty
+inventory and reactivation of the same CI after its UUID returns.
+Two clusters report the same initial database. The test verifies independent
+identities, adoption of a manually documented schema, and preservation of its
+manual rename when the initial name is replayed or omitted.
+
+Use `-Variant Both -PostgreSqlOnly` to verify regional PostgreSQL v2 together
+with MariaDB. Two clusters report the same database name. The native Base
+run checks independent schema and parent IDs, replay, service LANs and host addresses and
+preservation of existing schemas when a cluster omits or changes the name.
+
 Use `-Variant Bare -LanOnly` to run the LAN lifecycle fixture. It checks
 that a failed listing preserves the inventory and that a complete empty
 listing retires an expired LAN while retaining its NAT gateway attachment.
@@ -45,7 +61,7 @@ manual LAN keeps its default `implementation` status without acquiring a replica
 The NAT fixtures in [nat-import.php](nat-import.php) create a gateway with
 two public addresses and the private host `192.0.2.33/25` on LAN 1. Repeated
 imports check native replica keys, adoption of a matching reservation, renames,
-prefix changes and retention of unrelated manual assignments. With TeemIP,
+stable host identities after changes to provider CIDRs, and retention of unrelated manual assignments. With TeemIP,
 they also check creation and reuse of scoped IPv4 and IPv6 hosts. A denied
 NAT list must leave the previous inventory intact. A complete empty list
 retains gateways and assignments according to the native source policy.
@@ -64,7 +80,7 @@ after its Cloud prerequisites.
 
 The same [network load balancer fixture](nlb-import.php) runs in the `Bare`
 and `Bridge` variants. It checks adoption of existing CIs, independent replicas
-for identical load balancer IDs in two VDCs, LAN roles, renames, prefix updates
+for identical load balancer IDs in two VDCs, LAN roles, renames, changes to provider CIDRs
 and retention of omitted assignments and unrelated manual rows. A failed fetch
 must preserve both VDC inventories. With TeemIP, it exercises IPv4 and IPv6
 hosts and a public address shared with a NAT gateway.
@@ -74,8 +90,8 @@ for offline checks.
 
 The [VPN fixture](vpn-import.php) runs the regional HTTPS lists against the
 installed iTop target in the same two variants. It checks the IPsec and WireGuard
-source classes, reservation adoption, public endpoints, LAN-side addresses and
-prefixes, WireGuard interface addresses and VDC-scoped replica keys. Repeated
+source classes, reservation adoption, public endpoints, LAN-side hosts,
+WireGuard interface addresses and VDC-scoped replica keys. Repeated
 imports exercise regional and protocol failures, a rename and retention of missing and manual entries. It simulates a second-page failure and
 an unresolved LAN while a complete list for the other protocol reconciles.
 Use `-Variant Both -VpnOnly` for both Docker targets, and `composer test -- --filter Vpn` for focused offline checks.

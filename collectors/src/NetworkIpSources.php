@@ -17,6 +17,8 @@ namespace BR\IonosCloud\Collector {
     {
         /** @var array<string,array<string,true>> Regional VPN collections requesting a host absent from NAT/NLB inventory. */
         private static array $vpnOnly = [];
+        /** Hosts requested solely by a database connection can fail placement independently of the service. */
+        private static array $databaseOnly = [];
         private static NicSync $nics;
         private static int $ipOrg;
         /** @var array<string,string> Reservation UUID indexed by its public IPv4 address. */
@@ -29,11 +31,12 @@ namespace BR\IonosCloud\Collector {
          * @param array<string,string> $enabled Configured launch flags by collector name.
          * @param int $customerOrg Owner of the Cloud used for private network placement.
          * @param int $ipOrg TeemIP address and subnet owner for both address families.
+         * @param list<array> $databaseServices Observed database services with a scoped host address.
          * @param array $reservations Validated reservation blocks with tri-state usage by canonical public IPv4.
          */
         public static function setContext(
             array $gateways, array $balancers, string $sourceScope, int $customerOrg, int $provider, int $ipOrg, string $ipOrgName,
-            bool $ipv6, array $enabled, array $vpnGateways, NicSync $nics, array $reservations = []
+            bool $ipv6, array $enabled, array $vpnGateways, NicSync $nics, array $reservations = [], array $databaseServices = []
         ): void {
             self::$nics = $nics;
             self::$ipOrg = $ipOrg;
@@ -44,7 +47,7 @@ namespace BR\IonosCloud\Collector {
                 }
                 foreach ($gateway['lans'] as $lan) {
                     foreach ($lan['addresses'] as $address) {
-                        self::add($hosts, $gateway['cloud_resource_id'], $address['address'], $ipOrg);
+                        self::add($hosts, $gateway['cloud_resource_id'], $address, $ipOrg);
                     }
                 }
             }
@@ -52,12 +55,12 @@ namespace BR\IonosCloud\Collector {
                 $cloud = $balancer['cloud_resource_id'];
                 if (($enabled['BRIonosNlbListenerAddressCollector'] ?? 'no') === 'yes') {
                     $scope = $balancer['listener_public'] ? 'public' : $cloud;
-                    foreach (array_keys($balancer['listener_ips']) as $host) {
+                    foreach ($balancer['listener_ips'] as $host) {
                         self::add($hosts, $scope, $host, $ipOrg);
                     }
                 }
                 if (($enabled['BRIonosNlbBackendAddressCollector'] ?? 'no') === 'yes') {
-                    foreach (array_keys($balancer['backend_ips']) as $host) {
+                    foreach ($balancer['backend_ips'] as $host) {
                         self::add($hosts, $cloud, $host, $ipOrg);
                     }
                 }
@@ -76,6 +79,25 @@ namespace BR\IonosCloud\Collector {
                         self::add($hosts, $scope, $ip, $ipOrg);
                     }
                 }
+            }
+            self::$databaseOnly = [];
+            foreach ($databaseServices as $service) {
+                $connection = $service['connection'];
+                $host = $connection['address'] ?? null;
+                if ($host === null || $connection['cloud_id'] === null) {
+                    continue;
+                }
+                $family = str_contains($host, ':') ? 6 : 4;
+                if ($family === 6 && !$ipv6) {
+                    continue;
+                }
+                $scope = $connection['cloud_id'];
+                $key = "$scope/$host";
+                if (!isset($hosts[$family][$key])) {
+                    self::$databaseOnly[$key] = true;
+                    self::add($hosts, $scope, $host, $ipOrg);
+                }
+                unset(self::$vpnOnly[$key]);
             }
             self::$reservations = [];
             $usage = [];
@@ -96,6 +118,12 @@ namespace BR\IonosCloud\Collector {
             if ($ipv6) {
                 \BRIonosNatIpv6Collector::setContext(array_values($hosts[6]), "IONOS NAT IPv6 addresses - $sourceScope", $customerOrg, $provider, $ipOrg, $ipOrgName);
             }
+        }
+
+        /** Whether a host has only managed database connections as consumers in the network snapshot. */
+        public static function databaseOnly(string $key): bool
+        {
+            return isset(self::$databaseOnly[$key]);
         }
 
         /** Return the owning block for placement diagnostics and final status reconciliation. */
@@ -281,10 +309,13 @@ namespace BR\IonosCloud\Collector {
             $subnet = $this->nicSubnets[$key] ?? null;
             if ($subnet === null) {
                 $private = $scope !== 'public';
-                $cloudId = $private ? ($this->clouds[$scope] ??= NetworkLookup::cloud(self::$customerOrg, self::$provider, $scope)) : 0;
                 try {
+                    $cloudId = $private ? ($this->clouds[$scope] ??= NetworkLookup::cloud(self::$customerOrg, self::$provider, $scope)) : 0;
                     $subnet = NetworkIpSources::subnetId($cloudId, $ip, $private);
                 } catch (RuntimeException $error) {
+                    if (NetworkIpSources::databaseOnly($key)) {
+                        throw new IgnoredRowException("Cannot place MariaDB host $ip in Cloud $scope. " . $error->getMessage());
+                    }
                     $block = NetworkIpSources::reservation($scope, $ip);
                     if ($block === null) {
                         throw $error;

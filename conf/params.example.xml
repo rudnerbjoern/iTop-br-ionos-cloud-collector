@@ -75,6 +75,11 @@
         <pattern>/^(?:debian|alma(?:[ _-]?linux)?|rocky(?:[ _-]?linux)?|red[ _-]?hat(?:[ _-]+enterprise[ _-]+linux)?|rhel|oracle[ _-]?linux|sles|suse[ _-]+linux[ _-]+enterprise[ _-]+server)[ :_-]+([0-9]+(?:\.[0-9]+)*)(?:$|[ _-])/%2$s</pattern>
         <pattern>/^(?:microsoft[ _-]+)?windows(?:[ _-]+server)?[ :_-]*(20[0-9]{2}|10|11)(?:$|[ ._-])/%2$s</pattern>
     </os_version_mapping>
+    <!-- Map the observed engine name to the vendor in the native Software catalog. -->
+    <db_software_vendor_mapping type="array">
+        <pattern>/^MariaDB$/MariaDB</pattern>
+        <pattern>/^PostgreSQL$/PostgreSQL Global Development Group</pattern>
+    </db_software_vendor_mapping>
 
     <!-- The TeemIP host phase runs only on targets with the cloud IPAM bridge. -->
     <collectors_launch_sequence type="array">
@@ -209,9 +214,44 @@
             <rank>30</rank>
         </collector>
         <collector>
+            <name>BRIonosDatabaseSoftwareCollector</name>
+            <enable>yes</enable>
+            <rank>31</rank>
+        </collector>
+        <collector>
             <name>BRIonosReservedIpv4StatusCollector</name>
             <enable>yes</enable>
             <rank>32</rank>
+        </collector>
+        <collector>
+            <name>BRIonosMariaDbServiceCollector</name>
+            <enable>yes</enable>
+            <rank>33</rank>
+        </collector>
+        <collector>
+            <name>BRIonosMariaDbServerCollector</name>
+            <enable>yes</enable>
+            <rank>34</rank>
+        </collector>
+        <collector>
+            <name>BRIonosPostgreSqlServiceCollector</name>
+            <enable>yes</enable>
+            <rank>36</rank>
+        </collector>
+        <collector>
+            <name>BRIonosPostgreSqlServerCollector</name>
+            <enable>yes</enable>
+            <rank>37</rank>
+        </collector>
+        <collector>
+            <name>BRIonosPostgreSqlSchemaCollector</name>
+            <enable>yes</enable>
+            <rank>39</rank>
+        </collector>
+        <collector>
+            <name>BRIonosMariaDbSchemaCollector</name>
+            <enable>yes</enable>
+            <rank>40</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>

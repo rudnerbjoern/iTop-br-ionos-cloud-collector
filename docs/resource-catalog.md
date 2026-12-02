@@ -2,7 +2,7 @@
 
 Use this catalog to identify IONOS Cloud products, their inventory interfaces and candidate objects for the CMDB. A product being available in the catalog does not establish that the customer owns an instance. Account-specific evidence belongs in the local inventory report.
 
-The scope is the IONOS CLOUD enterprise platform documented in the product guides and Developer Reference. The November 2026 source review includes both documented database API generations and their regional migration status. It covers platform components, customer resources and provider catalogs at the resource-type level. Retail hosting plans and domain registration belong to other IONOS product catalogs. [IONOS Cloud product guides][products] · [Service catalog][services] · [Developer Reference][reference]
+The scope is the IONOS CLOUD enterprise platform documented in the product guides and Developer Reference. It covers platform components, customer resources and provider catalogs at the resource-type level. Retail hosting plans and domain registration belong to other IONOS product catalogs. [IONOS Cloud product guides][products] · [Service catalog][services] · [Developer Reference][reference]
 
 ## How to read coverage
 
@@ -17,9 +17,9 @@ The [executable catalog](../collectors/resources.json) enumerates concrete HTTPS
 
 The following groups describe the regional coverage of the checked-in read plan. A hostname identifies the service control plane. A resource's actual placement comes from its own attributes or a related location record. Control planes serving several regions can therefore return resources from outside the hostname's region.
 
-- **Central endpoints** serve the Cloud API v6, the container registry, VM Auto Scaling, Object Storage management and the v1 MongoDB and PostgreSQL APIs. The response or provider location catalog supplies location context.
+- **Central endpoints** serve the Cloud API v6, the container registry, VM Auto Scaling and Object Storage management. The response or provider location catalog supplies location context.
 - **Single listed regional endpoints** are `de-fra` for CDN, DNS and Certificate Manager, and `de-txl` for AI Model Hub and the SDK's API Gateway endpoint.
-- **Nine listed endpoint regions** are `de-fra`, `de-txl`, `es-vit`, `fr-par`, `gb-bhx`, `gb-lhr`, `us-ewr`, `us-las` and `us-mci` for In-Memory DB v1 and v2, MariaDB v2, PostgreSQL v2, Event Streams, Logging, Monitoring, Tracing and VPN.
+- **Nine listed endpoint regions** are `de-fra`, `de-txl`, `es-vit`, `fr-par`, `gb-bhx`, `gb-lhr`, `us-ewr`, `us-las` and `us-mci` for In-Memory DB v2, MariaDB v2, PostgreSQL v2, Event Streams, Logging, Monitoring, Tracing and VPN.
 - **Eight listed endpoint regions** for NFS and MariaDB v1 are `de-fra`, `de-txl`, `es-vit`, `fr-par`, `gb-lhr`, `us-ewr`, `us-las` and `us-mci`.
 - **Seven listed endpoint regions** for MongoDB v2 are `de-fra`, `es-vit`, `fr-par`, `gb-bhx`, `gb-lhr`, `us-ewr` and `us-mci`. [Product reference][reference] · [Endpoint declarations](../collectors/resources.json)
 
@@ -61,10 +61,10 @@ The following groups describe the regional coverage of the checked-in read plan.
 
 Database endpoints are versioned separately for each engine. v1 and v2 results can overlap. Keep source version, service endpoint, region and provider identity until the operator can establish which records describe the same resource. Several APIs return backup locations, software versions or instance templates alongside customer resources. [Database products][db]
 
-- **PostgreSQL.** v2 collects regional clusters, backups, backup locations and supported versions. The v1 adapter reads clusters, their databases and cluster backups from the v1 API. Individual database contents, credentials and database roles are outside inventory. [PostgreSQL v1][pg1] · [PostgreSQL v2][pg2]
+- **PostgreSQL.** v2 collects regional clusters, backups, backup locations and supported versions. A cluster can report the database name from provisioning. The collector projects only that name from the credentials object. [PostgreSQL v2][pg2]
 - **MariaDB.** v2 collects regional clusters, backups, backup locations and supported versions. The v1 adapter lists regional clusters and backups. [MariaDB v1][maria1] · [MariaDB v2][maria2]
-- **MongoDB.** v2 collects regional clusters, snapshots, instance templates, snapshot locations and versions. The v1 adapter inventories clusters exposed through the legacy API. IONOS completed the Frankfurt migration on November 25, 2026. It directs management requests for that region to `https://mongodb.de-fra.ionos.com/v2`. A v1 HTTP 404 or 410 cannot establish an empty customer inventory. [MongoDB v1][mongo1] · [MongoDB v2][mongo2] · [Frankfurt migration][frankfurt]
-- **In-Memory DB.** v2 collects clusters, snapshots, supported versions and snapshot locations. v1 inventories replica sets, snapshots and their restores. A restore is operational evidence attached to its snapshot. [In-Memory DB v1][memory1] · [In-Memory DB v2][memory2]
+- **MongoDB.** The collector uses bearer-token authentication against the selected regional v2 endpoints to inventory clusters, snapshots, instance templates, snapshot locations and versions. [MongoDB v2][mongo2]
+- **In-Memory DB.** The regional v2 API provides Valkey clusters, snapshots, supported versions and snapshot locations for the inventory report. [In-Memory DB v2][memory2]
 - **Event Streams for Apache Kafka.** The regional service exposes clusters and topics. A topic belongs to its cluster. Producing or consuming messages is unnecessary for inventory. [Event Streams][kafka]
 
 ## Observability, AI and platform services
@@ -116,15 +116,11 @@ For required CMDB modules, relationship constraints and incomplete-result handli
 [openshift]: https://docs.ionos.com/cloud/containers/red-hat-openshift.md
 [rancher]: https://docs.ionos.com/cloud/containers/suse-rancher.md
 [db]: https://docs.ionos.com/cloud/databases/databases.md
-[pg1]: https://docs.ionos.com/cloud/api-reference/databases/postgresql.md
 [pg2]: https://docs.ionos.com/cloud/api-reference/databases/postgresql-v2.md
 [maria1]: https://docs.ionos.com/cloud/api-reference/databases/mariadb.md
 [maria2]: https://docs.ionos.com/cloud/api-reference/databases/v2-1.md
-[mongo1]: https://docs.ionos.com/cloud/api-reference/databases/mongodb.md
 [mongo2]: https://docs.ionos.com/cloud/api-reference/databases/v2-2.md
-[frankfurt]: https://status.ionos.cloud/incidents/9f7yltcb5zbx
-[memory1]: https://docs.ionos.com/cloud/api-reference/databases/in-memory-db.md
-[memory2]: https://docs.ionos.com/cloud/api-reference/databases/v2.md
+[memory2]: https://api.ionos.com/docs/in-memory-db/v2/
 [kafka]: https://docs.ionos.com/cloud/data-analytics/kafka.md
 [observe]: https://docs.ionos.com/cloud/observability/observability.md
 [tracing]: https://docs.ionos.com/cloud/api-reference/observability/tracing-service.md

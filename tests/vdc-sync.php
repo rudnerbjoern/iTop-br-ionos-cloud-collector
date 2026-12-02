@@ -23,6 +23,16 @@ function verify(bool $ok, string $message): void
     }
 }
 
+/** Age a replica on the disposable target relative to the database clock. */
+function expireFixtureReplica(string $class, int $id, int $interval): void
+{
+    $replica = one('SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id', compact('class', 'id'));
+    $cutoff = \SynchroExecution::GetDataBaseCurrentDateTime();
+    $cutoff->modify('-'.($interval + 120).' seconds');
+    $replica->Set('status_last_seen', $cutoff->format('Y-m-d H:i:s'));
+    $replica->DBUpdate();
+}
+
 /** Verify the source binding and stable provider key in iTop's native replica table. */
 function verifyNativeReplica(string $class, int $id, string $expectedKey): void
 {
@@ -72,14 +82,27 @@ function serveIonos(string $directory): void
         if (is_file("$directory/volume-requests")) {
             file_put_contents("$directory/volume-requests", "$path $offset\n", FILE_APPEND);
         }
+        if (str_starts_with($host, 'mariadb.') && is_file("$directory/mariadb-requests")) {
+            file_put_contents("$directory/mariadb-requests", "$host$path $offset\n", FILE_APPEND);
+        }
         if ($path === '/ipblocks' && is_file("$directory/reservation-offsets")) {
             file_put_contents("$directory/reservation-offsets", "$offset\n", FILE_APPEND);
         }
         $status = $authenticated ? ($offset > 0 ? ($response['pageTwoStatus'] ?? $response['status']) : $response['status']) : 403;
         $rows = str_ends_with($path, '/networkloadbalancers') ? $response['items']
             : array_slice($response['items'], $offset, isset($query['limit']) ? (int) $query['limit'] : null);
-        $body = json_encode(isset($response['entities']) ? ['entities' => $response['entities']]
-            : ['items' => $rows, 'totalCount' => count($response['items'])], JSON_THROW_ON_ERROR);
+        $payload = isset($response['entities']) ? ['entities' => $response['entities']]
+            : ['items' => $rows, 'totalCount' => count($response['items'])];
+        if (str_starts_with($host, 'mariadb.') || str_starts_with($host, 'postgresql.')) {
+            $payload = ['items' => $rows];
+            if (str_starts_with($path, '/v2/')) {
+                $next = $offset + count($rows);
+                $payload['_links'] = $next < count($response['items']) ? ['next' => "https://$host$path?offset=$next"] : [];
+            } else {
+                $payload['total'] = count($response['items']);
+            }
+        }
+        $body = json_encode($payload, JSON_THROW_ON_ERROR);
         fwrite($client, "HTTP/1.1 $status Fixture\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: ".strlen($body)."\r\n\r\n".$body);
         fclose($client);
     }
@@ -164,6 +187,26 @@ function manualIpLink(int $cloudId, int $objectId): int
     $link->Set('ipobject_id', $objectId);
     $link->DBInsert();
     return (int) $link->GetKey();
+}
+
+/** Return the unique native software entry suitable for a DBServer of this version. */
+function databaseSoftwareId(string $name, string $version, string $vendor): int
+{
+    return (int) one("SELECT Software WHERE name = :name AND version = :version AND vendor = :vendor AND type = 'DBServer'",
+        compact('name', 'version', 'vendor'))->GetKey();
+}
+
+/** Enable the specified database sources and their prerequisites in the distributed order. */
+function enableDatabaseFixtureSources(SimpleXMLElement $config, string $dir, array $needed): void
+{
+    $sequence = $config->addChild('collectors_launch_sequence');
+    $sequence->addAttribute('type', 'array');
+    foreach (simplexml_load_file("$dir/collectors/params.distrib.xml")->collectors_launch_sequence->collector as $source) {
+        $entry = $sequence->addChild('collector');
+        $entry->addChild('name', (string) $source->name);
+        $entry->addChild('rank', (string) $source->rank);
+        $entry->addChild('enable', in_array((string) $source->name, $needed, true) ? 'yes' : 'no');
+    }
 }
 
 /** Replace one endpoint between synchronous collection runs, retaining the other VDC's LAN response. */
@@ -326,6 +369,16 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
 $fixturePlan['vpn'] = ['bases' => ['https://vpn.de-txl.localhost:8443', 'https://vpn.de-fra.localhost:8443'], 'resources' => [
     '/ipsecgateways' => ['offset' => true], '/wireguardgateways' => ['offset' => true],
 ]];
+foreach (['mariadb-v1' => '', 'dbaas/mariadb' => '/v2'] as $product => $version) {
+    $fixturePlan[$product] = [
+        'bases' => ["https://mariadb.de-txl.localhost:8443$version", "https://mariadb.de-fra.localhost:8443$version"],
+        'resources' => ['/clusters' => ['offset' => true]],
+    ];
+}
+$fixturePlan['dbaas/psql'] = [
+    'bases' => ['https://postgresql.de-txl.localhost:8443/v2', 'https://postgresql.de-fra.localhost:8443/v2'],
+    'resources' => ['/clusters' => ['offset' => true]],
+];
 file_put_contents("$directory/collectors/resources.json", json_encode($fixturePlan, JSON_THROW_ON_ERROR));
 $mode = trim(file_get_contents("$inputs/bridge-mode"));
 $genericOnly = in_array($mode, ['Generic', 'GenericBridge'], true);
@@ -368,7 +421,7 @@ $xml->asXML("$directory/conf/params.local.xml");
 putenv('IONOS_TOKEN='.bin2hex(random_bytes(24)));
 $cert = startService(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
     '-keyout', "$directory/key.pem", '-out', "$directory/cert.pem", '-subj', '/CN=127.0.0.1',
-    '-addext', 'subjectAltName=IP:127.0.0.1,DNS:vpn.de-txl.localhost,DNS:vpn.de-fra.localhost', '-days', '1']);
+    '-addext', 'subjectAltName=IP:127.0.0.1,DNS:vpn.de-txl.localhost,DNS:vpn.de-fra.localhost,DNS:mariadb.de-txl.localhost,DNS:mariadb.de-fra.localhost,DNS:postgresql.de-txl.localhost,DNS:postgresql.de-fra.localhost', '-days', '1']);
 verify(proc_close($cert) === 0, 'Could not create ephemeral TLS identity.');
 putenv("IONOS_NIC_FIXTURE_DIRECTORY=$directory");
 $web = startService([PHP_BINARY, '-S', '127.0.0.1:8082', '-t', $root, __DIR__ . '/nic-target-router.php']);
@@ -464,6 +517,16 @@ try {
     $cloud = one($lookup, ['uuid'=>$uuid, 'provider'=>$provider->GetKey()]);
     $id = $cloud->GetKey();
     $otherCloud = one($lookup, ['uuid' => SECOND_VDC, 'provider' => $provider->GetKey()]);
+    require_once __DIR__ . '/mariadb-import.php';
+    require_once __DIR__ . '/postgresql-import.php';
+    if (is_file("$inputs/postgresql-only")) {
+        verifyPostgreSqlImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
+        return;
+    }
+    if (is_file("$inputs/mariadb-only")) {
+        verifyMariaDbImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
+        return;
+    }
     require_once __DIR__ . '/volume-import.php';
     if (is_file("$inputs/volume-only")) {
         verifyVolumeImport($directory, $uuid, (int) $id);
@@ -741,6 +804,8 @@ try {
     // Apply the restored default configuration to the shared sources before the VM fixture checks it.
     runCollector($directory, true, '--configure_only');
     verifyVmImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey());
+    verifyMariaDbImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
+    verifyPostgreSqlImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
     echo 'VDC and LAN synchronization '.($bridge ? 'with' : 'without')." TeemIP: create, rename, scope and partial-read checks passed.\n";
 } finally {
     foreach ([$web, $ionos] as $service) {

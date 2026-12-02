@@ -45,14 +45,14 @@ namespace BR\IonosCloud\Collector {
                 ];
                 foreach ($gateway['attachments'] as $lan => $hosts) {
                     $attachments[] = ['primary_key' => "$key/$lan", 'vpn_gateway_id' => $key, 'cloud_lan_id' => (string) $lan];
-                    foreach ($hosts as $ip => $prefix) {
+                    foreach ($hosts as $ip) {
                         $lanAddresses[] = ['primary_key' => "$key/$lan/$ip", 'attachment_id' => "$key/$lan",
-                            $address => $ip, 'prefix_length' => $prefix];
+                            $address => $ip];
                     }
                 }
-                foreach ($gateway['interface'] as $ip => $prefix) {
+                foreach ($gateway['interface'] as $ip) {
                     $interfaces[] = ['primary_key' => "$key/$ip", 'vpn_gateway_id' => $key,
-                        $address => $ip, 'prefix_length' => $prefix];
+                        $address => $ip];
                 }
             }
             BRIonosVpnIpsecGatewayCollector::configure($rows['ipsec'], "IONOS IPsec gateways - $scope", $org, $provider, $ipam);
@@ -191,7 +191,7 @@ namespace {
         protected const IDENTITY = 'cloud_lan_id';
     }
 
-    /** Native VPN LAN address and prefix source. */
+    /** Native VPN LAN address source. */
     final class BRIonosVpnLanAddressCollector extends VpnCollector
     {
         protected const DEFINITION = 'VpnLanAddressCollector';
@@ -199,7 +199,7 @@ namespace {
         protected const IDENTITY = 'address';
     }
 
-    /** Native WireGuard interface address and prefix source. */
+    /** Native WireGuard interface address source. */
     final class BRIonosVpnInterfaceAddressCollector extends VpnCollector
     {
         protected const DEFINITION = 'VpnInterfaceAddressCollector';

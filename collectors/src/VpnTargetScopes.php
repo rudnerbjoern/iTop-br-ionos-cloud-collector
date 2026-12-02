@@ -98,13 +98,13 @@ final class VpnTargetScopes
         }
         if (($enabled['BRIonosVpnLanAddressCollector'] ?? 'no') === 'yes') {
             foreach ($gateway['attachments'] as $addresses) {
-                foreach (array_keys($addresses) as $ip) {
+                foreach ($addresses as $ip) {
                     yield [$gateway['cloud'], $ip];
                 }
             }
         }
         if (($enabled['BRIonosVpnInterfaceAddressCollector'] ?? 'no') === 'yes') {
-            foreach (array_keys($gateway['interface']) as $ip) {
+            foreach ($gateway['interface'] as $ip) {
                 yield [$gateway['cloud'], $ip];
             }
         }

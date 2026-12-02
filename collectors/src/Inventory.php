@@ -8,6 +8,8 @@ namespace BR\IonosCloud\Collector;
 
 use Closure;
 require_once __DIR__ . '/IpFacts.php';
+require_once __DIR__ . '/MariaDbInventory.php';
+require_once __DIR__ . '/PostgreSqlInventory.php';
 require_once __DIR__ . '/Ipv4Reservations.php';
 
 /** Traverse configured inventory lists, retaining status and parent context for every scope. */
@@ -45,6 +47,14 @@ final class Inventory
             foreach ($plan['bases'] as $base) {
                 $sets = [];
                 foreach ($plan['resources'] as $template => $options) {
+                    if ($template === DatabaseClusterInventory::CLUSTERS) {
+                        foreach ([MariaDbInventory::class, PostgreSqlInventory::class] as $engine) {
+                            if (isset($engine::PRODUCTS[$product])) {
+                                $options['clusterMapper'] = $engine;
+                                $options['clusterGeneration'] = $engine::PRODUCTS[$product];
+                            }
+                        }
+                    }
                     // Each child instance uses its parent's actual path and provider ID.
                     $scopesToRead = [$template];
                     if (preg_match('~^(.*)/\{[^{}]+\}(/[^/]+)$~D', $template, $match)) {
@@ -115,6 +125,15 @@ final class Inventory
                     throw new InventoryError('offset_mismatch');
                 }
                 $items = $data[$options['items'] ?? 'items'] ?? null;
+                // Cluster schemas can omit an empty items array. Require pagination evidence.
+                $generation = $options['clusterGeneration'] ?? null;
+                $links = $data['_links'] ?? null;
+                $terminalDatabasePage = $generation === 2 && is_array($links) && empty($links['next']);
+                if ($generation !== null && !array_key_exists('items', $data)
+                    && ($data['offset'] ?? null) === $offset && is_int($data['limit'] ?? null)
+                    && (($data['total'] ?? null) === $offset || $terminalDatabasePage)) {
+                    $items = [];
+                }
                 if (!is_array($items) || !array_is_list($items)) {
                     throw new InventoryError('invalid_items');
                 }
@@ -134,7 +153,7 @@ final class Inventory
                         throw new InventoryError('missing_or_repeated_id');
                     }
                     $seen[$id] = true;
-                    $rows[] = self::project((string)$id, $item, $path, $options['serverSync'] ?? false);
+                    $rows[] = self::project((string)$id, $item, $path, $options);
                 }
                 $next = $data['_links']['next'] ?? $data['links']['next'] ?? null;
                 $hasNext = $next !== null && $next !== '' && $next !== false;
@@ -174,7 +193,7 @@ final class Inventory
                     throw new InventoryError('count_mismatch');
                 }
                 // Never use a server-provided URL as the next authenticated destination.
-                if (!$items || !$options['offset'] || ($total !== null && count($rows) === $total)) {
+                if (!$items || !$options['offset'] || $terminalDatabasePage || ($total !== null && count($rows) === $total)) {
                     if ($hasNext || ($total !== null && count($rows) !== $total)) {
                         throw new InventoryError('unresolved_continuation');
                     }
@@ -236,11 +255,15 @@ final class Inventory
      * @param array<string,mixed> $item One resource returned by its list operation.
      * @return array{id:string,attributes:array<string,mixed>,ipFacts:list<array>}
      */
-    private static function project(string $id, array $item, string $path, bool $serverSync): array
+    private static function project(string $id, array $item, string $path, array $options): array
     {
         $properties = $item['properties'] ?? [];
         if (!is_array($properties)) {
             throw new InventoryError('invalid_properties');
+        }
+        if (isset($options['clusterMapper'])) {
+            $metadata = $item['metadata'] ?? [];
+            return $options['clusterMapper']::project($id, $properties, is_array($metadata) ? $metadata : [], $options['clusterGeneration']);
         }
         if ($path === Ipv4Reservations::TEMPLATE) {
             $attrs = Ipv4Reservations::project($properties);
@@ -296,7 +319,7 @@ final class Inventory
             && is_string($properties['hostname'] ?? null) && $properties['hostname'] !== '') {
             $attrs['hostname'] = $properties['hostname'];
         }
-        if ($serverSync) {
+        if ($options['serverSync'] ?? false) {
             $attrs += array_intersect_key($properties, array_flip(['name', 'type', 'cores', 'ram']));
             $attrs = array_map(static fn ($value) => is_scalar($value) || $value === null ? $value : false, $attrs);
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];

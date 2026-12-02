@@ -7,6 +7,10 @@ Run the VDC IPv6 allocation fixture, including native link reconciliation with T
 Run the VDC and LAN fixture, including native LAN retirement, retained relationships and reactivation.
 .PARAMETER VmOnly
 Run the VM synchronization fixture after provisioning its Cloud dependencies.
+.PARAMETER PostgreSqlOnly
+Run the PostgreSQL service, LAN and native reported database fixtures.
+.PARAMETER MariaDbOnly
+Run the managed MariaDB cluster, database engine, initial schema and LAN synchronization fixtures.
 .PARAMETER VolumeOnly
 Run the block volume, VM attachment and native retirement fixtures.
 .PARAMETER NicOnly
@@ -35,6 +39,8 @@ param(
     [switch]$LanOnly,
     [switch]$VmOnly,
     [switch]$VolumeOnly,
+    [switch]$MariaDbOnly,
+    [switch]$PostgreSqlOnly,
     [switch]$NicOnly,
     [switch]$ReservationOnly,
     [switch]$NatOnly,
@@ -46,6 +52,10 @@ param(
     [string]$CloudDatamodelPath = "$PSScriptRoot/../../iTop-br-cloud-datamodel"
 )
 $ErrorActionPreference = 'Stop'
+if ($MariaDbOnly -and $PostgreSqlOnly) { throw 'Select one database fixture.' }
+if (($MariaDbOnly -or $PostgreSqlOnly) -and ($AllocationOnly -or $LanOnly -or $VmOnly -or $VolumeOnly -or $NicOnly -or $ReservationOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) {
+    throw 'Run the managed database fixtures separately from other suites.'
+}
 if ($VolumeOnly -and ($AllocationOnly -or $LanOnly -or $VmOnly -or $NicOnly -or $ReservationOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) {
     throw 'Run the block volume fixture separately.'
 }
@@ -66,6 +76,8 @@ $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf",
 
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
 if ($LanOnly) { [IO.File]::WriteAllText("$inputs/lan-only", '1') }
+if ($PostgreSqlOnly) { [IO.File]::WriteAllText("$inputs/postgresql-only", '1') }
+if ($MariaDbOnly) { [IO.File]::WriteAllText("$inputs/mariadb-only", '1') }
 if ($VolumeOnly) { [IO.File]::WriteAllText("$inputs/volume-only", '1') }
 if ($VmOnly) { [IO.File]::WriteAllText("$inputs/vm-only", '1') }
 if ($NicOnly) { [IO.File]::WriteAllText("$inputs/nic-only", '1') }
@@ -88,7 +100,7 @@ function Copy-RuntimeBundle([string]$Source, [string]$Destination) {
 $extensionCode = Copy-RuntimeBundle $model $cloudBundle
 Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
-Copy-Item -LiteralPath "$PSScriptRoot/nat-import.php" -Destination "$inputs/tests/nat-import.php"
+Copy-Item -LiteralPath "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php", "$PSScriptRoot/reservation-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse

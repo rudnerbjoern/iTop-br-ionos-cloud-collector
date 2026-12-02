@@ -57,8 +57,7 @@ function verifyNlbImport(string $dir, string $uuid, int $cloud, int $backendLan,
             $ip = $bridge ? MetaModel::GetObject('IPAddress', $value)->Get('ip') : $value;
             $host = inet_ntop(inet_pton((string) $ip));
             verify(!isset($rows[$host]), "Duplicate NLB $role assignment for $host.");
-            $rows[$host] = ['id' => (int) $row->GetKey(), 'host' => $bridge ? (int) $value : $host,
-                'prefix' => $role === 'backend' ? (int) $row->Get('prefix_length') : null];
+            $rows[$host] = ['id' => (int) $row->GetKey(), 'host' => $bridge ? (int) $value : $host];
         }
         ksort($rows);
         return $rows;
@@ -88,8 +87,8 @@ function verifyNlbImport(string $dir, string $uuid, int $cloud, int $backendLan,
     }
     $v6 = '2001:db8:abcd:3433::7';
     $properties['lbPrivateIps'][] = "$v6/64";
-    $adopted = natFixtureObject($backendClass, ['load_balancer_id' => $reserved, $address => $existingHost, 'prefix_length' => 30]);
-    $manual = natFixtureObject($backendClass, ['load_balancer_id' => $reserved, $address => $manualHost, 'prefix_length' => 28]);
+    $adopted = natFixtureObject($backendClass, ['load_balancer_id' => $reserved, $address => $existingHost]);
+    $manual = natFixtureObject($backendClass, ['load_balancer_id' => $reserved, $address => $manualHost]);
     setEndpoint($dir, $endpoint, [$item($properties)]);
     setEndpoint($dir, $otherEndpoint, [$item(['name' => 'Other VDC balancer', 'listenerLan' => 1, 'targetLan' => 1,
         'ips' => [], 'lbPrivateIps' => []])]);
@@ -106,8 +105,7 @@ function verifyNlbImport(string $dir, string $uuid, int $cloud, int $backendLan,
     $listeners = $read($initial, 'listener');
     $backends = $read($initial, 'backend');
     verify(array_keys($listeners) === $properties['ips'] && array_keys($backends) === ['10.20.0.12', '10.20.0.7', '10.20.0.8', $v6]
-        && $backends['10.20.0.7']['id'] === $adopted && $backends['10.20.0.7']['prefix'] === 24
-        && $backends[$v6]['prefix'] === 64, 'Expected one native assignment per address and the reported backend prefixes.');
+        && $backends['10.20.0.7']['id'] === $adopted, 'Expected one native assignment per address.');
     $key = "$uuid/$resource";
     verifyNativeReplica($rootClass, $reserved, $key);
     verifyNativeReplica($rootClass, (int) $otherBalancer->GetKey(), SECOND_VDC."/$resource");
@@ -140,10 +138,10 @@ function verifyNlbImport(string $dir, string $uuid, int $cloud, int $backendLan,
     $movedLan = one($lanLookup, ['cloud' => $cloud, 'lan' => '3']);
     verify((int) $renamed->GetKey() === $reserved && $renamed->Get('name') === $properties['name']
         && $renamed->Get('listener_lan_id') == $movedLan->GetKey() && (int) $renamed->Get('backend_lan_id') === $backendLan
-        && $updated['10.20.0.7']['id'] === $adopted && $updated['10.20.0.7']['prefix'] === 26
-        && $updated['10.20.0.8'] === $backends['10.20.0.8'] && $updated['10.20.0.9']['prefix'] === 24
-        && $updated['10.20.0.12']['id'] === $manual && $updated['10.20.0.12']['prefix'] === 28,
-        'Rename, prefix update and a new host must preserve omitted and manual assignments.');
+        && $updated['10.20.0.7']['id'] === $adopted
+        && $updated['10.20.0.8'] === $backends['10.20.0.8'] && isset($updated['10.20.0.9'])
+        && $updated['10.20.0.12']['id'] === $manual,
+        'Rename, a provider CIDR change and a new host must preserve omitted and manual assignments.');
     $owners = new DBObjectSet(DBObjectSearch::FromOQL('SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id'),
         [], ['class' => $backendClass, 'id' => $manual]);
     verify($owners->Count() === 0, 'The unrelated manual NLB assignment must stay unbound.');
