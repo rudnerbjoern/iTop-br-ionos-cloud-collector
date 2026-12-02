@@ -30,6 +30,7 @@ With the bridge and IPv6 Management, the VDC block source runs at rank 0.
 Clouds and LANs run at ranks 1–2, followed by optional VDC allocation links
 (3), OS families (4), OS versions (5), VMs (6) and NICs (7). The bridge's shared
 TeemIP hosts run at 8–9, followed by native NIC address links at 10–11.
+Block volumes (12) and VM attachments (13) use the same inventory in both profiles.
 The [boot image decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-boot-image-os) describes field ownership and lookup order.
 NAT runs at 19–22, network load balancers at 23–25, and VPN gateways and
 their relationships at 26–30. With TeemIP, the shared IPv4 source also imports public reservation members, and the final IPv4 status source runs at 32 after the enabled link sources. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)
@@ -59,16 +60,17 @@ binding survives a rename. LAN IDs are local to their VDC. [iTop data synchroniz
 Every initial match field in this table is also `master_locked`. iTop locks
 these fields and the additional fields shown while the CI is synchronized.
 
-| iTop class                 | Initial match fields                         | Additional `master_locked` fields                                   |
-| -------------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
-| `Cloud`                    | `provider_resource_id`, `provider_id`        | `name`, `org_id`, `location_id`, `ionos_sec_auth_protection`        |
-| `CloudLan`                 | `cloud_id`, `provider_resource_id`           | `name`, `org_id`, `public`, `status`                                |
-| `CloudNatGateway`          | `cloud_id`, `provider_resource_id`, `org_id` | `name`                                                              |
-| `CloudNetworkLoadBalancer` | `cloud_id`, `provider_resource_id`, `org_id` | `name`, `listener_lan_id`, `backend_lan_id`                         |
-| `CloudIpsecGateway`        | `cloud_id`, `provider_resource_id`           | `org_id`, `name`, `ike_version`, `ionos_tier`, `public_endpoint`    |
-| `CloudWireGuardGateway`    | `cloud_id`, `provider_resource_id`           | `org_id`, `name`, `listen_port`, `ionos_tier`, `public_endpoint`    |
-| `VirtualMachine`           | `name`, `org_id`, `virtualhost_id`           | `status`, `provider_resource_id`, `ionos_server_type`, `cpu`, `ram` |
-| `LogicalInterface`         | `virtualmachine_id`, `provider_resource_id`  | `name`, `cloud_lan_id`, `macaddress`                                |
+| iTop class                 | Initial match fields                         | Additional `master_locked` fields                                               |
+| -------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------- |
+| `Cloud`                    | `provider_resource_id`, `provider_id`        | `name`, `org_id`, `location_id`, `ionos_sec_auth_protection`                    |
+| `CloudLan`                 | `cloud_id`, `provider_resource_id`           | `name`, `org_id`, `public`, `status`                                            |
+| `CloudBlockVolume`         | `cloud_id`, `provider_resource_id`           | `name`, `org_id`, `capacity_gb`, `storage_class`, `status`                      |
+| `CloudNatGateway`          | `cloud_id`, `provider_resource_id`, `org_id` | `name`                                                                          |
+| `CloudNetworkLoadBalancer` | `cloud_id`, `provider_resource_id`, `org_id` | `name`, `listener_lan_id`, `backend_lan_id`                                     |
+| `CloudIpsecGateway`        | `cloud_id`, `provider_resource_id`           | `org_id`, `name`, `ike_version`, `ionos_tier`, `public_endpoint`                |
+| `CloudWireGuardGateway`    | `cloud_id`, `provider_resource_id`           | `org_id`, `name`, `listen_port`, `ionos_tier`, `public_endpoint`                |
+| `VirtualMachine`           | `name`, `org_id`, `virtualhost_id`           | `status`, `provider_resource_id`, `ionos_server_type`, `cpu`, `ram`, `hostname` |
+| `LogicalInterface`         | `virtualmachine_id`, `provider_resource_id`  | `name`, `cloud_lan_id`, `macaddress`                                            |
 
 For both VPN sources the bridge replaces `public_endpoint` with
 `public_endpoint_id` under the same locking policy. Association sources
@@ -164,10 +166,10 @@ The base data model requires the iTop 3.3 virtualization and container modules. 
 ### Compute, location and connectivity
 
 - **VDC → `Cloud`.** This concrete `VirtualHost` subclass inherits the VM list. The collector resolves the customer and IONOS provider, then requires exactly one provider-owned `Location` whose name matches the IONOS location code. Several VDCs can reference that location. Missing access protection maps to `unknown`. [Location resolver](../collectors/src/VdcResolver.php) · [Cloud model][virtual]
-- **Server → `VirtualMachine`.** The Base stages complete server listings with a VDC UUID/server UUID row key. On first import iTop matches name, customer and resolved hosting Cloud. The source updates a unique match, creates on a miss and reports multiple matching CIs. On repeat it uses its bound replica. The VM stores the server UUID in the neutral `provider_resource_id` and the server type in `ionos_server_type`. Its linked Cloud holds the VDC UUID. CPU and RAM use native VM fields. [Virtual machine import](../README.md#virtual-machines-and-reservations) · [Virtualization model][virtual]
+- **Server → `VirtualMachine`.** The Base stages complete server listings with a VDC UUID/server UUID row key. On first import iTop matches name, customer and resolved hosting Cloud. The source updates a unique match, creates on a miss and reports multiple matching CIs. On repeat it uses its bound replica. The VM stores the server UUID in the neutral `provider_resource_id` and the server type in `ionos_server_type`. Its linked Cloud holds the VDC UUID. CPU and RAM use native VM fields. The source also imports the optional IONOS hostname into `VirtualMachine.hostname`. [VM identity and hostname ownership](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-reservation-adoption) [Virtual machine import](../README.md#virtual-machines-and-reservations) · [Virtualization model][virtual]
 - **NIC → `LogicalInterface`.** NET-1 resolves the required `virtualmachine_id` by server UUID in its customer/provider Cloud and resolves the LAN number inside the same Cloud. The native NIC UUID identifies the source row. [Interface specification](modeling-backlog.md#net-1--vm-interfaces-lan-membership-and-addresses) · [TeemIP virtualization adapter][adapter]
 - **LAN → `CloudLan`.** Resolve `cloud_id` within the IONOS provider using the VDC UUID. Reconcile on the resulting Cloud and the local LAN `provider_resource_id`. Use the customer organization of the parent Cloud. The native `VLAN` class requires `vlan_tag` and `org_id`. A provider's LAN number alone does not prove the network's IEEE 802.1Q tag. A native `VLAN` can be linked after an explicit, validated mapping. [Configuration management model][core]
-- **Storage (proposed).** `LogicalVolume` requires `name`, `lun_id` and `storagesystem_id`. The Cloud API volume ID and capacity alone do not identify a real storage system or LUN. Keep an independently observed volume and server attachment until that gap is resolved. `NASFileSystem` requires `name` and `nas_id`. An NFS share is a candidate once the native NAS parent is established. [Storage model][storage]
+- **Storage.** `CloudBlockVolume` represents a disk throughout its lifecycle. The volume has a required Cloud and an optional VM attachment. The [volume decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-block-volume-import) explains identity, coverage and native expiry. `NASFileSystem` requires `name` and `nas_id`. An NFS share is a candidate once the native NAS parent is established. [Storage model][storage]
 - **Network appliances.** `NetworkDevice` with its device type is a native candidate for basic appliance inventory. iTop supplies the Load Balancer type. The NAT gateway and network load balancer imports use the classes described above to represent LANs and address assignments. Application load balancers, forwarding rules and their targets remain in the inventory report. [Network device model][core] · [Network resource catalog](resource-catalog.md#networking-dns-and-security)
 
 ### Container classes and relationships

@@ -292,15 +292,20 @@ final class Inventory
         if (is_string($bootVolumeId) && str_ends_with($path, '/servers')) {
             $attrs['bootVolumeId'] = $bootVolumeId;
         }
+        if (str_starts_with($path, '/datacenters/') && str_ends_with($path, '/servers')
+            && is_string($properties['hostname'] ?? null) && $properties['hostname'] !== '') {
+            $attrs['hostname'] = $properties['hostname'];
+        }
         if ($serverSync) {
             $attrs += array_intersect_key($properties, array_flip(['name', 'type', 'cores', 'ram']));
             $attrs = array_map(static fn ($value) => is_scalar($value) || $value === null ? $value : false, $attrs);
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
         }
         $isNatGateway = str_ends_with($path, '/natgateways');
-        $propertiesOnly = $isNatGateway || str_ends_with($path, '/networkloadbalancers');
+        $isVolume = str_ends_with($path, '/volumes');
+        $propertiesOnly = $isNatGateway || $isVolume || str_ends_with($path, '/networkloadbalancers');
         foreach ($keys as $key) {
-            // Network reconciliation uses the provider's properties as its authoritative fields.
+            // The top-level type describes the resource; CI properties carry its provider classification.
             $value = $properties[$key] ?? ($propertiesOnly ? null : ($item[$key] ?? null));
             if (is_scalar($value) || (is_array($value) && array_is_list($value)
                 && count(array_filter($value,'is_scalar')) === count($value))) {
@@ -320,7 +325,13 @@ final class Inventory
                 $attrs['imageAliases'] = $aliases;
             }
         }
-        if (str_ends_with($path, '/volumes')) {
+        if ($isVolume) {
+            // Keep malformed present values distinguishable from omitted provider measurements.
+            foreach (['name', 'size', 'type'] as $field) {
+                if (isset($properties[$field]) && !is_scalar($properties[$field])) {
+                    $attrs[$field] = false;
+                }
+            }
             unset($attrs['image']);
             foreach (['image', 'licenceType'] as $field) {
                 if (is_string($properties[$field] ?? null)) {

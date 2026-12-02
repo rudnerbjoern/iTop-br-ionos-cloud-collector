@@ -53,6 +53,28 @@ final class VmSyncTest extends TestCase
         self::assertNull($vm['ram']);
     }
 
+    /** Both inventory modes read the optional provider hostname separately from the display name. */
+    public function testServerHostnameUsesOnlyTheReportedProperty(): void
+    {
+        foreach ([true, false] as $sync) {
+            foreach ([['hostname' => 'guest-01'], ['hostname' => null], ['hostname' => ''], []] as $properties) {
+                $get = static fn ($base, $path, $query): array => ['items' => $path === '/datacenters'
+                    ? [['id' => self::VDC]]
+                    : [['id' => self::SERVER, 'hostname' => 'outside-properties',
+                        'properties' => $properties + ['name' => 'VM display name', 'type' => 'VCPU']]]];
+                $report = (new Inventory($get))->collect(['compute' => ['bases' => ['https://api.example.test'],
+                    'resources' => ['/datacenters' => ['offset' => false],
+                        VmInventory::TEMPLATE => ['offset' => false, 'serverSync' => $sync]]]]);
+                $expected = ($properties['hostname'] ?? '') === '' ? null : $properties['hostname'];
+                self::assertSame($expected, $report['scopes'][1]['items'][0]['attributes']['hostname'] ?? null);
+                $rows = VmInventory::rows($report, [['provider_resource_id' => self::VDC, 'org_id' => 5]],
+                    static function (string $error): void { self::fail($error); });
+                self::assertSame($expected, $rows[0]['hostname']);
+                self::assertSame('VM display name', $rows[0]['name']);
+            }
+        }
+    }
+
     /** The source can only distinguish incoming names within the same host and customer. */
     public function testTwoDifferentServersCannotClaimOneNameInTheSameCloud(): void
     {
@@ -87,6 +109,9 @@ final class VmSyncTest extends TestCase
             self::assertSame('1', $attributes[$code]['update'], $code);
             self::assertSame('master_locked', $attributes[$code]['update_policy'], $code);
         }
+        self::assertSame('1', $attributes['hostname']['update']);
+        self::assertSame('0', $attributes['hostname']['reconcile']);
+        self::assertSame('master_locked', $attributes['hostname']['update_policy']);
         foreach (['osfamily_id' => 'name', 'osversion_id' => ''] as $code => $reconciliationAttribute) {
             self::assertSame('1', $attributes[$code]['update']);
             self::assertSame('0', $attributes[$code]['reconcile']);

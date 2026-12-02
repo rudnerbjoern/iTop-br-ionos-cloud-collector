@@ -221,7 +221,7 @@ function verifyVmImport(string $dir, string $vdc, int $host, int $otherHost, int
     $sourceId = (int) $source->GetKey();
     $period = (int) $source->Get('full_load_periodicity');
     verify($period === 604800, 'The VM source must default to a seven-day full-load period.');
-    $locked = ['name', 'status', 'provider_resource_id', 'ionos_server_type', 'virtualhost_id', 'org_id', 'cpu', 'ram'];
+    $locked = ['name', 'hostname', 'status', 'provider_resource_id', 'ionos_server_type', 'virtualhost_id', 'org_id', 'cpu', 'ram'];
     foreach ($locked as $code) {
         $attribute = one('SELECT SynchroAttribute WHERE sync_source_id = :source AND attcode = :code', [
             'source' => $sourceId, 'code' => $code,
@@ -238,7 +238,8 @@ function verifyVmImport(string $dir, string $vdc, int $host, int $otherHost, int
     setPage($dir, $vdc, 'Equal cloud display name', false, 200, null, 'Equal cloud display name');
     verifyVmOperatingSystems($dir, $vdc, $host, $org, $sourceId);
     $fields = ['org_id' => $org, 'virtualhost_id' => $host];
-    $reservation = natFixtureObject('VirtualMachine', $fields + ['name' => $name, 'business_criticity' => 'high', 'status' => 'implementation']);
+    $reservation = natFixtureObject('VirtualMachine', $fields + ['name' => $name, 'hostname' => 'reserved-guest',
+        'business_criticity' => 'high', 'status' => 'implementation']);
     $manual = natFixtureObject('VirtualMachine', $fields + ['name' => 'Manual VM outside this import', 'status' => 'production']);
     $interface = natFixtureObject('LogicalInterface', ['name' => 'Existing VM interface', 'virtualmachine_id' => $reservation]);
     $wrongOrg = natFixtureObject('Organization', ['name' => 'Alternate customer '.$org]);
@@ -252,11 +253,13 @@ function verifyVmImport(string $dir, string $vdc, int $host, int $otherHost, int
     }
 
     setEndpoint($dir, $path, [vmServer(VM_A, $name, ['cores' => 4, 'ram' => 2048])]);
-    setEndpoint($dir, $otherPath, [vmServer(VM_A, $name)]);
+    setEndpoint($dir, $otherPath, [vmServer(VM_A, $name, ['hostname' => 'second-guest'])]);
     runCollector($dir, true);
     $first = vmByIdentity($host, VM_A);
     $second = vmByIdentity($otherHost, VM_A);
     $secondId = (int) $second->GetKey();
+    verify($first->Get('hostname') === 'reserved-guest' && $second->Get('hostname') === 'second-guest',
+        'An absent hostname must preserve a reservation, and a reported hostname must populate a new VM.');
     verify((int) $first->GetKey() === $reservation && $secondId !== $reservation
         && $first->Get('ram') === '2048 MB' && $first->Get('cpu') === '4' && $first->Get('ionos_server_type') === 'ENTERPRISE'
         && (string) $second->Get('ram') === '' && (string) $second->Get('cpu') === '', 'VM metrics or reservation binding differ.');
@@ -280,10 +283,11 @@ function verifyVmImport(string $dir, string $vdc, int $host, int $otherHost, int
     $manualVm->DBUpdate();
 
     runCollector($dir, true);
-    setEndpoint($dir, $path, [vmServer(VM_A, 'Renamed fixture VM')]);
+    setEndpoint($dir, $path, [vmServer(VM_A, 'Renamed fixture VM', ['hostname' => 'renamed-guest'])]);
     runCollector($dir, true);
     $first = vmByIdentity($host, VM_A);
     verify((int) $first->GetKey() === $reservation && $first->Get('name') === 'Renamed fixture VM'
+        && $first->Get('hostname') === 'renamed-guest'
         && (int) $first->Get('virtualhost_id') === $host && $first->Get('cpu') === '4' && $first->Get('ram') === '2048 MB'
         && $first->Get('business_criticity') === 'high' && (int) vmByIdentity($otherHost, VM_A)->GetKey() === $secondId,
         'Renaming must preserve identity, placement, omitted metrics and unmanaged fields.');
@@ -301,12 +305,13 @@ function verifyVmImport(string $dir, string $vdc, int $host, int $otherHost, int
         'A partial page must prevent pending updates and retirement, including for a VDC with an empty server list.');
     verifyVmReplica($sourceId, $secondId, SECOND_VDC.'/'.VM_A);
 
-    $verifiedSnapshot = [vmServer(VM_A, 'Verified after retry', ['cores' => 6])];
+    $verifiedSnapshot = [vmServer(VM_A, 'Verified after retry', ['cores' => 6, 'hostname' => ''])];
     setEndpoint($dir, $path, $verifiedSnapshot);
     setEndpoint($dir, $otherPath, [vmServer(VM_A, $name)]);
     runCollector($dir, true);
     $verified = vmByIdentity($host, VM_A);
     verify((int) $verified->GetKey() === $reservation && $verified->Get('name') === 'Verified after retry'
+        && $verified->Get('hostname') === 'renamed-guest' && vmByIdentity($otherHost, VM_A)->Get('hostname') === 'second-guest'
         && $verified->Get('cpu') === '6' && $verified->Get('ram') === '2048 MB', 'A retry must reconcile fresh source rows.');
 
     setEndpoint($dir, $path, []);

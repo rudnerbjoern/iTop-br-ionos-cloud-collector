@@ -139,6 +139,16 @@
             <rank>11</rank>
         </collector>
         <collector>
+            <name>BRIonosBlockVolumeCollector</name>
+            <enable>yes</enable>
+            <rank>12</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVolumeAttachmentCollector</name>
+            <enable>yes</enable>
+            <rank>13</rank>
+        </collector>
+        <collector>
             <name>BRIonosNatGatewayCollector</name>
             <enable>yes</enable>
             <rank>19</rank>
