@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector\Tests\Unit;
+
+use BR\IonosCloud\Collector\Inventory;
+use BR\IonosCloud\Collector\InventoryError;
+use BR\IonosCloud\Collector\Run;
+use BR\IonosCloud\Collector\VmBootImages;
+use BR\IonosCloud\Collector\VmInventory;
+use BR\IonosCloud\Collector\VolumeInventory;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+require_once __DIR__ . '/../../collectors/src/Run.php';
+
+/** Test VOL-1 using paginated provider responses and the deployed source definitions. */
+final class VolumeInventoryTest extends TestCase
+{
+    private const CLOUD = 'c0d8e17a-117c-46c1-8c09-32aab3a40401';
+    private const A = 'c0d8e17a-117c-46c1-8c09-32aab3a40402';
+    private const B = 'c0d8e17a-117c-46c1-8c09-32aab3a40403';
+    private const DISK = 'c0d8e17a-117c-46c1-8c09-32aab3a40404';
+    private const DETACHED = 'c0d8e17a-117c-46c1-8c09-32aab3a40405';
+    private const VDCS = [['provider_resource_id' => self::CLOUD, 'org_id' => 17]];
+    private const SERVERS = [
+        ['provider_resource_id' => self::A, 'virtualhost_id' => self::CLOUD],
+        ['provider_resource_id' => self::B, 'virtualhost_id' => self::CLOUD],
+    ];
+
+    /** Read actual selected volume routes, one row per page, and record provider calls by offset. */
+    private static function observe(array $attached, array &$calls, bool $os = false, ?string $failPath = null,
+        string $storageClass = 'SSD Standard'): array
+    {
+        $base = '/datacenters/' . self::CLOUD;
+        $records = [
+            '/datacenters' => [['id' => self::CLOUD]],
+            "$base/servers" => [['id' => self::A], ['id' => self::B]],
+            "$base/volumes" => [
+                ['id' => self::DISK, 'type' => 'volume', 'properties' => ['size' => 12.5, 'name' => 'Data', 'type' => $storageClass]],
+                ['id' => self::DETACHED, 'type' => 'volume', 'properties' => ['size' => 2]],
+            ],
+            '/images' => [],
+        ];
+        foreach ([self::A, self::B] as $server) {
+            $records["$base/servers/$server/volumes"] = array_map(static fn ($id) => ['id' => $id], $attached[$server] ?? []);
+        }
+        $get = static function ($origin, $path, $query) use ($records, &$calls, $failPath): array {
+            $offset = $query['offset'] ?? 0;
+            $calls[$path][] = $offset;
+            if ($failPath === $path && $offset === 1) {
+                throw new InventoryError('forbidden');
+            }
+            return ['totalCount' => count($records[$path]), 'items' => array_slice($records[$path], $offset, 1)];
+        };
+        $plan = Run::syncProducts(Run::selectedProducts(['ionos_products' => 'compute']), $os,
+            includeVolumes: true, includeAttachments: true);
+        $routes = ['/datacenters', VmInventory::TEMPLATE, VmBootImages::VOLUMES, VolumeInventory::ATTACHMENTS, VmBootImages::IMAGES];
+        $plan['compute']['resources'] = array_intersect_key($plan['compute']['resources'], array_flip($routes));
+        return (new Inventory($get, 1))->collect($plan);
+    }
+
+    /** Boot detection consumes the same VDC listing while detached disks have no fabricated link or storage class. */
+    public function testBothPhasesUseOneInventoryWithAndWithoutOsDetection(): void
+    {
+        foreach ([false, true] as $os) {
+            $calls = [];
+            $storageClass = $os ? 'SSD Premium' : 'SSD Standard';
+            $report = self::observe([self::A => [self::DISK]], $calls, $os, storageClass: $storageClass);
+            $volumes = VolumeInventory::volumes($report, self::VDCS);
+            $rows = VolumeInventory::attachments($report, self::SERVERS, $volumes);
+            if ($os) {
+                VmBootImages::byServer($report);
+            }
+            self::assertSame($os, isset($calls['/images']));
+            self::assertSame([0, 1], $calls['/datacenters/' . self::CLOUD . '/volumes']);
+            self::assertSame([self::DISK, self::DETACHED], array_column($volumes, 'primary_key'));
+            self::assertSame(['12.5', '2'], array_column($volumes, 'capacity_gb'));
+            self::assertSame([$storageClass, null], array_column($volumes, 'storage_class'));
+            self::assertSame(['production', 'production'], array_column($volumes, 'status'));
+            self::assertSame([['primary_key' => self::DISK . '/' . self::A, 'volume_id' => self::DISK,
+                'virtualmachine_id' => self::A]], $rows);
+        }
+    }
+
+    /** A disk move changes only the endpoint pair and a fully detached server set produces an authoritative empty source. */
+    public function testDetachAndMoveKeepTheVolumeReplica(): void
+    {
+        foreach ([self::A, self::B, null] as $server) {
+            $calls = [];
+            $report = self::observe($server === null ? [] : [$server => [self::DISK]], $calls);
+            $volumes = VolumeInventory::volumes($report, self::VDCS);
+            self::assertSame(self::DISK, $volumes[0]['primary_key']);
+            $rows = VolumeInventory::attachments($report, self::SERVERS, $volumes);
+            self::assertSame($server === null ? [] : [self::DISK . '/' . $server], array_column($rows, 'primary_key'));
+        }
+    }
+
+    /** A partial volume list cannot authorize expiry, even if the first page contains valid volumes. */
+    public function testFailedSecondVdcPageBlocksVolumeSource(): void
+    {
+        $calls = [];
+        $path = '/datacenters/' . self::CLOUD . '/volumes';
+        $report = self::observe([], $calls, failPath: $path);
+        self::assertSame([0, 1], $calls[$path]);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($path . ' (forbidden)');
+        VolumeInventory::volumes($report, self::VDCS);
+    }
+
+    /** Partial membership pages and contradictory owners fail the link source while the volume CI source stays complete. */
+    #[DataProvider('unsafeMemberships')]
+    public function testUnsafeMembershipsBlockTheFullAttachmentLoad(array $membership, ?string $failed, string $reason): void
+    {
+        $calls = [];
+        $report = self::observe($membership, $calls, failPath: $failed);
+        $volumes = VolumeInventory::volumes($report, self::VDCS);
+        self::assertCount(2, $volumes);
+        if ($failed !== null) {
+            self::assertSame([0, 1], $calls[$failed]);
+        }
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($reason);
+        VolumeInventory::attachments($report, self::SERVERS, $volumes);
+    }
+
+    /** Provider evidence that cannot establish a single consistent set of attachments. */
+    public static function unsafeMemberships(): iterable
+    {
+        $path = '/datacenters/' . self::CLOUD . '/servers/' . self::A . '/volumes';
+        yield 'failed second server-volume page' => [[self::A => [self::DISK, self::DETACHED]], $path, "$path (forbidden)"];
+        yield 'two servers list one disk' => [[self::A => [self::DISK], self::B => [self::DISK]], null, 'Conflicting attachment'];
+        yield 'volume outside VDC inventory' => [[self::B => [self::CLOUD]], null, 'Unknown IONOS volume'];
+    }
+
+    /** Inspect the native keys, update rules and disappearance policies alongside the emitted replica keys. */
+    public function testNativeSourceDefinitions(): void
+    {
+        $json = dirname(__DIR__, 2) . '/collectors/json/';
+        $volume = json_decode(file_get_contents($json . 'BlockVolumeCollector.json'), true, flags: JSON_THROW_ON_ERROR);
+        $link = json_decode(file_get_contents($json . 'VolumeAttachmentCollector.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('update', $volume['delete_policy']);
+        self::assertSame('status:obsolete', $volume['delete_policy_update']);
+        self::assertSame('master_locked', array_column($volume['attribute_list'], 'update_policy', 'attcode')['provider_resource_id']);
+        self::assertSame('delete', $link['delete_policy']);
+        self::assertSame('$full_load_interval$', $link['full_load_periodicity']);
+        self::assertSame(['volume_id' => 'provider_resource_id', 'virtualmachine_id' => 'provider_resource_id'],
+            array_column($link['attribute_list'], 'reconciliation_attcode', 'attcode'));
+    }
+}

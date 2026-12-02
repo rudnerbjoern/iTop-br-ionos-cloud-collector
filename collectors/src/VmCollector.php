@@ -56,10 +56,10 @@ namespace BR\IonosCloud\Collector {
                 ? $row['virtualhost_id'] . '/' . $row['provider_resource_id'] : null;
         }
 
-        /** SQL NULL preserves unreported measurements and unresolved boot-image observations. */
+        /** SQL NULL preserves unreported hostnames and measurements, and unresolved boot-image observations. */
         public function AttributeIsNullified($sAttCode): bool
         {
-            return in_array($sAttCode, ['cpu', 'ram', 'osfamily_id', 'osversion_id'], true) || parent::AttributeIsNullified($sAttCode);
+            return in_array($sAttCode, ['hostname', 'cpu', 'ram', 'osfamily_id', 'osversion_id'], true) || parent::AttributeIsNullified($sAttCode);
         }
 
         /** Resolve parent references in the Base preprocessing pass. */

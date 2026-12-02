@@ -7,6 +7,8 @@ Run the VDC IPv6 allocation fixture, including native link reconciliation with T
 Run the VDC and LAN fixture, including native LAN retirement, retained relationships and reactivation.
 .PARAMETER VmOnly
 Run the VM synchronization fixture after provisioning its Cloud dependencies.
+.PARAMETER VolumeOnly
+Run the block volume, VM attachment and native retirement fixtures.
 .PARAMETER NicOnly
 Run the NIC fixture after provisioning its Cloud, LAN and VM dependencies.
 .PARAMETER ReservationOnly
@@ -32,6 +34,7 @@ param(
     [switch]$AllocationOnly,
     [switch]$LanOnly,
     [switch]$VmOnly,
+    [switch]$VolumeOnly,
     [switch]$NicOnly,
     [switch]$ReservationOnly,
     [switch]$NatOnly,
@@ -43,6 +46,9 @@ param(
     [string]$CloudDatamodelPath = "$PSScriptRoot/../../iTop-br-cloud-datamodel"
 )
 $ErrorActionPreference = 'Stop'
+if ($VolumeOnly -and ($AllocationOnly -or $LanOnly -or $VmOnly -or $NicOnly -or $ReservationOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) {
+    throw 'Run the block volume fixture separately.'
+}
 if ($LanOnly -and ($AllocationOnly -or $VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Run the LAN fixture separately.' }
 if ($VmOnly -and ($NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Select either the VM fixture or the network fixtures.' }
 if ($AllocationOnly -and ($VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) { throw 'Run the VDC IPv6 fixture separately.' }
@@ -60,6 +66,7 @@ $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf",
 
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
 if ($LanOnly) { [IO.File]::WriteAllText("$inputs/lan-only", '1') }
+if ($VolumeOnly) { [IO.File]::WriteAllText("$inputs/volume-only", '1') }
 if ($VmOnly) { [IO.File]::WriteAllText("$inputs/vm-only", '1') }
 if ($NicOnly) { [IO.File]::WriteAllText("$inputs/nic-only", '1') }
 if ($ReservationOnly) { [IO.File]::WriteAllText("$inputs/reservation-only", '1') }
@@ -82,7 +89,7 @@ $extensionCode = Copy-RuntimeBundle $model $cloudBundle
 Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
 Copy-Item -LiteralPath "$PSScriptRoot/nat-import.php" -Destination "$inputs/tests/nat-import.php"
-Copy-Item -LiteralPath "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php", "$PSScriptRoot/reservation-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse
 Copy-Item -LiteralPath "$base/conf/params.distrib.xml" -Destination "$inputs/base/conf"

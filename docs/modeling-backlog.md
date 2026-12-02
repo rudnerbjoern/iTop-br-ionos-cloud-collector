@@ -1,11 +1,12 @@
 # IONOS inventory modeling backlog
 
-**VOL-1 (block volumes)** is the next modeling task, followed by **DB-1 (managed databases)**. Start DB-1 with MariaDB, then PostgreSQL. The native VM and NIC imports are implemented. The ARC-1 architecture review is complete.
+**DB-1 (managed databases)** is the next modeling task. Start with MariaDB, then PostgreSQL. The native VM, NIC, block volume and volume attachment imports are implemented. The ARC-1 architecture review is complete.
 
 ## What is already available
 
 - **VDC and LAN.** The collector imports VDCs as native `Cloud` objects and LANs as `CloudLan` under their VDC. With the bridge and IPv6 Management, a native source creates or reuses each reported /56 in the customer organization. A separate source per VDC links the block to its Cloud. The block and any matching manual link survive withdrawal.
 - **VM.** Native `VirtualMachine` objects appear under the hosting Cloud. A matching reservation can keep its iTop ID and existing relationships.
+- **Block storage.** Each Cloud lists its volumes. Native attachments identify the VM currently using a disk.
 - **NIC.** Native `LogicalInterface` objects appear under the VM and its Cloud LAN. Bare shows the first provider-reported IPv4 host in the native interface field. Bridge shows resolved hosts in the native TeemIP IP list.
 - **Gateways and load balancers.** NAT includes public addresses, LAN attachments and LAN-side addresses. Network load balancers include listener and backend LANs and address assignments. IPsec and WireGuard use separate concrete classes and native sources. Both have public endpoints and LAN attachments. WireGuard also has interface addresses.
 - **TeemIP.** With the optional bridge, the network sources share IPv4 hosts and, when available, IPv6 hosts. Without the bridge, the supported gateway and load balancer address fields hold their literal values.
@@ -88,33 +89,28 @@ The native host source reuses existing public addresses and reports ambiguous pl
 
 The installed Bare scenario verifies zero requests to `/ipblocks`. On Bridge, a two-page response creates or reuses each eligible address exactly once including a member without a matching subnet. Attaching and detaching a NIC changes the status of the same host. Replay preserves its ID, an existing gateway assignment and a manual NIC link. An HTTP 403 on page two leaves the previous links and statuses intact.
 
-## Next modeling deliveries
-
-The following items describe open work. Their IDs and acceptance examples can be used in implementation issues. A read operation establishes source coverage. Check the [resource catalog](resource-catalog.md), [projected inventory attributes](../collectors/src/Inventory.php) and [iTop mapping analysis](design.md) before implementing an item.
+## Block volume implementation
 
 ### VOL-1 · Block volumes and VM attachments
 
-**Model and dependencies.** The VDC import supplies the owning `Cloud`. VM-1 supplies `VirtualMachine` for attachments. Add a provider-neutral `CloudBlockVolume` derived from `FunctionalCI`, with a required `cloud_id`. Reuse the inherited name, organization, description and standard CI relationships. List the volumes on their Cloud, including detached volumes. Store the volume UUID in `provider_resource_id` with `master_locked`. Map capacity from `properties.size` in GB and storage class from `properties.type` when present. A missing storage class stays unknown. The top-level API `type` identifies the resource itself. [IONOS volume properties](https://docs.ionos.com/sdk-go-bundle/sdks/compute/models/volumeproperties)
-
-Native `LogicalVolume` requires a storage system and a LUN. IONOS exposes no storage system ID and returns a null `deviceNumber` (LUN) for a detached volume. The native `lnkVirtualDeviceToVolume` also requires a `LogicalVolume`. The vSphere datastore represents the storage that holds virtual disks. Reuse its sequence of CI and link imports for the individual IONOS disks. [iTop storage mapping](design.md#compute-location-and-connectivity) · [vSphere source sequence](https://github.com/Combodo/itop-data-collector-vsphere/blob/master/params.distrib.xml)
-
-#### Collection and synchronization
-
-- **One inventory per run.** Read all pages of `/datacenters/{datacenterId}/volumes` for volume identity and properties, and of `/datacenters/{datacenterId}/servers/{serverId}/volumes` for attachments. Select both paths whenever VOL-1 runs, including with VM OS detection disabled. When OS detection is enabled, reuse the same VDC volume list for boot-image lookup. [Read plan](../collectors/resources.json) · [Current synchronization selection](../collectors/src/Run.php)
-- **Attachment identity.** Add a neutral link class between the volume and the VM and expose the relationship from both ends. Synchronize volumes and VMs before links. Use the volume UUID and server UUID together as the link replica key. Submit those UUIDs as the external-key values and let native iTop synchronization resolve each through `reconciliation_attcode=provider_resource_id`. [Shared synchronization rules](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/02_architecture_constraints.adoc#collector-sync-interface)
-- **Detach and move.** Use native `delete_policy=delete` with `full_load_periodicity=$full_load_interval$` for attachments. On a complete refresh, iTop can expire the former link while the volume CI remains under its VDC. Run the link source only after complete coverage of the server and attachment lists it represents. A failed page preserves existing links. IONOS permits one server at a time per ordinary block volume. If two servers report the same volume, report the conflict and preserve its previous assignment. [IONOS block storage](https://learn.cloud.ionos.co.uk/foundations/products/Storage_%26_Backup/block-storage.html)
-- **Open decision: volume disappearance.** The recommendation is to follow the VM lifecycle. After a complete VDC volume inventory and expiry of the replica, apply `delete_policy=update` with `delete_policy_update=status:obsolete`. If the UUID reappears, restore `production` on the same CI. Incomplete volume coverage must preserve the previous inventory.
+The neutral model lists every `CloudBlockVolume` on its owning Cloud and exposes VM attachments from both ends. The collector synchronizes disks and VMs before it submits the attachment UUID pairs. An expired attachment is deleted. A missing disk becomes obsolete after a complete volume inventory and replica expiry. Its return restores the same CI to production. Incomplete inventories preserve the affected source, and conflicting server claims preserve the previous assignments. The OS lookup shares the volume read. [Volume architecture decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-block-volume-import) · [Read plan](../collectors/resources.json)
 
 #### Acceptance
+
+Run the [installed volume fixture](../tests/volume-import.php) through `tests/Invoke-VdcSyncIntegration.ps1 -VolumeOnly` with the extracted Base path. It checks the following cases.
 
 1. Import an ordinary detachable data volume attached to VM A and a second, detached volume in the same VDC. Both appear under the Cloud. Only the first appears on VM A. Repeat the import and verify stable CI and link IDs.
 2. Move the first volume from VM A to VM B. After a complete refresh and expiry of the old link, only VM B lists it. Both volumes retain their iTop IDs. Use a movable data disk for this test because a Confidential Computing boot volume can be permanently bound to its server.
 3. Fail page two of an attachment list, then separately report the same volume on two servers. Each run reports the affected scope and preserves the previous assignment. A subsequent complete, consistent run reconciles the actual attachment.
 4. Run with VM OS detection disabled and verify both volumes and the attachment. Enable OS detection and verify the same result and a single paginated VDC volume read shared by both imports.
 
+## Next modeling deliveries
+
+The following items describe open work. Their IDs and acceptance examples can be used in implementation issues. A read operation establishes source coverage. Check the [resource catalog](resource-catalog.md), [projected inventory attributes](../collectors/src/Inventory.php) and [iTop mapping analysis](design.md) before implementing an item.
+
 ### DB-1 · Managed database services
 
-Deliver one engine per issue, starting with MariaDB. The existing VDC and LAN imports supply the network references. NET-1 and VOL-1 can proceed independently. The [read plan](../collectors/resources.json) covers all four engines across v1 and v2. The [normal synchronization run](../collectors/src/Run.php) currently selects compute and VPN. Extend its selection, the [inventory projection](../collectors/src/Inventory.php) and the native iTop synchronization sources for each delivery.
+Deliver one engine per issue, starting with MariaDB. The existing VDC and LAN imports supply the network references. The [read plan](../collectors/resources.json) covers all four engines across v1 and v2. The [normal synchronization run](../collectors/src/Run.php) currently selects compute and VPN. Extend its selection, the [inventory projection](../collectors/src/Inventory.php) and the native iTop synchronization sources for each delivery.
 
 #### Shared model and import rules
 

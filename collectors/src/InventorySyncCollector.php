@@ -14,8 +14,17 @@ use Utils;
 /** Manage the declared attributes of one target class from validated source rows. */
 abstract class InventorySyncCollector extends Collector
 {
-    /** @var array<class-string,array{name:string,rows:list<array>}> Snapshot per registered collector. */
+    /** @var array<class-string,array{name:string,rows:list<array>,error:?string}> Snapshot per registered collector. */
     private static array $contexts = [];
+
+    /** Sources with verified whole-inventory coverage can apply native immediate expiry. */
+    protected const COMPLETE_FULL_LOAD = false;
+
+    /** Whether to import and execute this snapshot in one native request. */
+    private bool $immediateFullLoad = false;
+
+    /** Share iTop's one-second timestamp boundary across full loads in this run. */
+    private static bool $waitedForClock = false;
 
     /** @var int Index of the next validated row. */
     private int $position = 0;
@@ -27,13 +36,14 @@ abstract class InventorySyncCollector extends Collector
      * Accept a complete snapshot or an empty configuration-only context.
      *
      * @param list<array<string,string|int|null>> $rows Validated records for this source.
+     * @param string|null $error Coverage error to report when this source reaches its synchronization phase.
      */
-    protected static function setSnapshot(array $rows, string $sourceName): void
+    protected static function setSnapshot(array $rows, string $sourceName, ?string $error = null): void
     {
         if (!array_is_list($rows) || trim($sourceName) === '' || $sourceName !== trim($sourceName)) {
             throw new RuntimeException('Invalid IONOS synchronization context.');
         }
-        self::$contexts[static::class] = ['name' => $sourceName, 'rows' => $rows];
+        self::$contexts[static::class] = ['name' => $sourceName, 'rows' => $error === null ? $rows : [], 'error' => $error];
     }
 
     /** Return the expected native replica key for a row, or null if its provider identity is invalid. */
@@ -112,6 +122,13 @@ abstract class InventorySyncCollector extends Collector
         return is_file($path) ? trim(file_get_contents($path)) : 'development';
     }
 
+    /** Read the effective expiry interval once the Base has applied the operator's placeholders. */
+    public function InitSynchroDataSource($placeholders): bool
+    {
+        $this->immediateFullLoad = static::COMPLETE_FULL_LOAD && (string) ($placeholders['$full_load_interval$'] ?? '') === '0';
+        return parent::InitSynchroDataSource($placeholders);
+    }
+
     /** Clear old Base CSV chunks and refuse to continue if any survived the cleanup. */
     protected function Prepare(): bool
     {
@@ -135,26 +152,63 @@ abstract class InventorySyncCollector extends Collector
     /** Record success only after the Base has written and closed all chunks. */
     public function Collect($iMaxChunkSize = 0): bool
     {
-        $this->collected = parent::Collect($iMaxChunkSize);
+        $this->collected = parent::Collect($this->immediateFullLoad ? 0 : $iMaxChunkSize);
         return $this->collected;
     }
 
-    /** Synchronize fresh chunks only. A confirmed empty inventory leaves existing CIs in place. */
+    /** Synchronize fresh chunks and apply the source policy to verified empty full loads. */
     public function Synchronize($iMaxChunkSize = 0): bool
     {
         if (!$this->collected) {
             throw new RuntimeException('IONOS synchronization requires a successful collection in this process.');
         }
-        if ($this->hasRowsToSynchronize(self::$contexts[static::class]['rows']) && !parent::Synchronize($iMaxChunkSize)) {
+        $context = self::$contexts[static::class];
+        if ($context['error'] !== null) {
+            throw new RuntimeException($context['error']);
+        }
+        $rows = $context['rows'];
+        if ($this->immediateFullLoad) {
+            if ($this->MustProcessBeforeSynchro()) {
+                $this->DoProcessBeforeSynchro();
+            }
+            $this->synchronizeImmediate(count($rows));
+            return true;
+        }
+        if ($this->hasRowsToSynchronize($rows) && !parent::Synchronize($iMaxChunkSize)) {
             throw new RuntimeException('IONOS synchronization failed.');
         }
         return true;
     }
 
+    /** For a zero interval, native combined import supplies the database's full-load start timestamp. */
+    private function synchronizeImmediate(int $count): void
+    {
+        $csv = $count === 0 ? implode(';', array_keys($this->importColumns())) . "\n"
+            : file_get_contents(Utils::GetDataFilePath(get_class($this) . '-1.csv'));
+        if ($csv === false || $csv === '') {
+            throw new RuntimeException('The verified full-load CSV is missing.');
+        }
+        if (!self::$waitedForClock) {
+            // iTop compares replica timestamps at whole-second precision. A previous run may share this second.
+            sleep(1);
+            self::$waitedForClock = true;
+        }
+        $response = self::CallItopViaHttp('/synchro/synchro_import.php?login_mode=' . Utils::GetLoginMode(), [
+            'data_source_id' => $this->iSourceId, 'csvdata' => $csv, 'separator' => ';',
+            'charset' => $this->GetCharset(), 'synchronize' => '1', 'no_stop_on_import_error' => '0',
+            'date_format' => Utils::GetConfigurationValue('date_format', 'Y-m-d H:i:s'), 'output' => 'summary',
+        ]);
+        $seen = VdcSync::fullLoadRowsSeen($response, (int) $this->iSourceId, $count);
+        if ($seen !== $count || self::ParseSynchroImportOutput(strip_tags($response), true) !== '0'
+            || $this->ParseSynchroExecOutput($response) !== 0) {
+            throw new RuntimeException('Native full-load synchronization failed.');
+        }
+    }
+
     /** Execute the native source only when the current run has eligible rows. */
     protected function hasRowsToSynchronize(array $rows): bool
     {
-        return $rows !== [];
+        return static::COMPLETE_FULL_LOAD || $rows !== [];
     }
 
     /**

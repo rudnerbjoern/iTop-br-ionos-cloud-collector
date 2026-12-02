@@ -69,6 +69,9 @@ function serveIonos(string $directory): void
             ]]];
         }
         $offset = (int) ($query['offset'] ?? 0);
+        if (is_file("$directory/volume-requests")) {
+            file_put_contents("$directory/volume-requests", "$path $offset\n", FILE_APPEND);
+        }
         if ($path === '/ipblocks' && is_file("$directory/reservation-offsets")) {
             file_put_contents("$directory/reservation-offsets", "$offset\n", FILE_APPEND);
         }
@@ -172,6 +175,7 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
     if (str_ends_with($path, '/servers')) {
         foreach ($items as $item) {
             $pages[$path.'/'.$item['id'].'/nics'] ??= ['status' => 200, 'items' => []];
+            $pages[$path.'/'.$item['id'].'/volumes'] ??= ['status' => 200, 'items' => []];
         }
     }
     file_put_contents($file, json_encode($pages, JSON_THROW_ON_ERROR));
@@ -317,7 +321,8 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
         '/ipblocks'=>$listOptions, '/images'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/volumes'=>$listOptions,
         '/datacenters/{datacenterId}/servers'=>$listOptions,
-        '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions]]];
+        '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions,
+        '/datacenters/{datacenterId}/servers/{serverId}/volumes'=>$listOptions]]];
 $fixturePlan['vpn'] = ['bases' => ['https://vpn.de-txl.localhost:8443', 'https://vpn.de-fra.localhost:8443'], 'resources' => [
     '/ipsecgateways' => ['offset' => true], '/wireguardgateways' => ['offset' => true],
 ]];
@@ -459,6 +464,11 @@ try {
     $cloud = one($lookup, ['uuid'=>$uuid, 'provider'=>$provider->GetKey()]);
     $id = $cloud->GetKey();
     $otherCloud = one($lookup, ['uuid' => SECOND_VDC, 'provider' => $provider->GetKey()]);
+    require_once __DIR__ . '/volume-import.php';
+    if (is_file("$inputs/volume-only")) {
+        verifyVolumeImport($directory, $uuid, (int) $id);
+        return;
+    }
     require_once __DIR__ . '/reservation-import.php';
     if (is_file("$inputs/reservation-only")) {
         verifyReservationImport($directory, $uuid, (int) $id, (int) $customer->GetKey(), $bridge);
@@ -727,6 +737,7 @@ try {
     require_once __DIR__ . '/nic-import.php';
     verifyNicImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(),
         (int) $provider->GetKey(), $bridge);
+    verifyVolumeImport($directory, $uuid, (int) $id);
     // Apply the restored default configuration to the shared sources before the VM fixture checks it.
     runCollector($directory, true, '--configure_only');
     verifyVmImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey());

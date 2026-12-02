@@ -74,6 +74,7 @@ require_once __DIR__ . '/src/VdcSync.php';
 require_once __DIR__ . '/src/VdcCollector.php';
 require_once __DIR__ . '/src/LanSync.php';
 require_once __DIR__ . '/src/LanCollector.php';
+require_once __DIR__ . '/src/VolumeCollectors.php';
 require_once __DIR__ . '/src/VdcIpv6BlockCollector.php';
 require_once __DIR__ . '/src/VdcIpv6AllocationCollector.php';
 require_once __DIR__ . '/src/NatInventory.php';
@@ -148,11 +149,15 @@ $enabled = array_column($plan->GetSortedLaunchSequence(), 'enable', 'name');
 $familyEnabled = ($enabled['BRIonosOSFamilyCollector'] ?? 'no') === 'yes';
 $versionEnabled = ($enabled['BRIonosOSVersionCollector'] ?? 'no') === 'yes';
 $reservationsEnabled = $capabilities['ipam'] && ($enabled['BRIonosReservedIpv4StatusCollector'] ?? 'no') === 'yes';
-$reservations = [];
+$volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
+$attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
+$volumes = $attachments = $reservations = [];
+$volumeError = $attachmentError = null;
 $resolveCloud = static fn (string $uuid): int => $resolver->cloud($provider, $org, $uuid);
 if (!$configureOnly) {
     $report = Run::read(APPROOT, $config, syncOnly: true, includeOs: $familyEnabled,
-        selectedProducts: $products, includeReservations: $reservationsEnabled);
+        selectedProducts: $products, includeReservations: $reservationsEnabled,
+        includeVolumes: $volumesEnabled, includeAttachments: $attachmentsEnabled);
     if ($reservationsEnabled) {
         foreach ($report['scopes'] as $scope) {
             if ($scope['product'] === 'compute' && $scope['template'] === Ipv4Reservations::TEMPLATE && !$scope['complete']) {
@@ -165,7 +170,7 @@ if (!$configureOnly) {
     $compute['scopes'] = array_values(array_filter($report['scopes'],
         static fn ($scope) => $scope['product'] === 'compute'
             && !in_array($scope['template'], [VmInventory::TEMPLATE, NicInventory::TEMPLATE,
-                VmBootImages::IMAGES, VmBootImages::VOLUMES, Ipv4Reservations::TEMPLATE], true)));
+                VmBootImages::IMAGES, VmBootImages::VOLUMES, VolumeInventory::ATTACHMENTS, Ipv4Reservations::TEMPLATE], true)));
     foreach ($compute['scopes'] as $scope) {
         if (!$scope['complete']) {
             throw new RuntimeException("Incomplete IONOS inventory for {$scope['path']} ({$scope['status']}). Synchronization stopped.");
@@ -176,12 +181,31 @@ if (!$configureOnly) {
     $servers = VmInventory::rows($report, $vdcs, static function (string $error) use (&$serverErrors): void {
         $serverErrors[] = $error;
     });
+    if ($volumesEnabled) {
+        try {
+            $volumes = VolumeInventory::volumes($report, $vdcs);
+        } catch (RuntimeException $error) {
+            $volumeError = $error->getMessage();
+        }
+    }
+    if ($attachmentsEnabled && $volumeError === null) {
+        try {
+            if ($serverErrors !== []) {
+                throw new RuntimeException(implode("\n", $serverErrors));
+            }
+            $attachments = VolumeInventory::attachments($report, $servers, $volumes);
+        } catch (RuntimeException $error) {
+            $attachmentError = $error->getMessage();
+        }
+    }
     $lans = LanSync::rows($compute, $vdcs);
     $gateways = NatInventory::gateways($compute, $vdcs);
     $balancers = NlbInventory::loadBalancers($compute, $vdcs, $lans);
 }
 VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope");
 LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
+\BRIonosBlockVolumeCollector::setContext($volumes, "IONOS block volumes - $sourceScope", $resolveCloud, $volumeError);
+\BRIonosVolumeAttachmentCollector::setContext($attachments, "IONOS volume attachments - $sourceScope", $volumeError ?? $attachmentError);
 NatSources::setContext($gateways, $sourceScope, $org, $provider, $capabilities['ipam']);
 NlbSources::setContext($balancers, $sourceScope, $org, $provider, $capabilities['ipam']);
 $images = !$configureOnly && $familyEnabled ? VmBootImages::byServer($report) : [];

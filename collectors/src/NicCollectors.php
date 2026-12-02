@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
     use RuntimeException;
-    use Utils;
 
     require_once __DIR__ . '/InventorySyncCollector.php';
     require_once __DIR__ . '/NicSync.php';
@@ -13,14 +12,13 @@ namespace BR\IonosCloud\Collector {
     /** Use the Base CSV lifecycle only after this source has a complete verified snapshot. */
     abstract class NicFullLoadCollector extends InventorySyncCollector
     {
+        protected const COMPLETE_FULL_LOAD = true;
         protected static NicSync $sync;
         protected const FAMILY = 0;
         protected const KIND = '';
         protected const DEFINITION = '';
 
         private ?int $chunkSize = null;
-        private bool $immediate;
-        private static bool $waitedForClock = false;
 
         public static function setContext(NicSync $sync, string $sourceScope): void
         {
@@ -38,7 +36,6 @@ namespace BR\IonosCloud\Collector {
 
         public function InitSynchroDataSource($placeholders): bool
         {
-            $this->immediate = (string) ($placeholders['$full_load_interval$'] ?? '') === '0';
             $initialized = parent::InitSynchroDataSource($placeholders);
             if ($initialized && static::KIND === 'link') {
                 self::$sync->setLinkSourceId(static::FAMILY, (int) $this->iSourceId);
@@ -66,20 +63,10 @@ namespace BR\IonosCloud\Collector {
                 return true;
             }
             $this->setPreparedRows($rows);
-            if (!parent::Collect($this->immediate ? 0 : $this->chunkSize)) {
+            if (!parent::Collect($this->chunkSize)) {
                 throw new RuntimeException('Could not stage the verified NIC inventory.');
             }
-            if ($this->immediate) {
-                $this->synchronizeImmediate(count($rows));
-                return true;
-            }
             return parent::Synchronize($iMaxChunkSize);
-        }
-
-        /** Run a normal native full load for a verified empty inventory as well. */
-        protected function hasRowsToSynchronize(array $rows): bool
-        {
-            return true;
         }
 
         protected function replicaKey(array $row): ?string
@@ -96,31 +83,6 @@ namespace BR\IonosCloud\Collector {
         public function AttributeIsNullified($sAttCode): bool
         {
             return $sAttCode === 'macaddress' || parent::AttributeIsNullified($sAttCode);
-        }
-
-        /** For a zero interval, native combined import supplies the database's full-load start timestamp. */
-        private function synchronizeImmediate(int $count): void
-        {
-            $csv = $count === 0 ? implode(';', array_keys($this->importColumns())) . "\n"
-                : file_get_contents(Utils::GetDataFilePath(get_class($this) . '-1.csv'));
-            if ($csv === false || $csv === '') {
-                throw new RuntimeException('The verified NIC full-load CSV is missing.');
-            }
-            if (!self::$waitedForClock) {
-                // iTop compares replica timestamps at whole-second precision. A previous run may share this second.
-                sleep(1);
-                self::$waitedForClock = true;
-            }
-            $response = self::CallItopViaHttp('/synchro/synchro_import.php?login_mode=' . Utils::GetLoginMode(), [
-                'data_source_id' => $this->iSourceId, 'csvdata' => $csv, 'separator' => ';',
-                'charset' => $this->GetCharset(), 'synchronize' => '1', 'no_stop_on_import_error' => '0',
-                'date_format' => Utils::GetConfigurationValue('date_format', 'Y-m-d H:i:s'), 'output' => 'summary',
-            ]);
-            $seen = VdcSync::fullLoadRowsSeen($response, (int) $this->iSourceId, $count);
-            if ($seen !== $count || self::ParseSynchroImportOutput(strip_tags($response), true) !== '0'
-                || $this->ParseSynchroExecOutput($response) !== 0) {
-                throw new RuntimeException('Native NIC full-load synchronization failed.');
-            }
         }
     }
 }

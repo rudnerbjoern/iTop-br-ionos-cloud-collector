@@ -11,6 +11,7 @@ require_once __DIR__ . '/Inventory.php';
 require_once __DIR__ . '/Summary.php';
 require_once __DIR__ . '/VmBootImages.php';
 require_once __DIR__ . '/NicInventory.php';
+require_once __DIR__ . '/VolumeInventory.php';
 
 /** Shared inventory entry point for the standalone PHP CLI and the Combodo collector. */
 final class Run
@@ -64,6 +65,8 @@ final class Run
      * @param array<string,mixed> $config Inventory configuration shared by both entry points.
      * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
      * @param bool $includeReservations Read contract IPv4 reservations for TeemIP synchronization.
+     * @param bool $includeVolumes Read attached and detached volumes for their own CI source.
+     * @param bool $includeAttachments Read the volume memberships of every observed server.
      * @param array|null $selectedProducts Plans previously selected from the packaged resource catalog.
      * @return array<string,mixed> Snapshot including selection and completeness evidence.
      */
@@ -74,10 +77,12 @@ final class Run
         bool $includeOs = true,
         ?array $selectedProducts = null,
         bool $includeReservations = false,
+        bool $includeVolumes = false,
+        bool $includeAttachments = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
-            $products = self::syncProducts($products, $includeOs, $includeReservations);
+            $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -99,7 +104,8 @@ final class Run
     }
 
     /** Select the provider endpoints used by an enabled synchronization phase. */
-    public static function syncProducts(array $products, bool $includeOs, bool $includeReservations = false): array
+    public static function syncProducts(array $products, bool $includeOs, bool $includeReservations = false,
+        bool $includeVolumes = false, bool $includeAttachments = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
@@ -109,7 +115,12 @@ final class Run
         }
         if ($includeOs) {
             $paths[] = VmBootImages::IMAGES;
+        }
+        if ($includeOs || $includeVolumes || $includeAttachments) {
             $paths[] = VmBootImages::VOLUMES;
+        }
+        if ($includeAttachments) {
+            $paths[] = VolumeInventory::ATTACHMENTS;
         }
         if (count($compute['bases'] ?? []) !== 1 || array_diff($paths, array_keys($compute['resources'] ?? []))) {
             throw new InventoryError('vdc_endpoint_outside_selection');

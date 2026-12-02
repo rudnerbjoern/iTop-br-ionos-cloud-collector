@@ -546,6 +546,7 @@ function verifyNicWithoutIpv6(string $directory, int $provider): void
         setLan($directory, $vdc, 'IPv4-only capability test LAN', false);
         setEndpoint($directory, "$vdcPath/natgateways", []);
         setEndpoint($directory, "$vdcPath/networkloadbalancers", []);
+        setEndpoint($directory, "$vdcPath/volumes", []);
         setEndpoint($directory, "$vdcPath/servers", [vmServer($server, 'IPv4-only capability test VM')]);
         runCollector($directory, true);
         $cloud = one('SELECT Cloud WHERE provider_resource_id = :id AND org_id = :org AND provider_id = :p',

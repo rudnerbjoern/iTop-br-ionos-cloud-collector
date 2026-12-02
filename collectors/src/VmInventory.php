@@ -52,6 +52,7 @@ final class VmInventory
                     $rows[$id] = [
                         'primary_key' => $hostId . '/' . $id, 'virtualhost_id' => $hostId,
                         'provider_resource_id' => $id, 'name' => $name, 'status' => 'production',
+                        'hostname' => self::property($attributes['hostname'] ?? null),
                         'ionos_server_type' => $type, 'cpu' => $cpu, 'ram' => $ram !== null ? "$ram MB" : null,
                         'org_id' => $vdc['org_id'],
                     ];
