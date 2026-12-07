@@ -302,8 +302,7 @@
         "offset": true,
         "source": "https://docs.ionos.com/cloud/api-reference/databases/v2-2/versions/retrieve-all-versions.md"
       }
-    },
-    "regionSource": "https://status.ionos.cloud/incidents/9f7yltcb5zbx"
+    }
   },
   "dbaas/psql": {
     "bases": [
@@ -515,33 +514,6 @@
       }
     }
   },
-  "inmemorydb-v1": {
-    "bases": [
-      "https://in-memory-db.de-fra.ionos.com",
-      "https://in-memory-db.de-txl.ionos.com",
-      "https://in-memory-db.es-vit.ionos.com",
-      "https://in-memory-db.gb-bhx.ionos.com",
-      "https://in-memory-db.gb-lhr.ionos.com",
-      "https://in-memory-db.us-ewr.ionos.com",
-      "https://in-memory-db.us-las.ionos.com",
-      "https://in-memory-db.us-mci.ionos.com",
-      "https://in-memory-db.fr-par.ionos.com"
-    ],
-    "resources": {
-      "/replicasets": {
-        "offset": true,
-        "source": "https://docs.ionos.com/cloud/api-reference/databases/in-memory-db/replica-set/retrieve-all-replicaset.md"
-      },
-      "/snapshots": {
-        "offset": true,
-        "source": "https://docs.ionos.com/cloud/api-reference/databases/in-memory-db/snapshot/retrieve-all-snapshot.md"
-      },
-      "/snapshots/{snapshotId}/restores": {
-        "offset": true,
-        "source": "https://docs.ionos.com/cloud/api-reference/databases/in-memory-db/restore/retrieve-all-restore.md"
-      }
-    }
-  },
   "mariadb-v1": {
     "bases": [
       "https://mariadb.de-fra.ionos.com",
@@ -561,36 +533,6 @@
       "/clusters": {
         "offset": true,
         "source": "https://docs.ionos.com/cloud/api-reference/databases/mariadb/clusters/list-clusters.md"
-      }
-    }
-  },
-  "mongodb-v1": {
-    "bases": [
-      "https://api.ionos.com/databases/mongodb"
-    ],
-    "resources": {
-      "/clusters": {
-        "offset": true,
-        "source": "https://docs.ionos.com/cloud/api-reference/databases/mongodb/clusters/get-clusters.md"
-      }
-    }
-  },
-  "postgresql-v1": {
-    "bases": [
-      "https://api.ionos.com/databases/postgresql"
-    ],
-    "resources": {
-      "/clusters": {
-        "offset": true,
-        "source": "https://docs.ionos.com/cloud/api-reference/databases/postgresql/clusters/list-clusters.md"
-      },
-      "/clusters/{clusterId}/backups": {
-        "offset": true,
-        "source": "https://docs.ionos.com/cloud/api-reference/databases/postgresql/backups/list-backups-of-cluster.md"
-      },
-      "/clusters/{clusterId}/databases": {
-        "offset": true,
-        "source": "https://docs.ionos.com/cloud/api-reference/databases/postgresql/databases/list-databases.md"
       }
     }
   },

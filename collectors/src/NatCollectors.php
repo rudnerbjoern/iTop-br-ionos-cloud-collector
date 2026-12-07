@@ -33,10 +33,9 @@ namespace BR\IonosCloud\Collector {
                     $attachmentKey = "$gatewayKey/$lanId";
                     $attachments[] = ['primary_key' => $attachmentKey, 'nat_gateway_id' => $gatewayKey,
                         'cloud_lan_id' => $lanId];
-                    foreach ($lan['addresses'] as $address) {
-                        $host = $address['address'];
+                    foreach ($lan['addresses'] as $host) {
                         $private[] = ['primary_key' => "$attachmentKey/$host", 'attachment_id' => $attachmentKey,
-                            $addressField => $host, 'prefix_length' => $address['prefix_length']];
+                            $addressField => $host];
                     }
                 }
             }
@@ -91,7 +90,7 @@ namespace {
         protected const IDENTITY = 'cloud_lan_id';
     }
 
-    /** Stage the addresses and reported prefix lengths for a gateway's LAN attachment. */
+    /** Stage the host addresses for a gateway's LAN attachment. */
     final class BRIonosNatGatewayLanAddressCollector extends NatCollector
     {
         protected const DEFINITION = 'NatGatewayLanAddressCollector';

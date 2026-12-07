@@ -26,6 +26,22 @@ function readPreviewSettings(string $file): array
     return $settings;
 }
 
+/** Copy the checkout's runtime files into the preview installation before Base starts. */
+function copyPreviewDirectory(string $source, string $destination): void
+{
+    if (!is_dir($destination) && !mkdir($destination) && !is_dir($destination)) {
+        throw new RuntimeException("Cannot create preview directory $destination.");
+    }
+    foreach (new \FilesystemIterator($source) as $entry) {
+        $target = $destination . '/' . $entry->getFilename();
+        if ($entry->isDir()) {
+            copyPreviewDirectory($entry->getPathname(), $target);
+        } elseif (!copy($entry->getPathname(), $target)) {
+            throw new RuntimeException("Cannot copy collector file to $target.");
+        }
+    }
+}
+
 $root = dirname(__DIR__);
 try {
     if ($argc !== 1 || !is_readable($root . '/.env')) {
@@ -64,7 +80,10 @@ try {
     foreach (['ITOP_URL', 'IONOS_ORG_ID', 'IONOS_PROVIDER_ID', 'IONOS_IP_ORG_ID', 'IONOS_CONTRACT_NUMBER'] as $key) {
         $parameters->Set(strtolower($key), $env[$key] ?? '');
     }
-    $parameters->Set('ionos_products', ($env['IONOS_PRODUCTS'] ?? '') ?: 'compute,vpn');
+    $products = trim($env['IONOS_PRODUCTS'] ?? '');
+    if ($products !== '') {
+        $parameters->Set('ionos_products', $products);
+    }
     $parameters->Set('itop_login', $login);
     $parameters->Set('itop_password', $password);
     $parameters->Set('itop_token', $token);
@@ -88,6 +107,10 @@ try {
     }
     if (!putenv('IONOS_TOKEN=' . $env['IONOS_TOKEN'])) {
         throw new RuntimeException('Cannot pass IONOS_TOKEN to the collector.');
+    }
+    copyPreviewDirectory($root . '/collectors', $base . '/collectors');
+    if (!copy($root . '/VERSION', $base . '/collectors/VERSION')) {
+        throw new RuntimeException('Cannot copy the collector VERSION to the preview installation.');
     }
     $argv[] = '--config_file=' . $config;
     chdir($base);

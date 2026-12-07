@@ -22,7 +22,7 @@ function natUpgradeSnapshot(int $cloud, bool $bridge): array
     $rows = [
         [$gateway, ['org_id', 'cloud_id', 'provider_resource_id', 'name']],
         [$attachment, ['nat_gateway_id', 'cloud_lan_id']],
-        [$private, ['attachment_id', 'prefix_length', ...$reference]],
+        [$private, ['attachment_id', ...$reference]],
         [$public, ['nat_gateway_id', ...$reference]],
     ];
     $snapshot = [];
@@ -85,8 +85,8 @@ function verifyNatUpgrade(string $root, string $directory, string $uuid, int $cl
     ]);
     runCollector($directory, true);
     $rows = natUpgradeSnapshot($cloud, $bridge);
-    verify($rows[1]['cloud_lan_id'] === (string) $lan && $rows[2]['prefix_length'] === '24',
-        'The baseline sync must link the NAT gateway to its LAN and retain the reported prefix.');
+    verify($rows[1]['cloud_lan_id'] === (string) $lan && $rows[2]['attachment_id'] === (string) $rows[1]['id'],
+        'The baseline sync must link the NAT gateway to its LAN and its private host.');
     $snapshot = "$directory/nat-upgrade-snapshot.json";
     verify(file_put_contents($snapshot, json_encode(['cloud' => $cloud, 'bridge' => $bridge, 'rows' => $rows],
         JSON_THROW_ON_ERROR)) !== false, 'Cannot store the baseline NAT assertions.');

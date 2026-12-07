@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector\Tests\Unit;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/** Check the native identities and ownership boundaries of the managed database sources. */
+final class ManagedDatabaseSourceDefinitionTest extends TestCase
+{
+    /** @return array<string,array{string,string,list<string>}> Filename, target and native reconciliation keys. */
+    public static function sources(): array
+    {
+        return [
+            'MariaDB initial database' => ['MariaDbSchemaCollector', 'DatabaseSchema', ['org_id', 'dbserver_id', 'name']],
+            'PostgreSQL reported database' => ['PostgreSqlSchemaCollector', 'DatabaseSchema', ['org_id', 'dbserver_id', 'name']],
+            'bare service' => ['ManagedDatabaseServiceCollector', 'CloudDatabaseService', ['org_id', 'provider_id', 'engine', 'provider_resource_id']],
+            'TeemIP service' => ['ManagedDatabaseServiceCollectorTeemIp', 'CloudDatabaseService', ['org_id', 'provider_id', 'engine', 'provider_resource_id']],
+            'catalog' => ['DatabaseSoftwareCollector', 'Software', ['name', 'version', 'vendor', 'type']],
+            'engine' => ['ManagedDatabaseServerCollector', 'DBServer', ['org_id', 'system_id']],
+        ];
+    }
+
+    /** Missing database names and changing connection addresses retain their native destinations. */
+    #[DataProvider('sources')]
+    public function testNativeSource(string $file, string $target, array $keys): void
+    {
+        $definition = json_decode(file_get_contents(__DIR__ . '/../../collectors/json/' . $file . '.json'),
+            true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame($target, $definition['scope_class']);
+        self::assertSame('use_attributes', $definition['reconciliation_policy']);
+        self::assertSame($target === 'CloudDatabaseService' ? 'update' : 'ignore', $definition['delete_policy']);
+        self::assertSame('error', $definition['action_on_multiple']);
+        $fields = array_column($definition['attribute_list'], null, 'attcode');
+        self::assertSame($keys, array_keys(array_filter($fields, static fn (array $attr): bool => $attr['reconcile'] === '1')));
+        self::assertArrayNotHasKey('dbschema_list', $fields);
+        if ($target === 'CloudDatabaseService') {
+            self::assertSame('status:obsolete', $definition['delete_policy_update']);
+            self::assertSame('$full_load_interval$', $definition['full_load_periodicity']);
+            $ipam = str_ends_with($file, 'TeemIp');
+            self::assertArrayNotHasKey($ipam ? 'address' : 'ipaddress_id', $fields);
+            if ($ipam) {
+                self::assertSame('friendlyname', $fields['ipaddress_id']['reconciliation_attcode']);
+            }
+            foreach (['status', 'cloud_lan_id', $ipam ? 'ipaddress_id' : 'address', 'dns_name', 'ionos_database_version', 'ionos_instance_count'] as $field) {
+                self::assertSame('master_locked', $fields[$field]['update_policy']);
+                self::assertSame('1', $fields[$field]['update']);
+            }
+        }
+        if ($target === 'Software') {
+            self::assertArrayNotHasKey('end_of_support', $fields);
+            foreach ($keys as $field) {
+                self::assertSame('master_locked', $fields[$field]['update_policy']);
+            }
+        }
+        if ($target === 'DBServer') {
+            self::assertSame('master_locked', $fields['software_id']['update_policy']);
+            self::assertSame('1', $fields['software_id']['update']);
+            self::assertSame('write_if_empty', $fields['status']['update_policy']);
+            self::assertSame('1', $fields['status']['update']);
+        }
+        if ($target === 'DatabaseSchema') {
+            self::assertSame('master_locked', $fields['dbserver_id']['update_policy']);
+            self::assertSame($file === 'MariaDbSchemaCollector' ? 'write_if_empty' : 'master_locked', $fields['name']['update_policy']);
+        }
+    }
+}

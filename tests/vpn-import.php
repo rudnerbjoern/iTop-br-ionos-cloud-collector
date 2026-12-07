@@ -139,9 +139,8 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     };
     $field = $bridge ? 'ipaddress_id' : 'address';
     $endpoint = $bridge ? 'public_endpoint_id' : 'public_endpoint';
-    $assignment = static function (string $class, string $parent, int $id, string $host, int $prefix) use ($field, $key): int {
+    $assignment = static function (string $class, string $parent, int $id, string $host) use ($field, $key): int {
         $row = one("SELECT $class WHERE $parent = :parent AND $field = :host", ['parent' => $id, 'host' => $key($host)]);
-        verify((int) $row->Get('prefix_length') === $prefix, "Expected the reported prefix for $host.");
         return (int) $row->GetKey();
     };
     $reservedIpsec = natFixtureObject('CloudIpsecGateway', ['org_id' => $org, 'cloud_id' => $cloud,
@@ -219,11 +218,11 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     $lanAddress = 'CloudVpnGatewayLanAddress';
     $interface = 'CloudVpnGatewayInterfaceAddress';
     $oldIp = $key('10.20.0.7');
-    $old = $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.7', 24);
-    $stable = $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9', 24);
-    $wgV4 = $assignment($lanAddress, 'attachment_id', $wgLan2, '10.20.0.8', 24);
-    $wgV6 = $assignment($lanAddress, 'attachment_id', $wgLan2, '2001:db8:20::8', 64);
-    $wgInterface = $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1', 30);
+    $old = $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.7');
+    $stable = $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9');
+    $wgV4 = $assignment($lanAddress, 'attachment_id', $wgLan2, '10.20.0.8');
+    $wgV6 = $assignment($lanAddress, 'attachment_id', $wgLan2, '2001:db8:20::8');
+    $wgInterface = $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1');
     verifyNativeReplica($lanAddress, $old, "$ipsecKey/2/10.20.0.7");
     verifyNativeReplica($lanAddress, $wgV6, "$wireguardKey/2/2001:db8:20::8");
     verifyNativeReplica($interface, $wgInterface, "$wireguardKey/172.16.0.1");
@@ -258,18 +257,18 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     verify((int) $gateway($ipsecResource)->GetKey() === $ipsecId && (int) $gateway($wireguardResource)->GetKey() === $wireguardId
         && (int) $lan($ipsecId, '2')->GetKey() === $lan2 && (int) $lan($ipsecId, '3')->GetKey() === $lan3
         && (int) $lan($wireguardId, '2')->GetKey() === $wgLan2
-        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.7', 24) === $old
-        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9', 24) === $stable
-        && $assignment($lanAddress, 'attachment_id', $wgLan2, '10.20.0.8', 24) === $wgV4
-        && $assignment($lanAddress, 'attachment_id', $wgLan2, '2001:db8:20::8', 64) === $wgV6
-        && $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1', 30) === $wgInterface
+        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.7') === $old
+        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9') === $stable
+        && $assignment($lanAddress, 'attachment_id', $wgLan2, '10.20.0.8') === $wgV4
+        && $assignment($lanAddress, 'attachment_id', $wgLan2, '2001:db8:20::8') === $wgV6
+        && $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1') === $wgInterface
         && $key('10.20.0.7') === $oldIp,
         'Reordering connections must retain the original CI, attachment, host and assignment IDs.');
 
-    $manual = natFixtureObject($lanAddress, ['attachment_id' => $lan2, $field => $key('10.20.0.8'), 'prefix_length' => 25]);
+    $manual = natFixtureObject($lanAddress, ['attachment_id' => $lan2, $field => $key('10.20.0.8')]);
     $originalEndpoint = $key('203.0.113.11');
     if ($bridge) {
-        $shared = natFixtureObject($interface, ['vpn_gateway_id' => $wireguardId, $field => $oldIp, 'prefix_length' => 24]);
+        $shared = natFixtureObject($interface, ['vpn_gateway_id' => $wireguardId, $field => $oldIp]);
     }
     $frankfurt['properties']['gatewayIP'] = '203.0.113.26';
     setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$ipsecPath, [$frankfurt]);
@@ -279,13 +278,13 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     $ipsec['properties']['connections'][0]['ipv4CIDR'] = '10.30.0.9/25';
     $publish();
     runCollector($dir, true);
-    $new = $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17', 24);
+    $new = $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17');
     $manualRow = MetaModel::GetObject($lanAddress, $manual);
     verify((int) $gateway($ipsecResource)->GetKey() === $ipsecId && $gateway($ipsecResource)->Get('name') === 'Fixture IPsec renamed'
         && (string) $gateway($ipsecResource)->Get($endpoint) === (string) $key('203.0.113.10')
-        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9', 25) === $stable
-        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.7', 24) === $old
-        && (int) $manualRow->Get('prefix_length') === 25,
+        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9') === $stable
+        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.7') === $old
+        && (string) $manualRow->Get($field) === (string) $key('10.20.0.8'),
         'Replacing an imported host must keep the gateway, the other LAN address and the manual assignment.');
     $manualReplicas = new DBObjectSet(DBObjectSearch::FromOQL("SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id"),
         [], ['class' => $lanAddress, 'id' => $manual]);
@@ -341,8 +340,8 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
         && str_contains($output, 'unresolved or duplicate LAN'), 'Expected the invalid gateway reference to be reported.');
     verify($gateway($ipsecResource)->Get('name') === 'Fixture IPsec renamed'
         && (int) $lan($ipsecId, '2')->GetKey() === $lan2 && (int) $lan($ipsecId, '3')->GetKey() === $lan3
-        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17', 24) === $new
-        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9', 25) === $stable
+        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17') === $new
+        && $assignment($lanAddress, 'attachment_id', $lan3, '10.30.0.9') === $stable
         && $gateway($wireguardResource)->Get('name') === 'WireGuard after bad LAN',
         'An invalid LAN must preserve its scope while WireGuard still reconciles.');
     if ($bridge) {
@@ -356,7 +355,7 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
         verify($gateway($ipsecResource)->Get('name') === 'IPsec outside managed subnet'
             && $gateway($wireguardResource)->Get('name') === 'WireGuard after missing subnet'
             && (int) MetaModel::GetObject('IPv4Address', $key('10.44.0.7'))->Get('subnet_id') === 0
-            && $assignment($lanAddress, 'attachment_id', $lan3, '10.44.0.7', 24) > 0,
+            && $assignment($lanAddress, 'attachment_id', $lan3, '10.44.0.7') > 0,
             'The VPN attachment must reference the IPv4 host even before its subnet exists.');
     }
     // The regional service still reports the gateway while Compute hides its local VDC.
@@ -369,8 +368,8 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     $output = runCollector($dir, true);
     verify(str_contains($output, "de-txl/ipsec: Skipping gateway $ipsecResource. VDC $uuid")
         && (int) $gateway($ipsecResource)->GetKey() === $ipsecId && $gateway($ipsecResource)->Get('name') === $lastName
-        && (int) $lan($ipsecId, '2')->GetKey() === $lan2 && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17', 24) === $new
-        && $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1', 30) === $wgInterface,
+        && (int) $lan($ipsecId, '2')->GetKey() === $lan2 && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17') === $new
+        && $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1') === $wgInterface,
         'A VDC outside Compute visibility must leave existing gateways and their assignments intact.');
     setEndpoint($dir, '/datacenters', $vdcItems);
     runCollector($dir, true);
@@ -386,8 +385,8 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
     runCollector($dir, true);
     verify((int) $gateway($ipsecResource)->GetKey() === $ipsecId && (int) $gateway($wireguardResource)->GetKey() === $wireguardId
         && (int) $gateway($frankfurtResource, $otherCloud)->GetKey() === $frankfurtId
-        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17', 24) === $new
-        && $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1', 30) === $wgInterface,
+        && $assignment($lanAddress, 'attachment_id', $lan2, '10.20.0.17') === $new
+        && $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1') === $wgInterface,
         'A complete empty inventory must retain the gateways and their previous relationships.');
     echo "Native VPN replicas, adoption, regional and protocol isolation, scoped hosts, retries and retention passed.\n";
 }

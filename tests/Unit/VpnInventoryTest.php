@@ -159,7 +159,7 @@ final class VpnInventoryTest extends TestCase
         VpnInventory::gateways($report['scopes'][0], [self::VDC => true], [self::VDC => ['synthetic-lan' => true]]);
     }
 
-    public function testProjectsOnlyGatewayFieldsAndKeepsAddressRolesAndPrefixes(): void
+    public function testProjectsOnlyGatewayFieldsAndKeepsAddressRoles(): void
     {
         $report = (new Inventory(static fn () => ['totalCount' => 1, 'items' => [self::wireGuard()]]))
             ->collect(self::plan('/wireguardgateways'));
@@ -170,8 +170,8 @@ final class VpnInventoryTest extends TestCase
         self::assertCount(1, $rows);
         self::assertSame(self::VDC, $rows[0]['cloud']);
         self::assertSame('203.0.113.11', $rows[0]['endpoint']);
-        self::assertSame(['172.16.0.1' => 30, '2001:db8::6' => 64], $rows[0]['interface']);
-        self::assertSame([2 => ['10.20.0.8' => 24, '2001:db8:20::8' => 64]], $rows[0]['attachments']);
+        self::assertSame(['172.16.0.1', '2001:db8::6'], $rows[0]['interface']);
+        self::assertSame([2 => ['10.20.0.8', '2001:db8:20::8']], $rows[0]['attachments']);
         self::assertSame('AVAILABLE', $report['scopes'][0]['items'][0]['attributes']['providerStatus']);
         self::assertArrayNotHasKey('ionos_status', $rows[0]['fields']);
         self::assertSame(51820, $rows[0]['fields']['listen_port']);

@@ -136,8 +136,8 @@ function verifyReservationImport(string $directory, string $vdc, int $cloud, int
             ['gateway' => $gateway->GetKey(), 'ip' => $privateHosts[$privateGateway]]);
         $privateNatLink = (int) $lanAssignment()->GetKey();
         $privateNicLink = nicAddresses($interface)[$privateNic];
-        verify((int) $lanAssignment()->Get('prefix_length') === 24 && $privateNicLink['host'] === $privateHosts[$privateNic],
-            'The NAT attachment must retain its observed prefix and the NIC must link to the subnetless host.');
+        verify((int) $lanAssignment()->Get('ipaddress_id') === $privateHosts[$privateGateway] && $privateNicLink['host'] === $privateHosts[$privateNic],
+            'The NAT attachment must reference its private host and the NIC must link to the subnetless host.');
         verify($ids[$gatewayIp] === $gatewayHost && $ids[$manualIp] === $manualHost, 'Existing public hosts must be reused.');
         $linksIntact = static function () use ($gatewayLookup, $gatewayLink, $manualNic, $manualIp, $manualLink): void {
             verify((int) $gatewayLookup()->GetKey() === $gatewayLink && nicAddresses($manualNic)[$manualIp]['id'] === $manualLink

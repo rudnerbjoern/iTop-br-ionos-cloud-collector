@@ -30,13 +30,6 @@
             "reconcile": "1",
             "update_policy": "write_if_empty",
             "finalclass": "SynchroAttribute"
-        },
-        {
-            "attcode": "prefix_length",
-            "update": "1",
-            "reconcile": "0",
-            "update_policy": "master_unlocked",
-            "finalclass": "SynchroAttribute"
         }
     ],
     "user_delete_policy": "everybody",

@@ -132,11 +132,8 @@ final class NetworkSourceDefinitionTest extends TestCase
             self::assertCount(1, array_intersect(['public_endpoint', 'public_endpoint_id'], array_keys($fields)));
             self::assertSame('write_if_empty', $fields['description']['update_policy']);
         }
-        if ($target === 'CloudNetworkLoadBalancerBackendAddress') {
-            self::assertSame('1', $fields['prefix_length']['update']);
-            self::assertSame('master_unlocked', $fields['prefix_length']['update_policy']);
-        }
         if (str_starts_with($target, 'Cloud') && str_ends_with($target, 'Address')) {
+            self::assertArrayNotHasKey('prefix_length', $fields);
             self::assertCount(1, array_intersect(['address', 'ipaddress_id'], array_keys($fields)));
         }
     }

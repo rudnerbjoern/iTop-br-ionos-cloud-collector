@@ -105,6 +105,10 @@ check(\Utils::GetCredentials() === ['auth_token'=>'fixture-itop-token'] && \Util
     && \Utils::GetConfigurationValue('itop_url') === 'https://cmdb.example.invalid',
     'Base token authentication or synchronization owner did not resolve.');
 require_once APPROOT.'core/mappingtable.class.inc.php';
+$vendors = new \MappingTable('db_software_vendor_mapping');
+check($vendors->MapValue('mariadb') === 'MariaDB'
+    && $vendors->MapValue('PostgreSQL') === 'PostgreSQL Global Development Group'
+    && $vendors->MapValue('unknown') === null, 'Unexpected database software vendor mapping.');
 $osFamilies = new \MappingTable('os_family_mapping');
 $osVersions = new \MappingTable('os_version_mapping');
 foreach ([

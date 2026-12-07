@@ -35,6 +35,7 @@
     "iTop",
     "Nextcloud",
     "SNAT",
-    "TeemIP"
+    "TeemIP",
+    "Valkey"
   ]
 }
