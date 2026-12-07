@@ -68,13 +68,13 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
 - `collectors_launch_sequence` — Base synchronization order. The defaults run VDC IPv6 blocks (0), VDCs (1), LANs (2),
   VDC IPv6 allocations (3), OS families (4), OS versions (5), VMs (6), NICs (7),
   TeemIP IPv4 and IPv6 hosts (8 and 9), NIC IPv4 and IPv6 links (10 and 11),
-  block volumes (12), VM volume attachments (13), NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
-  NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
+  block volumes (12), VM volume attachments (13), NAT gateways (18), NAT LAN attachments (19), public NAT addresses (20),
+  NAT rules (21), NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
   IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), and Valkey services and engines (44 and 45).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
 - `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
-- `max_chunk_size`, `itop_synchro_timeout`, `stop_on_synchro_error` — Rows per batch, request timeout in seconds and whether to stop on synchronization errors. The module defaults are 1,000, 600 and `yes`.
+- `max_chunk_size` and `itop_synchro_timeout` set the batch size (1,000 rows) and request timeout (600 seconds). The Base setting `stop_on_synchro_error` defaults to `yes`. IONOS sources report their failures to the Base after all independent sources have run. The CLI returns a nonzero exit code for a partial run and logs each failed or skipped source.
 - `data_path`, `date_format` — Base staging directory and date format for synchronization data. Local inventory reports use `.tmp/inventory/`.
 - `curl_options` — HTTPS options used by the Base for iTop. The module enables certificate and hostname verification.
 - Logging — Console, syslog and iTop event levels plus console date format. Base 1.5.1 prints XML credentials with `--dump_config_only` and at debug level 7.
@@ -138,7 +138,7 @@ The Cloud source matches the IONOS provider and VDC UUID
 (`provider_id` and `provider_resource_id`). It owns the UUID, name, customer, provider, location and additional
 access protection. An absent protection value maps to `unknown`. Existing CIs
 keep their lifecycle and business criticality. A complete empty list leaves
-existing CIs in place. Incomplete VDC, LAN, NAT gateway or network load balancer lists stop the inventory import.
+existing CIs in place. VDC and LAN inventories supply the shared topology. An incomplete NAT, network load balancer or VPN inventory preserves the affected records. Independent sources still run, and the command reports the failed scopes.
 This collector requires fresh data for this import, so use the default command for
 synchronization. A customer, provider and optional contract identify the source
 independently of the presence of the bridge.
@@ -164,7 +164,7 @@ A manually created LAN defaults to `implementation`. An unnamed provider LAN is
 displayed as `LAN <ID>`. Each observed LAN receives the locked
 status `production`. A successful full synchronization, including an empty LAN
 inventory, marks a LAN missing past the configured interval as `obsolete`.
-An incomplete VDC or LAN list stops the import. If the same VDC reports the
+An incomplete VDC or LAN list withholds the LAN source and preserves existing LANs. If the same VDC reports the
 LAN again, its original CI returns to `production` with its links intact.
 The same lifecycle applies with and without TeemIP.
 [Upstream Base](https://github.com/Combodo/itop-data-collector-base/tree/1.5.1)
@@ -173,7 +173,7 @@ The same lifecycle applies with and without TeemIP.
 
 With the TeemIP bridge, the shared IPv4 phase imports the individual members of IONOS reservations, including unused addresses. The source creates or reuses the address even when the configured address organization has no covering subnet. It supplies a unique eligible subnet with `write_if_empty`. TeemIP associates the same address when a covering subnet is added later. The collector reports ambiguous placement with the reservation UUID and IP. iTop matches IPv4 hosts by organization and IP. The configured organization's name and its TeemIP IP configuration must resolve uniquely.
 
-A verified consumer or public network assignment yields `allocated`. An unused reservation member with complete evidence yields `reserved`. When occupancy is unknown, the collector omits the status update and initializes a new address as `unassigned`. TeemIP still applies its own lifecycle rules to link changes. The reserved IPv4 status source follows native links so that removing a NIC can return the same address to `reserved`. A failed page of the reservation inventory stops synchronization before uploading any rows. [Shared architecture decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#reserved-public-ipv4)
+A verified consumer or public network assignment yields `allocated`. An unused reservation member with complete evidence yields `reserved`. When occupancy is unknown, the collector omits the status update and initializes a new address as `unassigned`. TeemIP still applies its own lifecycle rules to link changes. The reserved IPv4 status source follows native links so that removing a NIC can return the same address to `reserved`. When a reservation page fails, the collector preserves the previous reservation members and their occupancy. Independent sources continue, and the command reports the failed scope. [Shared architecture decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#reserved-public-ipv4)
 
 ### Virtual machines and reservations
 
@@ -385,9 +385,10 @@ supplies no logical database names. Snapshots remain available in inventory repo
 
 ### NAT gateway inventory
 
-Open a NAT gateway to see its public addresses and private LAN attachments.
-Each attachment lists the gateway’s private host addresses. Source NAT rules and flow log settings remain in the inventory
-report. This import uses the existing customer, provider and contract settings.
+Open a NAT gateway to see its NAT rules, public addresses and private LAN attachments.
+Each attachment lists the gateway’s private host addresses. The **NAT rules** tab lists source and destination CIDRs, protocol, destination ports and the gateway address that translates the source. Empty port fields match any port. A change to ICMP clears the previous range. Port 0 remains a distinct value.
+The rule source reads each gateway's rules after discovering the gateways and synchronizes them after their public address assignments.
+An external filter creates no IPAM allocation. Flow log settings remain in the inventory report. This import uses the existing customer, provider and contract settings.
 
 iTop matches each gateway within its Cloud, each LAN attachment within its gateway,
 and each address within its gateway or LAN attachment. A unique match adopts the

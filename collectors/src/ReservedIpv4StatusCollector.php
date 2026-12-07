@@ -41,20 +41,20 @@ namespace BR\IonosCloud\Collector {
         }
 
         /** Wait for the shared host source and the downstream native link updates. */
-        public function Collect($iMaxChunkSize = 0): bool
+        protected function collectSource($iMaxChunkSize = 0): bool
         {
             $this->chunkSize = (int) $iMaxChunkSize;
             return true;
         }
 
         /** Submit evidenced statuses after TeemIP's native hooks have run, omitting unknowns. */
-        public function Synchronize($iMaxChunkSize = 0): bool
+        protected function synchronizeSource($iMaxChunkSize = 0): bool
         {
             if ($this->chunkSize === null) {
                 throw new RuntimeException('IPv4 occupancy requires a fresh reservation inventory.');
             }
             $this->setPreparedRows(self::rows());
-            return parent::Collect($this->chunkSize) && parent::Synchronize($iMaxChunkSize);
+            return parent::collectSource($this->chunkSize) && parent::synchronizeSource($iMaxChunkSize);
         }
 
         /** Return only successfully placed members with an explicit occupancy observation. */

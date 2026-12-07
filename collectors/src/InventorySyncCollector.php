@@ -11,6 +11,8 @@ use RestClient;
 use RuntimeException;
 use Utils;
 
+require_once __DIR__ . '/SourceFailures.php';
+
 /** Manage the declared attributes of one target class from validated source rows. */
 abstract class InventorySyncCollector extends Collector
 {
@@ -55,8 +57,39 @@ abstract class InventorySyncCollector extends Collector
         return is_string($id) && preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/Di', $id) === 1;
     }
 
+    /** Let the Base reach independent sources even if a definition or its inventory is invalid. */
+    final public function Init(): void
+    {
+        SourceFailures::run(static::class, 'initialization', $this->initializeSource(...));
+    }
+
+    /** Configure this native source and finish an explicitly configuration-only run at its final source. */
+    final public function InitSynchroDataSource($placeholders): bool
+    {
+        SourceFailures::run(static::class, 'configuration', fn () => $this->configureDataSource($placeholders));
+        if (Utils::ReadBooleanParameter('configure_only', false)) {
+            SourceFailures::finish(static::class);
+        }
+        return true;
+    }
+
+    /** Let the Base finish staging other sources if this source cannot collect its rows. */
+    final public function Collect($iMaxChunkSize = 0): bool
+    {
+        SourceFailures::run(static::class, 'collection', fn () => $this->collectSource($iMaxChunkSize));
+        return true;
+    }
+
+    /** Keep native synchronization ordered and deliver the aggregate outcome to the Base CLI. */
+    final public function Synchronize($iMaxChunkSize = 0): bool
+    {
+        SourceFailures::run(static::class, 'synchronization', fn () => $this->synchronizeSource($iMaxChunkSize));
+        SourceFailures::finish(static::class);
+        return true;
+    }
+
     /** Initialize the native field map and check every row before the Base can configure iTop. */
-    public function Init(): void
+    protected function initializeSource(): void
     {
         parent::Init();
         $this->validateRows(self::$contexts[static::class]['rows']);
@@ -123,7 +156,7 @@ abstract class InventorySyncCollector extends Collector
     }
 
     /** Read the effective expiry interval once the Base has applied the operator's placeholders. */
-    public function InitSynchroDataSource($placeholders): bool
+    protected function configureDataSource($placeholders): bool
     {
         $this->immediateFullLoad = static::COMPLETE_FULL_LOAD && (string) ($placeholders['$full_load_interval$'] ?? '') === '0';
         return parent::InitSynchroDataSource($placeholders);
@@ -150,14 +183,14 @@ abstract class InventorySyncCollector extends Collector
     }
 
     /** Record success only after the Base has written and closed all chunks. */
-    public function Collect($iMaxChunkSize = 0): bool
+    protected function collectSource($iMaxChunkSize = 0): bool
     {
         $this->collected = parent::Collect($this->immediateFullLoad ? 0 : $iMaxChunkSize);
         return $this->collected;
     }
 
     /** Synchronize fresh chunks and apply the source policy to verified empty full loads. */
-    public function Synchronize($iMaxChunkSize = 0): bool
+    protected function synchronizeSource($iMaxChunkSize = 0): bool
     {
         if (!$this->collected) {
             throw new RuntimeException('IONOS synchronization requires a successful collection in this process.');

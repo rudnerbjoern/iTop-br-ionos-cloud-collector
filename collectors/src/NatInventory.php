@@ -8,10 +8,14 @@ use RuntimeException;
 
 require_once __DIR__ . '/LanSync.php';
 require_once __DIR__ . '/IpFacts.php';
+require_once __DIR__ . '/VmInventory.php';
 
 /** Validate observed NAT gateways and retain the LAN context of every private host address. */
 final class NatInventory
 {
+    /** Rules are listed separately for each gateway in its owning VDC. */
+    public const RULES = '/datacenters/{datacenterId}/natgateways/{natGatewayId}/rules';
+
     /**
      * @param array<string,mixed> $report Complete VDC, LAN and NAT inventory.
      * @param list<array> $parents Validated VDC synchronization rows for this inventory.
@@ -46,6 +50,104 @@ final class NatInventory
             }
         }
         return $gateways;
+    }
+
+    /**
+     * Return one source row per rule after checking coverage for every observed gateway.
+     *
+     * @param array $report Shared compute inventory, including rule collection results.
+     * @param list<array> $gateways Validated gateways and their assigned public addresses.
+     * @return list<array> Native rule rows keyed by VDC, gateway and rule UUID.
+     */
+    public static function rules(array $report, array $gateways): array
+    {
+        $pending = [];
+        foreach ($gateways as $gateway) {
+            $vdc = strtolower($gateway['cloud_resource_id']);
+            $id = $gateway['provider_resource_id'];
+            $pending["/datacenters/$vdc/natgateways/$id/rules"] = $gateway;
+        }
+        $rows = [];
+        foreach ($report['scopes'] as $scope) {
+            if ($scope['product'] !== 'compute' || $scope['template'] !== self::RULES) {
+                continue;
+            }
+            $path = strtolower($scope['path']);
+            if (!$scope['complete']) {
+                throw new RuntimeException("Incomplete IONOS NAT rule inventory at $path ({$scope['status']}).");
+            }
+            $items = $scope['items'];
+            if ($scope['status'] === 'no_parents' && $items === []) {
+                continue;
+            }
+            if (!isset($pending[$path]) || !is_array($items) || !array_is_list($items)
+                || $scope['status'] !== ($items === [] ? 'empty' : 'present')) {
+                throw new RuntimeException("Unexpected or duplicate IONOS NAT rule collection at $path.");
+            }
+            $gateway = $pending[$path];
+            unset($pending[$path]);
+            $owner = strtolower($gateway['cloud_resource_id']) . '/' . $gateway['provider_resource_id'];
+            foreach ($items as $item) {
+                $id = VmInventory::uuid($item['id'] ?? null);
+                if ($id === null || isset($rows["$owner/$id"])) {
+                    throw new RuntimeException("Invalid or repeated IONOS NAT rule UUID at $path.");
+                }
+                $key = "$owner/$id";
+                $rows[$key] = ['primary_key' => $key, 'nat_gateway_id' => $owner, 'provider_resource_id' => $id]
+                    + self::ruleProperties($item['attributes'], $gateway['public_ips'], $key);
+            }
+        }
+        if ($pending !== []) {
+            throw new RuntimeException('Missing IONOS NAT rule collection at ' . array_key_first($pending) . '.');
+        }
+        return array_values($rows);
+    }
+
+    /** Validate the provider filters and translate the gateway's public address into a scoped reference. */
+    private static function ruleProperties(array $attrs, array $addresses, string $key): array
+    {
+        $name = $attrs['name'] ?? null;
+        $type = $attrs['type'] ?? 'SNAT';
+        $protocol = $attrs['protocol'] ?? 'ALL';
+        if (!is_string($name) || trim($name) === '' || $name === '<NULL>' || mb_strlen($name) > 255
+            || preg_match('/[\x00-\x1f\x7f]/', $name) || $type !== 'SNAT'
+            || !in_array($protocol, ['ALL', 'TCP', 'UDP', 'ICMP'], true)) {
+            throw new RuntimeException("Invalid IONOS NAT rule name, type or protocol for $key.");
+        }
+        $address = IpFacts::parse($attrs['publicIp'] ?? null);
+        if ($address === null || $address['prefix'] !== null || !in_array($address['address'], $addresses, true)) {
+            throw new RuntimeException("The public address of IONOS NAT rule $key is not assigned to its gateway.");
+        }
+        $range = $attrs['targetPortRange'] ?? [];
+        if (!is_array($range) || ($range !== [] && array_is_list($range))) {
+            throw new RuntimeException("Invalid IONOS NAT port range for $key.");
+        }
+        $start = $range['start'] ?? null;
+        $end = $range['end'] ?? null;
+        foreach ([$start, $end] as $port) {
+            if ($port !== null && (!is_int($port) || $port < 0 || $port > 65535 || $protocol === 'ICMP')) {
+                throw new RuntimeException("Invalid IONOS NAT port for $key.");
+            }
+        }
+        if ($start !== null && $end !== null && $start > $end) {
+            throw new RuntimeException("Reversed IONOS NAT port range for $key.");
+        }
+        $destination = $attrs['targetSubnet'] ?? '';
+        return ['name' => $name, 'rule_type' => strtolower($type), 'protocol' => strtolower($protocol),
+            'source_cidr' => self::cidr($attrs['sourceSubnet'] ?? null, $key),
+            'destination_cidr' => $destination === '' ? '' : self::cidr($destination, $key),
+            'destination_port_start' => $start ?? '', 'destination_port_end' => $end ?? '',
+            'public_address_id' => $address['address']];
+    }
+
+    /** Keep a CIDR as a rule filter, including its prefix and any provider-supplied host bits. */
+    private static function cidr(mixed $value, string $key): string
+    {
+        $host = IpFacts::parse($value);
+        if ($host === null || $host['prefix'] === null) {
+            throw new RuntimeException("Invalid network filter on IONOS NAT rule $key.");
+        }
+        return $host['address'] . '/' . $host['prefix'];
     }
 
     /** @return list<array{provider_resource_id:string,addresses:list<string>}> One attachment per private LAN in this Cloud. */

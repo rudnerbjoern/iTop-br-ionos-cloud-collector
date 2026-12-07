@@ -17,19 +17,12 @@ namespace BR\IonosCloud\Collector {
     {
         protected const COLLECTORS = [];
 
-        /** @var list<string> Partial API or target observations reported after independent rows synchronize. */
-        private static array $errors = [];
-        /** @var array<string,array<string,true>> Per-engine service observations rejected during parent resolution. */
-        private static array $rejectedServices = [];
-        private static string $lastSource = '';
-
         /**
          * @param list<array> $services Validated cluster observations for this engine.
          * @param array<string,string> $enabled Active launch sequence for optional network properties.
          */
         public static function setContext(array $services, string $scope, int $org, int $provider, bool $ipam, int $ipOrg, array $enabled): void
         {
-            self::$rejectedServices[static::ENGINE] = [];
             $rows = ['services' => [], 'engines' => [], 'databases' => []];
             $addressField = $ipam ? 'ipaddress_id' : 'address';
             foreach ($services as $service) {
@@ -66,34 +59,10 @@ namespace BR\IonosCloud\Collector {
             }
         }
 
-        /** Report partial provider coverage after the last enabled managed database source has run. */
-        public static function reportErrorsAfter(string $lastSource, array $errors): void
+        /** Report an unavailable optional reference while preserving the other observed attributes. */
+        public static function reportReference(string $engine, string $key, string $reason): void
         {
-            self::$lastSource = $lastSource;
-            self::$errors = $errors;
-        }
-
-        /** Keep an unresolved service and its dependent rows out of this synchronization. */
-        public static function reject(string $engine, string $key, string $reason, bool $isService): void
-        {
-            if ($isService) {
-                self::$rejectedServices[$engine][$key] = true;
-            }
-            self::$errors[] = "IONOS $engine $key: $reason";
-        }
-
-        /** Check whether the service observation survived its own source's parent lookup. */
-        public static function acceptsService(string $engine, string $id): bool
-        {
-            return !isset(self::$rejectedServices[$engine][$id]);
-        }
-
-        /** Keep partial results visible to operators even when independent rows succeeded. */
-        public static function checkErrors(string $source): void
-        {
-            if ($source === self::$lastSource && self::$errors !== []) {
-                throw new RuntimeException(implode("\n", array_unique(self::$errors)));
-            }
+            SourceFailures::report("IONOS $engine $key: $reason");
         }
     }
 
@@ -195,7 +164,11 @@ namespace BR\IonosCloud\Collector {
             } catch (\Exception $error) {
                 // The Base transport's exception can include a full HTTP response.
                 $reason = $error instanceof RuntimeException ? $error->getMessage() : 'The iTop lookup failed.';
-                ManagedDatabaseSources::reject(static::ENGINE, $row['primary_key'], $reason, $this instanceof ManagedDatabaseServiceCollector);
+                if ($this instanceof ManagedDatabaseServiceCollector) {
+                    // A missing service row could retire an existing cluster during the native full load.
+                    throw new RuntimeException(static::ENGINE . ' service ' . $row['primary_key'] . ': ' . $reason, previous: $error);
+                }
+                ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], $reason);
                 throw new IgnoredRowException('Deferring ' . static::ENGINE . ' row ' . $row['primary_key'] . ': ' . $reason);
             }
             $aLineData = array_values($row);
@@ -204,7 +177,7 @@ namespace BR\IonosCloud\Collector {
         /** Resolve exactly one logical host in the configured customer, provider and engine. */
         protected function serviceId(string $id): int
         {
-            if (VmInventory::uuid($id) !== $id || !ManagedDatabaseSources::acceptsService(static::ENGINE, $id)) {
+            if (VmInventory::uuid($id) !== $id) {
                 throw new RuntimeException('The managed service is unavailable.');
             }
             $org = self::$org;
@@ -218,14 +191,6 @@ namespace BR\IonosCloud\Collector {
 
         /** Resolve provider references for one validated source row. */
         abstract protected function resolve(array &$row): void;
-
-        /** Return the Base result or report deferred scopes after valid rows have synchronized. */
-        public function Synchronize($iMaxChunkSize = 0): bool
-        {
-            $result = parent::Synchronize($iMaxChunkSize);
-            ManagedDatabaseSources::checkErrors(static::class);
-            return $result;
-        }
     }
 
     /** Import the cluster as a provider-neutral service CI. */
@@ -283,7 +248,7 @@ namespace BR\IonosCloud\Collector {
             try {
                 $cloud = $this->parents["cloud/$vdc"] ??= NetworkLookup::cloud($org, self::$provider, $vdc);
             } catch (\Exception) {
-                ManagedDatabaseSources::reject(static::ENGINE, $row['primary_key'], 'Cannot resolve the observed VDC.', false);
+                ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], 'Cannot resolve the observed VDC.');
                 return;
             }
             if ($lan !== '') {
@@ -295,7 +260,7 @@ namespace BR\IonosCloud\Collector {
                         "SELECT CloudLan WHERE cloud_id = $cloud AND org_id = $org AND provider_resource_id = '$lan'"
                     );
                 } catch (\Exception) {
-                    ManagedDatabaseSources::reject(static::ENGINE, $row['primary_key'], "Cannot resolve LAN $reference.", false);
+                    ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], "Cannot resolve LAN $reference.");
                 }
             }
             if ($ip === NULL_VALUE) {
@@ -310,7 +275,7 @@ namespace BR\IonosCloud\Collector {
                 }
                 $row['ipaddress_id'] = $host;
             } catch (\Exception) {
-                ManagedDatabaseSources::reject(static::ENGINE, $row['primary_key'], 'Cannot uniquely resolve the observed TeemIP address.', false);
+                ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], 'Cannot uniquely resolve the observed TeemIP address.');
             }
         }
     }
@@ -343,7 +308,7 @@ namespace BR\IonosCloud\Collector {
                         ??= NetworkLookup::id(\BRIonosDatabaseSoftwareCollector::parentQuery(static::ENGINE, $version));
                 } catch (\Exception) {
                     $row['software_id'] = NULL_VALUE;
-                    ManagedDatabaseSources::reject(static::ENGINE, $row['primary_key'], 'Cannot uniquely resolve the database software.', false);
+                    ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], 'Cannot uniquely resolve the database software.');
                 }
             }
         }
@@ -453,14 +418,6 @@ namespace {
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             return dirname(__DIR__) . '/json/DatabaseSoftwareCollector.json';
-        }
-
-        /** Report partial cluster coverage when the catalog is the final enabled database source. */
-        public function Synchronize($iMaxChunkSize = 0): bool
-        {
-            $result = parent::Synchronize($iMaxChunkSize);
-            ManagedDatabaseSources::checkErrors(static::class);
-            return $result;
         }
     }
 

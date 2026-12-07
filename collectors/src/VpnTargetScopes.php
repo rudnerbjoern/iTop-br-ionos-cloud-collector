@@ -78,16 +78,11 @@ final class VpnTargetScopes
                 }
             } catch (RuntimeException $error) {
                 self::$errors[$collection] = "IONOS VPN $collection, gateway {$gateway['id']}: {$error->getMessage()}";
+                SourceFailures::report(self::$errors[$collection]);
             }
             unset(self::$pending[$collection]);
         }
         return !isset(self::$errors[$collection]);
-    }
-
-    /** @return list<string> Target lookup errors for the current run. */
-    public static function errors(): array
-    {
-        return array_values(self::$errors);
     }
 
     /** Yield address space and canonical host for each enabled native source. */

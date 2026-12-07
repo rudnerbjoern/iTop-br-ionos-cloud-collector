@@ -111,11 +111,13 @@ final class Ipv4Reservations
      * Combine per-address consumer evidence with public endpoint and interface observations.
      * @param array $blocks Validated reservations indexed by provider UUID.
      * @param array|null $nics Null when the NIC traversal could not establish its inventory.
+     * @param array|null $gateways Validated NAT observations, or null when their inventory failed.
+     * @param array|null $balancers Validated load balancers, or null when their inventory failed.
      * @return array Reservations with true (in use), false (reserved only) or null (unknown) per member.
      */
-    public static function withNetworkUsage(array $blocks, ?array $nics, array $gateways, array $balancers, array $scopes): array
+    public static function withNetworkUsage(array $blocks, ?array $nics, ?array $gateways, ?array $balancers, array $scopes): array
     {
-        $complete = $nics !== null;
+        $complete = $nics !== null && $gateways !== null && $balancers !== null;
         $used = [];
         foreach ($nics ?? [] as $nic) {
             if (!$nic['public']) {
@@ -130,12 +132,12 @@ final class Ipv4Reservations
                 $used[$ip] = true;
             }
         }
-        foreach ($gateways as $gateway) {
+        foreach ($gateways ?? [] as $gateway) {
             foreach ($gateway['public_ips'] as $ip) {
                 $used[$ip] = true;
             }
         }
-        foreach ($balancers as $balancer) {
+        foreach ($balancers ?? [] as $balancer) {
             if ($balancer['listener_public']) {
                 foreach ($balancer['listener_ips'] as $ip) {
                     $used[$ip] = true;

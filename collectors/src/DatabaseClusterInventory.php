@@ -102,12 +102,15 @@ abstract class DatabaseClusterInventory
      * Prefer v2 mutable data when a complete v1 and v2 observation share the regional cluster UUID.
      * @param callable(string):void $reportError Report incomplete or ambiguous evidence without losing other clusters.
      * @param callable(string):void $reportWarning Report unavailable legacy endpoints covered by v2.
+     * @param callable(string):void|null $missingService Report gaps that invalidate the engine's full service inventory.
      * @param list<array>|null $lans Observed Compute LAN rows, when the LAN source is enabled.
      * @return list<array{provider_resource_id:string,name:string,engine:string,location:string,version:?string,instances:?int,dns_name:?string,connection:?array{cloud_id:?string,lan_id:?string,address:?string},databases:list<array{id:string,name:string}>}>
      */
-    public static function snapshot(array $report, callable $reportError, callable $reportWarning, ?array $lans = null): array
+    public static function snapshot(array $report, callable $reportError, callable $reportWarning, ?array $lans = null,
+        ?callable $missingService = null): array
     {
         $engine = static::ENGINE;
+        $missingService ??= $reportError;
         $knownLans = null;
         if ($lans !== null) {
             $knownLans = [];
@@ -125,7 +128,7 @@ abstract class DatabaseClusterInventory
             $host = parse_url($scope['base'], PHP_URL_HOST);
             $productHost = static::API_HOST_PREFIX ?? strtolower($engine);
             if (!is_string($host) || !preg_match("/^$productHost\\.([a-z]{2})-([a-z]{3})\\.(?:ionos\\.com|localhost)$/D", $host, $region)) {
-                $reportError("Unknown regional $engine API endpoint.");
+                $missingService("Unknown regional $engine API endpoint.");
                 continue;
             }
             $location = "$region[1]/$region[2]";
@@ -142,13 +145,13 @@ abstract class DatabaseClusterInventory
             foreach ($scope['items'] as $item) {
                 $id = VmInventory::uuid($item['id'] ?? null);
                 if ($id === null) {
-                    $reportError("Invalid $engine v$generation cluster UUID at $location.");
+                    $missingService("Invalid $engine v$generation cluster UUID at $location.");
                     continue;
                 }
                 $prior = $observations[$id] ?? null;
                 if ($prior !== null && ($prior['location'] !== $location || isset($prior['versions'][$generation]))) {
                     if (!isset($conflicts[$id])) {
-                        $reportError("Conflicting $engine cluster observations for $id at $location.");
+                        $missingService("Conflicting $engine cluster observations for $id at $location.");
                     }
                     $conflicts[$id] = true;
                     continue;
@@ -164,7 +167,7 @@ abstract class DatabaseClusterInventory
             $name = $attributes[$v2 ? 'name' : 'displayName'] ?? null;
             if (!is_string($name) || trim($name) === '' || $name === '<NULL>' || mb_strlen($name) > 255
                 || preg_match('/[\x00-\x1f\x7f]/', $name)) {
-                $reportError("Missing or invalid name for $engine cluster $id.");
+                $missingService("Missing or invalid name for $engine cluster $id.");
                 continue;
             }
             $version = $attributes[$v2 ? 'version' : static::V1_VERSION] ?? null;

@@ -69,7 +69,7 @@ stable host identities after changes to provider CIDRs, and retention of unrelat
 they also check creation and reuse of scoped IPv4 and IPv6 hosts. A denied
 NAT list must leave the previous inventory intact. A complete empty list
 retains gateways and assignments according to the native source policy.
-Use `-Variant Both -NatOnly` to run the focused integration in both modes.
+Use `-Variant Both -NatOnly` to run the focused integration in both modes, including the native rule source, scoped translation references, CIDR filters and optional destination ports.
 
 Use `composer test -- --filter Nat` for focused offline checks of NAT
 inventory validation, IP preparation and NAT assignment reconciliation with both models.

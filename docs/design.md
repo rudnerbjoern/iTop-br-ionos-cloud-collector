@@ -32,7 +32,7 @@ Clouds and LANs run at ranks 1–2, followed by optional VDC allocation links
 TeemIP hosts run at 8–9, followed by native NIC address links at 10–11.
 Block volumes (12) and VM attachments (13) use the same inventory in both profiles.
 The [boot image decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-boot-image-os) describes field ownership and lookup order.
-NAT runs at 19–22, network load balancers at 23–25, and VPN gateways and
+NAT runs at 18–22, network load balancers at 23–25, and VPN gateways and
 their relationships at 26–30. With TeemIP, the shared IPv4 source also imports public reservation members, and the final IPv4 status source runs at 32 after the enabled link sources. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)
 
 The resource plan selects official HTTPS bases and GET paths. Child URLs use encoded provider identifiers obtained from their listed parents. A pagination link never selects a new destination for an authorization header. Explicit product selection reduces the set of API calls. Counts apply only to the services, locations, identity and time represented by that selection. See the [runtime plan](../collectors/resources.json).
@@ -81,17 +81,17 @@ All source definitions take `full_load_periodicity` from
 A missing Cloud, gateway, load balancer, topology assignment or shared
 TeemIP host stays in iTop (`delete_policy=ignore`). The following sources handle absence explicitly.
 
-- **Cloud LANs.** A manually created LAN starts in `implementation`. Each observed LAN supplies `status=production`. A complete synchronization, including an empty LAN inventory, sets a LAN missing past the configured interval to `obsolete` (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete VDC or LAN list stops the import. When the same Cloud and local LAN ID reappear, the existing CI returns to `production` with its gateway relationships.
+- **Cloud LANs.** A manually created LAN starts in `implementation`. Each observed LAN supplies `status=production`. A complete synchronization, including an empty LAN inventory, sets a LAN missing past the configured interval to `obsolete` (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete VDC or LAN list withholds the LAN source and preserves the existing lifecycle states. When the same Cloud and local LAN ID reappear, the existing CI returns to `production` with its gateway relationships.
 - **Virtual machines.** Each observed server supplies `status=production` independently of its power state. Once the interval has elapsed, a successful VM synchronization, including a complete empty listing, marks a missing VM obsolete (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete server listing stops the VM source. The native mass-disappearance guard applies. A returning server restores the same CI to `production`.
 - **Logical interfaces and NIC address assignments.** Native sources use `delete_policy=delete` with separate native IPv4 and IPv6 link sources on Bridge. A complete inventory can expire replicas for missing records. The engine deletes source-created destinations and retains pre-existing ones. A failed page, conflicting placement or incomplete target read withholds the affected sources before staging. An explicit empty host array permits withdrawal for that family. [NIC reconciliation and acceptance](modeling-backlog.md#net-1--vm-interfaces-lan-membership-and-addresses)
 - **VDC IPv6 allocation links.** With the bridge and IPv6 management, each observed VDC gets a source for `lnkCloudToIPObject`. The preceding native `IPv6Block` source creates or reuses the block by customer and both boundaries of the reported /56. The block survives allocation withdrawal. A new prefix or explicit null lets the source retire its own previous link after the interval (`delete_policy=delete`). A missing VDC keeps its links. An omitted allocation field or a failed or ambiguous block reconciliation prevents the link update. Pre-existing manual links survive, including a manual link that already satisfies the allocation. The Cloud source omits the IP object list.
 
 ## NAT gateway reconciliation
 
-The synchronization run reads all pages of the VDC list and each VDC’s LAN and
-NAT gateway lists before importing the topology. A missing list, a failed page or an invalid attachment stops the
-import. The Base stages rows in dependency order. Source ranks 19 to 22 cover
-gateways, LAN attachments, public addresses and LAN-side addresses respectively.
+The synchronization run reads the VDC, LAN and NAT gateway lists before importing the topology.
+An incomplete NAT gateway list or invalid attachment withholds the NAT sources. A failed rule collection
+withholds the rule source. Independent sources run with their own complete inputs, and the command reports the failed scopes. Ranks 18–22 import gateways, LAN attachments, public addresses, rules and LAN-side addresses in that order.
+Each rule can therefore reference a public address assignment already synchronized on its gateway.
 
 | iTop class                     | Identity within this import               | Source fields                         |
 | ------------------------------ | ----------------------------------------- | ------------------------------------- |
@@ -99,6 +99,7 @@ gateways, LAN attachments, public addresses and LAN-side addresses respectively.
 | `CloudNatGatewayLan`           | Gateway and private Cloud LAN             | `lans[].id` in the gateway’s VDC      |
 | `CloudNatGatewayLanAddress`    | LAN attachment and canonical host address | `gatewayIps[]` host address           |
 | `CloudNatGatewayPublicAddress` | Gateway and canonical host address        | `publicIps[]` host                    |
+| `CloudNatGatewayRule`          | Gateway and provider rule UUID            | Rule filters and translation address  |
 
 A rename updates the existing gateway. A change to the CIDR mask alone keeps the existing host assignment. A reported private IP belongs to its LAN attachment even
 when another VDC uses the same address or LAN number.
@@ -107,7 +108,7 @@ The source scope includes the customer, provider and optional contract. Each row
 has a stable external key incorporating its provider parent identity. On first
 import iTop creates a record when there is no match, updates a unique match
 and reports ambiguous matches. A native replica binds the source row to that
-record. The four NAT sources retain missing records (`delete_policy=ignore`),
+record. The NAT sources retain missing records (`delete_policy=ignore`),
 including after a complete empty list. Unrelated manual records remain in place.
 
 Without TeemIP the assignment key uses the canonical host in `address`.
@@ -131,8 +132,7 @@ Three native synchronization sources import the balancer, its listener addresses
 and its backend addresses. Each source creates a missing CI, updates a unique
 match and reports ambiguous matches. A replica binds the row to its destination
 across renames and prefix changes. The sources retain missing rows, including
-after a complete empty list. Incomplete coverage or an invalid address stops
-the import.
+after a complete empty list. Incomplete coverage or an invalid load balancer address withholds the load balancer sources.
 
 Both address sources use `address` on the standalone model and `ipaddress_id`
 on the TeemIP bridge. The IP sources at ranks 8 and 9 also serve NAT gateways.
@@ -146,8 +146,7 @@ The selected regional VPN lists feed separate sources for `CloudIpsecGateway`
 and `CloudWireGuardGateway`, both derived from `CloudVpnGateway`. The parent
 Cloud supplies the location. The gateway replica key is `VDC-UUID/gateway-ID`.
 An incomplete list or invalid connection contributes no rows for its region
-and protocol. Complete scopes can still refresh their records, and the run
-reports the failure. A gateway whose local VDC is absent from a complete Compute
+and protocol. Complete scopes still refresh their records. Later independent sources, including managed database inventory, run before the command reports the failure. A gateway whose local VDC is absent from a complete Compute
 inventory is skipped individually under the [shared VPN coverage rules](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/08_concepts.adoc).
 
 Both sources import the IONOS tier and public endpoint. IPsec also imports
