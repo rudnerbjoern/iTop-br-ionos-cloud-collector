@@ -93,7 +93,7 @@ function serveIonos(string $directory): void
             : array_slice($response['items'], $offset, isset($query['limit']) ? (int) $query['limit'] : null);
         $payload = isset($response['entities']) ? ['entities' => $response['entities']]
             : ['items' => $rows, 'totalCount' => count($response['items'])];
-        if (str_starts_with($host, 'mariadb.') || str_starts_with($host, 'postgresql.')) {
+        if (str_starts_with($host, 'mariadb.') || str_starts_with($host, 'postgresql.') || str_starts_with($host, 'mongodb.')) {
             $payload = ['items' => $rows];
             if (str_starts_with($path, '/v2/')) {
                 $next = $offset + count($rows);
@@ -379,6 +379,10 @@ $fixturePlan['dbaas/psql'] = [
     'bases' => ['https://postgresql.de-txl.localhost:8443/v2', 'https://postgresql.de-fra.localhost:8443/v2'],
     'resources' => ['/clusters' => ['offset' => true]],
 ];
+$fixturePlan['dbaas/mongo'] = [
+    'bases' => ['https://mongodb.de-fra.localhost:8443/v2'],
+    'resources' => ['/clusters' => ['offset' => true]],
+];
 file_put_contents("$directory/collectors/resources.json", json_encode($fixturePlan, JSON_THROW_ON_ERROR));
 $mode = trim(file_get_contents("$inputs/bridge-mode"));
 $genericOnly = in_array($mode, ['Generic', 'GenericBridge'], true);
@@ -421,7 +425,7 @@ $xml->asXML("$directory/conf/params.local.xml");
 putenv('IONOS_TOKEN='.bin2hex(random_bytes(24)));
 $cert = startService(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
     '-keyout', "$directory/key.pem", '-out', "$directory/cert.pem", '-subj', '/CN=127.0.0.1',
-    '-addext', 'subjectAltName=IP:127.0.0.1,DNS:vpn.de-txl.localhost,DNS:vpn.de-fra.localhost,DNS:mariadb.de-txl.localhost,DNS:mariadb.de-fra.localhost,DNS:postgresql.de-txl.localhost,DNS:postgresql.de-fra.localhost', '-days', '1']);
+    '-addext', 'subjectAltName=IP:127.0.0.1,DNS:vpn.de-txl.localhost,DNS:vpn.de-fra.localhost,DNS:mariadb.de-txl.localhost,DNS:mariadb.de-fra.localhost,DNS:postgresql.de-txl.localhost,DNS:postgresql.de-fra.localhost,DNS:mongodb.de-fra.localhost', '-days', '1']);
 verify(proc_close($cert) === 0, 'Could not create ephemeral TLS identity.');
 putenv("IONOS_NIC_FIXTURE_DIRECTORY=$directory");
 $web = startService([PHP_BINARY, '-S', '127.0.0.1:8082', '-t', $root, __DIR__ . '/nic-target-router.php']);
@@ -519,6 +523,11 @@ try {
     $otherCloud = one($lookup, ['uuid' => SECOND_VDC, 'provider' => $provider->GetKey()]);
     require_once __DIR__ . '/mariadb-import.php';
     require_once __DIR__ . '/postgresql-import.php';
+    require_once __DIR__ . '/mongodb-import.php';
+    if (is_file("$inputs/mongodb-only")) {
+        verifyMongoDbImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
+        return;
+    }
     if (is_file("$inputs/postgresql-only")) {
         verifyPostgreSqlImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
         return;
@@ -806,6 +815,7 @@ try {
     verifyVmImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey());
     verifyMariaDbImport($directory, $uuid, (int) $id, (int) $otherCloud->GetKey(), (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
     verifyPostgreSqlImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
+    verifyMongoDbImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
     echo 'VDC and LAN synchronization '.($bridge ? 'with' : 'without')." TeemIP: create, rename, scope and partial-read checks passed.\n";
 } finally {
     foreach ([$web, $ionos] as $service) {

@@ -79,6 +79,7 @@
     <db_software_vendor_mapping type="array">
         <pattern>/^MariaDB$/MariaDB</pattern>
         <pattern>/^PostgreSQL$/PostgreSQL Global Development Group</pattern>
+        <pattern>/^MongoDB$/MongoDB, Inc.</pattern>
     </db_software_vendor_mapping>
 
     <!-- The TeemIP host phase runs only on targets with the cloud IPAM bridge. -->
@@ -252,6 +253,21 @@
             <name>BRIonosMariaDbSchemaCollector</name>
             <enable>yes</enable>
             <rank>40</rank>
+        </collector>
+        <collector>
+            <name>BRIonosMongoDbServiceCollector</name>
+            <enable>yes</enable>
+            <rank>41</rank>
+        </collector>
+        <collector>
+            <name>BRIonosMongoDbServerCollector</name>
+            <enable>yes</enable>
+            <rank>42</rank>
+        </collector>
+        <collector>
+            <name>BRIonosMongoDbSchemaCollector</name>
+            <enable>yes</enable>
+            <rank>43</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>

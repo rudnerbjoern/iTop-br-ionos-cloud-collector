@@ -63,7 +63,7 @@ Database endpoints are versioned separately for each engine. v1 and v2 results c
 
 - **PostgreSQL.** v2 collects regional clusters, backups, backup locations and supported versions. A cluster can report the database name from provisioning. The collector projects only that name from the credentials object. [PostgreSQL v2][pg2]
 - **MariaDB.** v2 collects regional clusters, backups, backup locations and supported versions. The v1 adapter lists regional clusters and backups. [MariaDB v1][maria1] · [MariaDB v2][maria2]
-- **MongoDB.** The collector uses bearer-token authentication against the selected regional v2 endpoints to inventory clusters, snapshots, instance templates, snapshot locations and versions. [MongoDB v2][mongo2]
+- **MongoDB.** The collector uses bearer-token authentication against the selected regional v2 endpoints to inventory clusters, snapshots, instance templates, snapshot locations and versions. Regional clusters feed native service, database server, software and provisioned database synchronization. [MongoDB v2][mongo2]
 - **In-Memory DB.** The regional v2 API provides Valkey clusters, snapshots, supported versions and snapshot locations for the inventory report. [In-Memory DB v2][memory2]
 - **Event Streams for Apache Kafka.** The regional service exposes clusters and topics. A topic belongs to its cluster. Producing or consuming messages is unnecessary for inventory. [Event Streams][kafka]
 

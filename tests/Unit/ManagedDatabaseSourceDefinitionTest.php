@@ -16,6 +16,7 @@ final class ManagedDatabaseSourceDefinitionTest extends TestCase
         return [
             'MariaDB initial database' => ['MariaDbSchemaCollector', 'DatabaseSchema', ['org_id', 'dbserver_id', 'name']],
             'PostgreSQL reported database' => ['PostgreSqlSchemaCollector', 'DatabaseSchema', ['org_id', 'dbserver_id', 'name']],
+            'MongoDB reported database' => ['MongoDbSchemaCollector', 'DatabaseSchema', ['org_id', 'dbserver_id', 'name']],
             'bare service' => ['ManagedDatabaseServiceCollector', 'CloudDatabaseService', ['org_id', 'provider_id', 'engine', 'provider_resource_id']],
             'TeemIP service' => ['ManagedDatabaseServiceCollectorTeemIp', 'CloudDatabaseService', ['org_id', 'provider_id', 'engine', 'provider_resource_id']],
             'catalog' => ['DatabaseSoftwareCollector', 'Software', ['name', 'version', 'vendor', 'type']],
