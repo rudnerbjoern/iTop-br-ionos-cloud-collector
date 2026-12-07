@@ -93,8 +93,14 @@ function serveIonos(string $directory): void
         $status = $authenticated ? ($offset > 0 ? ($response['pageTwoStatus'] ?? $response['status']) : $response['status']) : 403;
         $rows = str_ends_with($path, '/networkloadbalancers') ? $response['items']
             : array_slice($response['items'], $offset, isset($query['limit']) ? (int) $query['limit'] : null);
+        if (str_ends_with($path, '/balancednics')) {
+            $rows = array_slice($response['items'], $offset, 1);
+        }
         $payload = isset($response['entities']) ? ['entities' => $response['entities']]
             : ['items' => $rows, 'totalCount' => $response['totalCount'] ?? count($response['items'])];
+        if (str_ends_with($path, '/balancednics') && $offset + count($rows) < count($response['items'])) {
+            $payload['_links']['next']['href'] = '?offset='.($offset + count($rows)).'&limit=1';
+        }
         if (str_starts_with($host, 'mariadb.') || str_starts_with($host, 'postgresql.') || str_starts_with($host, 'mongodb.') || str_starts_with($host, 'in-memory-db.')) {
             $payload = ['items' => $rows];
             if (str_starts_with($path, '/v2/')) {
@@ -217,6 +223,12 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
     $file = "$directory/pages.json";
     $pages = is_file($file) ? (array) json_decode(file_get_contents($file), flags: JSON_THROW_ON_ERROR) : [];
     $pages[$path] = ['status' => $status, 'items' => $items, 'pageTwoStatus' => $pageTwoStatus, 'totalCount' => $totalCount];
+    if ($path === '/datacenters') {
+        foreach ($items as $item) {
+            $id = is_object($item) ? $item->id : $item['id'];
+            $pages["/datacenters/$id/loadbalancers"] ??= ['status' => 200, 'items' => []];
+        }
+    }
     if (str_ends_with($path, '/natgateways')) {
         foreach ($items as $item) {
             $pages[$path.'/'.$item['id'].'/rules'] ??= ['status' => 200, 'items' => []];
@@ -376,6 +388,8 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
         '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers'],
         '/datacenters/{datacenterId}/networkloadbalancers/{networkLoadBalancerId}/forwardingrules'=>['offset'=>false, 'depth'=>1],
         '/pccs'=>['offset'=>false, 'depth'=>1], '/ipblocks'=>$listOptions, '/images'=>['offset'=>false, 'depth'=>1],
+        '/datacenters/{datacenterId}/loadbalancers'=>$listOptions,
+        '/datacenters/{datacenterId}/loadbalancers/{loadbalancerId}/balancednics'=>['offset'=>false, 'depth'=>1, 'nextOffset'=>true],
         '/datacenters/{datacenterId}/volumes'=>$listOptions,
         '/datacenters/{datacenterId}/servers'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions,
@@ -492,6 +506,11 @@ try {
     }
     if (is_file("$inputs/subnet-only")) {
         verifySubnetImport($directory, $uuid, (int) $customer->GetKey(), $bridge);
+        return;
+    }
+    if (is_file("$inputs/classic-load-balancer-only")) {
+        require_once __DIR__.'/classic-load-balancer-import.php';
+        verifyClassicLoadBalancerImport($directory, $uuid, (int) $customer->GetKey(), $bridge);
         return;
     }
     if (is_file("$inputs/pcc-only")) {

@@ -12,6 +12,7 @@ require_once __DIR__ . '/Summary.php';
 require_once __DIR__ . '/VmBootImages.php';
 require_once __DIR__ . '/NicInventory.php';
 require_once __DIR__ . '/VolumeInventory.php';
+require_once __DIR__ . '/ClassicLoadBalancerInventory.php';
 require_once __DIR__ . '/NatInventory.php';
 require_once __DIR__ . '/NlbForwardingInventory.php';
 
@@ -65,6 +66,8 @@ final class Run
     /**
      * Collect inventory, optionally narrowing it to the endpoints used for synchronization.
      * @param array<string,mixed> $config Inventory configuration shared by both entry points.
+     * @param bool $includeClassicBalancers Read classic load balancers for the CI source.
+     * @param bool $includeClassicMemberships Read balanced NICs for each classic balancer.
      * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
      * @param bool $includeReservations Read contract IPv4 reservations for TeemIP synchronization.
      * @param bool $includeVolumes Read attached and detached volumes for their own CI source.
@@ -95,11 +98,14 @@ final class Run
         bool $includeNatRules = false,
         bool $includeCrossConnects = false,
         bool $includeNlbRules = false,
+        bool $includeClassicBalancers = false,
+        bool $includeClassicMemberships = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
             $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
-                $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects, $includeNlbRules);
+                $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects, $includeNlbRules,
+                $includeClassicBalancers, $includeClassicMemberships);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -124,11 +130,18 @@ final class Run
     public static function syncProducts(array $products, bool $includeOs, bool $includeReservations = false,
         bool $includeVolumes = false, bool $includeAttachments = false, bool $includeMariaDb = false,
         bool $includePostgreSql = false, bool $includeMongoDb = false, bool $includeValkey = false,
-        bool $includeNatRules = false, bool $includeCrossConnects = false, bool $includeNlbRules = false): array
+        bool $includeNatRules = false, bool $includeCrossConnects = false, bool $includeNlbRules = false,
+        bool $includeClassicBalancers = false, bool $includeClassicMemberships = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
             '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE, NicInventory::TEMPLATE];
+        if ($includeClassicBalancers || $includeClassicMemberships || $includeReservations) {
+            $paths[] = ClassicLoadBalancerInventory::BALANCERS;
+        }
+        if ($includeClassicMemberships) {
+            $paths[] = ClassicLoadBalancerInventory::MEMBERSHIPS;
+        }
         if ($includeCrossConnects) {
             $paths[] = '/pccs';
         }
@@ -155,6 +168,9 @@ final class Run
         }
         $compute['resources'] = array_intersect_key($compute['resources'], array_flip($paths));
         $compute['resources'][VmInventory::TEMPLATE]['serverSync'] = true;
+        if (isset($compute['resources'][ClassicLoadBalancerInventory::BALANCERS])) {
+            $compute['resources'][ClassicLoadBalancerInventory::BALANCERS]['classicBalancerSync'] = true;
+        }
         if ($includeNatRules) {
             $compute['resources'][NatInventory::RULES]['natRuleSync'] = true;
         }

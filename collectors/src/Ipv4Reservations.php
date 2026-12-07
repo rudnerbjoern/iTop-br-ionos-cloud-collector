@@ -144,16 +144,22 @@ final class Ipv4Reservations
                 }
             }
         }
-        // A selected VPN endpoint can use a reservation even when its iTop gateway source is disabled.
+        // A provider endpoint can occupy a reservation even if its own CI source is disabled.
         foreach ($scopes as $scope) {
-            if ($scope['product'] !== 'vpn' || !isset(VpnInventory::PROTOCOLS[$scope['template']])) {
+            $classic = $scope['product'] === 'compute' && $scope['template'] === '/datacenters/{datacenterId}/loadbalancers';
+            $vpn = $scope['product'] === 'vpn' && isset(VpnInventory::PROTOCOLS[$scope['template']]);
+            if (!$classic && !$vpn) {
                 continue;
             }
             if (!$scope['complete']) {
                 $complete = false;
             }
             foreach ($scope['items'] as $item) {
-                $endpoint = IpFacts::parse($item['attributes']['gatewayIP'] ?? null);
+                $attributes = $item['attributes'];
+                if ($classic && array_key_exists('ip', $attributes) && $attributes['ip'] === null) {
+                    continue;
+                }
+                $endpoint = IpFacts::parse($attributes[$classic ? 'ip' : 'gatewayIP'] ?? null);
                 if (($endpoint['family'] ?? null) === 4 && $endpoint['prefix'] === null) {
                     $used[$endpoint['address']] = true;
                 } else {

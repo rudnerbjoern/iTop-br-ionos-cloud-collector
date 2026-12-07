@@ -9,6 +9,14 @@ namespace BR\IonosCloud\Collector;
 /** Extract observed IP addresses and network prefixes for subsequent TeemIP reconciliation. */
 final class IpFacts
 {
+    /** Identify hosts in public address space, including on a network appliance without a LAN reference. */
+    public static function isPublic(string $ip): bool
+    {
+        $bytes = inet_pton($ip);
+        $carrierPrivate = strlen($bytes) === 4 && ord($bytes[0]) === 100 && (ord($bytes[1]) & 0xc0) === 0x40;
+        return !$carrierPrivate && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+    }
+
     /**
      * Preserve the source field and address family; link-local and private space are meaningful
      * only in the owning organization's address space. A host prefix is not a subnet allocation.

@@ -84,6 +84,7 @@
     </db_software_vendor_mapping>
 
     <!-- The TeemIP host phase runs only on targets with the cloud IPAM bridge. -->
+    <!-- Base merges local sequence overrides by position. Keep overrides in the same order as this list. -->
     <collectors_launch_sequence type="array">
         <collector>
             <name>BRIonosVdcIpv6BlockCollector</name>
@@ -131,6 +132,11 @@
             <rank>8</rank>
         </collector>
         <collector>
+            <name>BRIonosLanIpv4SubnetCollector</name>
+            <enable>yes</enable>
+            <rank>9</rank>
+        </collector>
+        <collector>
             <name>BRIonosNatIpv4Collector</name>
             <enable>yes</enable>
             <rank>10</rank>
@@ -159,6 +165,16 @@
             <name>BRIonosVolumeAttachmentCollector</name>
             <enable>yes</enable>
             <rank>15</rank>
+        </collector>
+        <collector>
+            <name>BRIonosLanIpv4SubnetLinkCollector</name>
+            <enable>yes</enable>
+            <rank>16</rank>
+        </collector>
+        <collector>
+            <name>BRIonosLanIpv6SubnetLinkCollector</name>
+            <enable>yes</enable>
+            <rank>17</rank>
         </collector>
         <collector>
             <name>BRIonosNatGatewayCollector</name>
@@ -300,21 +316,15 @@
             <enable>yes</enable>
             <rank>47</rank>
         </collector>
-        <!-- Base merges local sequence overrides by position. Append new entries and order them by rank. -->
         <collector>
-            <name>BRIonosLanIpv4SubnetCollector</name>
+            <name>BRIonosClassicLoadBalancerCollector</name>
             <enable>yes</enable>
-            <rank>9</rank>
+            <rank>48</rank>
         </collector>
         <collector>
-            <name>BRIonosLanIpv4SubnetLinkCollector</name>
+            <name>BRIonosClassicLoadBalancerNicCollector</name>
             <enable>yes</enable>
-            <rank>16</rank>
-        </collector>
-        <collector>
-            <name>BRIonosLanIpv6SubnetLinkCollector</name>
-            <enable>yes</enable>
-            <rank>17</rank>
+            <rank>49</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>

@@ -117,6 +117,10 @@ The bridge replaces that field with the required `ipaddress_id`. The IPv4 and
 IPv6 sources synchronize TeemIP hosts before the assignments resolve their
 references. A private IPv4 host may have no subnet. When the source supplies a private subnet, the Cloud must link to the subnet or its parent block. TeemIP determines membership from its subnet mask.
 
+## Classic load balancer reconciliation
+
+Ranks 48 and 49 import the classic balancer and its NIC memberships from the same Compute inventory. The membership source submits the balancer and NIC UUIDs for native iTop reconciliation. See the [Classic Load Balancer decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-classic-load-balancer) for address ownership, native expiry and partial inventory handling.
+
 ## Network load balancer reconciliation
 
 The Compute API supplies the load balancer UUID, name, LAN roles and host lists.

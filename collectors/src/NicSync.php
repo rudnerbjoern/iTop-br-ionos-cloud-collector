@@ -216,7 +216,7 @@ final class NicSync
             }
             foreach ($this->placed as $id => $nic) {
                 foreach (array_keys($nic['hosts'][$family]) as $ip) {
-                    $private = !$nic['public'] || !self::isPublic($ip);
+                    $private = !$nic['public'] || !IpFacts::isPublic($ip);
                     $scope = $private ? strtolower($nic['cloud']) : 'public';
                     $row = ['nic' => $id, 'mac' => $nic['mac'], 'address' => $ip, 'scope' => $scope];
                     $row += $lookups[$scope][$ip] ??= $this->resolveHost($family, $nic['cloud_id'], $ip, $private);
@@ -243,13 +243,6 @@ final class NicSync
             Utils::Log(LOG_WARNING, "NIC IPv$family assignments unchanged. " . $error->getMessage());
             return $this->addressPlans[$family] = null;
         }
-    }
-
-    private static function isPublic(string $ip): bool
-    {
-        $bytes = inet_pton($ip);
-        $carrierPrivate = strlen($bytes) === 4 && ord($bytes[0]) === 100 && (ord($bytes[1]) & 0xc0) === 0x40;
-        return !$carrierPrivate && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
 
     private function reportUnresolved(int $family, array $row): void

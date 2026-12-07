@@ -32,12 +32,14 @@ namespace BR\IonosCloud\Collector {
          * @param int $customerOrg Owner of the Cloud used for private network placement.
          * @param int $ipOrg TeemIP address and subnet owner for both address families.
          * @param list<array> $databaseServices Observed database services with a scoped host address.
+         * @param list<array> $classicBalancers Classic balancer IPv4 endpoints in the current inventory.
          * @param list<array> $nlbTargets Validated target membership rows in their backend VDC address scope.
          * @param array $reservations Validated reservation blocks with tri-state usage by canonical public IPv4.
          */
         public static function setContext(
             array $gateways, array $balancers, string $sourceScope, int $customerOrg, int $provider, int $ipOrg, string $ipOrgName,
-            bool $ipv6, array $enabled, array $vpnGateways, NicSync $nics, array $reservations = [], array $databaseServices = [], array $nlbTargets = []
+            bool $ipv6, array $enabled, array $vpnGateways, NicSync $nics, array $reservations = [], array $databaseServices = [], array $nlbTargets = [],
+            array $classicBalancers = []
         ): void {
             self::$nics = $nics;
             self::$ipOrg = $ipOrg;
@@ -108,6 +110,19 @@ namespace BR\IonosCloud\Collector {
                 if (!isset($hosts[$family][$key])) {
                     self::$optionalHosts[$key] = 'NLB target';
                     self::add($hosts, $cloud, $ip, $ipOrg);
+                }
+                unset(self::$vpnOnly[$key]);
+            }
+            foreach ($classicBalancers as $balancer) {
+                $ip = $balancer['ip_address'];
+                if ($ip === null || $ip === '') {
+                    continue;
+                }
+                $scope = IpFacts::isPublic($ip) ? 'public' : $balancer['cloud_id'];
+                $key = "$scope/$ip";
+                if (!isset($hosts[4][$key])) {
+                    self::$optionalHosts[$key] = 'classic load balancer';
+                    self::add($hosts, $scope, $ip, $ipOrg);
                 }
                 unset(self::$vpnOnly[$key]);
             }
