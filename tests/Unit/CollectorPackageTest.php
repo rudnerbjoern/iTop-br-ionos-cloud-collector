@@ -68,11 +68,12 @@ final class CollectorPackageTest extends TestCase
                 $ranks[(string) $stage->name] = (int) $stage->rank;
             }
             self::assertSame([
-                'BRIonosVdcIpv6BlockCollector' => 0, 'BRIonosVdcCollector' => 1, 'BRIonosLanCollector' => 2, 'BRIonosVdcIpv6AllocationCollector' => 3,
-                'BRIonosOSFamilyCollector' => 4, 'BRIonosOSVersionCollector' => 5,
-                'BRIonosVmCollector' => 6, 'BRIonosNicCollector' => 7, 'BRIonosNatIpv4Collector' => 8,
-                'BRIonosNatIpv6Collector' => 9, 'BRIonosNicIpv4LinkCollector' => 10, 'BRIonosNicIpv6LinkCollector' => 11,
-                'BRIonosBlockVolumeCollector' => 12, 'BRIonosVolumeAttachmentCollector' => 13,
+                'BRIonosVdcIpv6BlockCollector' => 0, 'BRIonosVdcCollector' => 1, 'BRIonosPrivateCrossConnectCollector' => 2,
+                'BRIonosLanCollector' => 3, 'BRIonosVdcIpv6AllocationCollector' => 4,
+                'BRIonosOSFamilyCollector' => 5, 'BRIonosOSVersionCollector' => 6,
+                'BRIonosVmCollector' => 7, 'BRIonosNicCollector' => 8, 'BRIonosNatIpv4Collector' => 9,
+                'BRIonosNatIpv6Collector' => 10, 'BRIonosNicIpv4LinkCollector' => 11, 'BRIonosNicIpv6LinkCollector' => 12,
+                'BRIonosBlockVolumeCollector' => 13, 'BRIonosVolumeAttachmentCollector' => 14,
                 'BRIonosNatGatewayCollector' => 18, 'BRIonosNatGatewayLanCollector' => 19,
                 'BRIonosNatGatewayPublicAddressCollector' => 20, 'BRIonosNatGatewayRuleCollector' => 21,
                 'BRIonosNatGatewayLanAddressCollector' => 22,

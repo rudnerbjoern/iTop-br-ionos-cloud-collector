@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector\Tests\Unit;
+
+use BR\IonosCloud\Collector\Inventory;
+use BR\IonosCloud\Collector\LanSync;
+use BR\IonosCloud\Collector\PrivateCrossConnectInventory;
+use BR\IonosCloud\Collector\Run;
+use BR\IonosCloud\Collector\SourceInventory;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+require_once __DIR__ . '/../../collectors/src/Run.php';
+require_once __DIR__ . '/../../collectors/src/PrivateCrossConnectInventory.php';
+
+/** Native rows must distinguish an assigned PCC, a confirmed detach and an unknown observation. */
+final class PrivateCrossConnectInventoryTest extends TestCase
+{
+    private const PCC = '7264a3ee-d863-45ce-994a-29418e61ac27';
+    private const OTHER = '9c965e55-03ce-46e7-9e2f-d567a84a3ca2';
+    private const CLOUD = '92ad9256-c06b-44b2-84d0-eee5dcf4ae6e';
+
+    /** Exercise the API projection and mapping through the regular inventory collection entry point. */
+    private static function collect(array $properties, array $lan): array
+    {
+        $endpoint = static fn ($base, $path) => ['items' => match ($path) {
+            '/pccs' => [['id' => self::PCC, 'properties' => $properties + ['name' => 'Private backbone',
+                'description' => 'Between private LANs', 'connectableDatacenters' => [['id' => self::CLOUD]]]]],
+            '/datacenters' => [['id' => self::CLOUD]],
+            default => [['id' => '1', 'properties' => $lan + ['public' => false]]],
+        }];
+        $list = ['offset' => false];
+        $inventory = new Inventory($endpoint);
+        return $inventory->collect(['compute' => ['bases' => ['https://example.invalid'],
+            'resources' => ['/pccs' => $list, '/datacenters' => $list, '/datacenters/{datacenterId}/lans' => $list]]]);
+    }
+
+    /** @return iterable<string,array{array,array,?string}> Provider LAN and PCC evidence with its expected CSV value. */
+    public static function memberships(): iterable
+    {
+        $peer = ['datacenterId' => self::CLOUD, 'lanId' => 1];
+        yield 'assigned, corroborated' => [['pcc' => strtoupper(self::PCC)], ['peers' => [$peer]], self::PCC];
+        yield 'assigned, no peer list returned' => [['pcc' => self::PCC], [], self::PCC];
+        yield 'explicit detach' => [['pcc' => null], [], ''];
+        yield 'omitted, complete empty peer list' => [[], ['peers' => []], ''];
+        yield 'other VDC has LAN 1' => [[], ['peers' => [['datacenterId' => self::OTHER, 'lanId' => '1']]], ''];
+        yield 'omitted, unknown peer list' => [[], [], null];
+        yield 'peer without LAN confirmation' => [[], ['peers' => [$peer]], null];
+        yield 'assigned PCC absent' => [['pcc' => self::OTHER], [], null];
+        yield 'assigned PCC explicitly disagrees' => [['pcc' => self::PCC], ['peers' => []], null];
+        yield 'detached LAN explicitly disagrees' => [['pcc' => null], ['peers' => [$peer]], null];
+        yield 'public LAN cannot join' => [['public' => true, 'pcc' => self::PCC], [], null];
+        yield 'malformed observation' => [['pcc' => ['id' => self::PCC]], [], null];
+    }
+
+    /** Validate the exact source rows and preserve membership alone when the evidence conflicts. */
+    #[DataProvider('memberships')]
+    public function testMembership(array $lanProperties, array $pccProperties, ?string $expected): void
+    {
+        $report = self::collect($pccProperties, $lanProperties);
+        $connections = PrivateCrossConnectInventory::fromReport($report, 7);
+        self::assertSame([['primary_key' => self::PCC, 'provider_resource_id' => self::PCC, 'name' => 'Private backbone',
+            'org_id' => 7, 'description' => 'Between private LANs', 'status' => 'production']], $connections->rows);
+        self::assertArrayNotHasKey('connectableDatacenters', $report['scopes'][0]['items'][0]['attributes']);
+        $errors = [];
+        $lans = LanSync::rows(SourceInventory::compute($report, '/datacenters', '/datacenters/{datacenterId}/lans'),
+            [['provider_resource_id' => self::CLOUD, 'org_id' => 7]], $connections,
+            static function (string $message) use (&$errors): void { $errors[] = $message; });
+        self::assertSame(self::CLOUD . '/1', $lans[0]['primary_key']);
+        self::assertSame($expected, $lans[0]['cross_connect_id']);
+        self::assertCount($expected === null ? 1 : 0, $errors);
+    }
+
+    /** Incomplete coverage cannot retire a connection or clear a LAN assignment. */
+    public function testIncompleteListRejected(): void
+    {
+        $report = self::collect([], []);
+        $report['scopes'][0]['complete'] = false;
+        $report['scopes'][0]['status'] = 'forbidden';
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('/pccs (forbidden)');
+        PrivateCrossConnectInventory::fromReport($report, 7);
+    }
+
+    /** Only an enabled PCC phase requires its collection in the synchronization inventory. */
+    public function testReadPlan(): void
+    {
+        $products = Run::selectedProducts(['ionos_products' => 'compute']);
+        $with = Run::syncProducts($products, false, includeCrossConnects: true);
+        $without = Run::syncProducts($products, false);
+        self::assertArrayHasKey('/pccs', $with['compute']['resources']);
+        self::assertArrayNotHasKey('/pccs', $without['compute']['resources']);
+    }
+}

@@ -55,6 +55,8 @@ with MariaDB. Two clusters report the same database name. The native Base
 run checks independent schema and parent IDs, replay, service LANs and host addresses and
 preservation of existing schemas when a cluster omits or changes the name.
 
+Use `-Variant Both -PccOnly` to check two private LANs with the same local ID in different VDCs, partial evidence, confirmed detaches and native cross-connect retirement and reactivation.
+
 Use `-Variant Bare -LanOnly` to run the LAN lifecycle fixture. It checks
 that a failed listing preserves the inventory and that a complete empty
 listing retires an expired LAN while retaining its NAT gateway attachment.

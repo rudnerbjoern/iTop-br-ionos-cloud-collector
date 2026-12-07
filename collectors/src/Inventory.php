@@ -281,6 +281,29 @@ final class Inventory
             }
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
         }
+        if ($path === '/pccs') {
+            $attrs = array_intersect_key($properties, ['name' => true, 'description' => true]);
+            foreach ($attrs as $field => $value) {
+                if ($value !== null && !is_string($value)) {
+                    throw new InventoryError('invalid_pcc_property');
+                }
+            }
+            if (isset($properties['peers'])) {
+                $peers = $properties['peers'];
+                if (!is_array($peers) || !array_is_list($peers)) {
+                    throw new InventoryError('invalid_pcc_peers');
+                }
+                $attrs['peers'] = [];
+                foreach ($peers as $peer) {
+                    if (!is_array($peer) || !is_string($peer['datacenterId'] ?? null)
+                        || (!is_string($peer['lanId'] ?? null) && !is_int($peer['lanId'] ?? null))) {
+                        throw new InventoryError('invalid_pcc_peer');
+                    }
+                    $attrs['peers'][] = ['datacenterId' => $peer['datacenterId'], 'lanId' => (string) $peer['lanId']];
+                }
+            }
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
+        }
         if ($path === Ipv4Reservations::TEMPLATE) {
             $attrs = Ipv4Reservations::project($properties);
             foreach (['state' => 'providerState', 'location' => 'providerLocation'] as $source => $target) {
@@ -350,6 +373,10 @@ final class Inventory
                 && count(array_filter($value,'is_scalar')) === count($value))) {
                 $attrs[$key] = $value;
             }
+        }
+        if (str_ends_with($path, '/lans') && array_key_exists('pcc', $properties)) {
+            $pcc = $properties['pcc'];
+            $attrs['pcc'] = is_string($pcc) || $pcc === null ? $pcc : false;
         }
         if ($path === '/images') {
             // Use provider properties only; aliases may contain moving release names.

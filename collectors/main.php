@@ -80,6 +80,7 @@ require_once __DIR__ . '/src/MongoDbInventory.php';
 require_once __DIR__ . '/src/ValkeyInventory.php';
 require_once __DIR__ . '/src/ManagedDatabaseCollectors.php';
 require_once __DIR__ . '/src/LanCollector.php';
+require_once __DIR__ . '/src/PrivateCrossConnectCollector.php';
 require_once __DIR__ . '/src/VolumeCollectors.php';
 require_once __DIR__ . '/src/VdcIpv6BlockCollector.php';
 require_once __DIR__ . '/src/VdcIpv6AllocationCollector.php';
@@ -167,6 +168,7 @@ $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $natRulesEnabled = ($enabled['BRIonosNatGatewayRuleCollector'] ?? 'no') === 'yes';
 $volumes = $attachments = $reservations = $natRules = [];
+$crossConnects = null;
 $databaseEngines = [
     \BRIonosMariaDbServiceCollector::class => [$plan->hasMariaDbSources, MariaDbInventory::class, MariaDbSources::class],
     \BRIonosPostgreSqlServiceCollector::class => [$plan->hasPostgreSqlSources, PostgreSqlInventory::class, PostgreSqlSources::class],
@@ -182,7 +184,11 @@ if (!$configureOnly) {
         selectedProducts: $products, includeReservations: $reservationsEnabled,
         includeVolumes: $volumesEnabled, includeAttachments: $attachmentsEnabled, includeMariaDb: $plan->hasMariaDbSources,
         includePostgreSql: $plan->hasPostgreSqlSources, includeMongoDb: $plan->hasMongoDbSources,
-        includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled);
+        includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled, includeCrossConnects: $plan->hasCrossConnects);
+    if ($plan->hasCrossConnects) {
+        $crossConnects = SourceInventory::prepare(\BRIonosPrivateCrossConnectCollector::class, static fn () =>
+            PrivateCrossConnectInventory::fromReport($report, $org));
+    }
     if ($reservationsEnabled) {
         $reservations = SourceInventory::prepare(\BRIonosReservedIpv4StatusCollector::class, static fn () =>
             Ipv4Reservations::blocks(SourceInventory::compute($report, Ipv4Reservations::TEMPLATE))) ?? [];
@@ -202,7 +208,7 @@ if (!$configureOnly) {
             VolumeInventory::attachments($report, $servers, $volumes)) ?? [];
     }
     $lans = SourceInventory::prepare(\BRIonosLanCollector::class, static fn () =>
-        LanSync::rows(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs)) ?? [];
+        LanSync::rows(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs, $crossConnects, SourceFailures::report(...))) ?? [];
     $gateways = SourceInventory::prepare(\BRIonosNatGatewayCollector::class, static fn () =>
         NatInventory::gateways(SourceInventory::compute($report, $datacenters, $lanTemplate,
             '/datacenters/{datacenterId}/natgateways'), $vdcs));
@@ -228,6 +234,7 @@ if (!$configureOnly) {
     }
 }
 VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope");
+\BRIonosPrivateCrossConnectCollector::setContext($crossConnects?->rows ?? [], "IONOS private cross connects - $sourceScope");
 LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
 \BRIonosBlockVolumeCollector::setContext($volumes, "IONOS block volumes - $sourceScope", $resolveCloud);
 \BRIonosVolumeAttachmentCollector::setContext($attachments, "IONOS volume attachments - $sourceScope", null);

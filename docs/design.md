@@ -27,10 +27,10 @@ The [launch sequence](../collectors/params.distrib.xml) orders sources by depend
 
 The import requires fresh provider data and rejects `--synchro_only`.
 With the bridge and IPv6 Management, the VDC block source runs at rank 0.
-Clouds and LANs run at ranks 1–2, followed by optional VDC allocation links
-(3), OS families (4), OS versions (5), VMs (6) and NICs (7). The bridge's shared
-TeemIP hosts run at 8–9, followed by native NIC address links at 10–11.
-Block volumes (12) and VM attachments (13) use the same inventory in both profiles.
+Clouds, Private Cross Connects and LANs run at ranks 1–3, followed by optional VDC allocation links
+(4), OS families (5), OS versions (6), VMs (7) and NICs (8). The bridge's shared
+TeemIP hosts run at 9–10, followed by native NIC address links at 11–12.
+Block volumes (13) and VM attachments (14) use the same inventory in both profiles.
 The [boot image decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-boot-image-os) describes field ownership and lookup order.
 NAT runs at 18–22, network load balancers at 23–25, and VPN gateways and
 their relationships at 26–30. With TeemIP, the shared IPv4 source also imports public reservation members, and the final IPv4 status source runs at 32 after the enabled link sources. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)
@@ -81,6 +81,7 @@ All source definitions take `full_load_periodicity` from
 A missing Cloud, gateway, load balancer, topology assignment or shared
 TeemIP host stays in iTop (`delete_policy=ignore`). The following sources handle absence explicitly.
 
+- **Private Cross Connects.** The collector reads `/pccs` once for both the connection inventory and LAN membership checks. The LAN source submits a connection UUID for native reconciliation. [Membership and lifecycle decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-private-cross-connect)
 - **Cloud LANs.** A manually created LAN starts in `implementation`. Each observed LAN supplies `status=production`. A complete synchronization, including an empty LAN inventory, sets a LAN missing past the configured interval to `obsolete` (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete VDC or LAN list withholds the LAN source and preserves the existing lifecycle states. When the same Cloud and local LAN ID reappear, the existing CI returns to `production` with its gateway relationships.
 - **Virtual machines.** Each observed server supplies `status=production` independently of its power state. Once the interval has elapsed, a successful VM synchronization, including a complete empty listing, marks a missing VM obsolete (`delete_policy=update`, `delete_policy_update=status:obsolete`). An incomplete server listing stops the VM source. The native mass-disappearance guard applies. A returning server restores the same CI to `production`.
 - **Logical interfaces and NIC address assignments.** Native sources use `delete_policy=delete` with separate native IPv4 and IPv6 link sources on Bridge. A complete inventory can expire replicas for missing records. The engine deletes source-created destinations and retains pre-existing ones. A failed page, conflicting placement or incomplete target read withholds the affected sources before staging. An explicit empty host array permits withdrawal for that family. [NIC reconciliation and acceptance](modeling-backlog.md#net-1--vm-interfaces-lan-membership-and-addresses)
@@ -135,7 +136,7 @@ across renames and prefix changes. The sources retain missing rows, including
 after a complete empty list. Incomplete coverage or an invalid load balancer address withholds the load balancer sources.
 
 Both address sources use `address` on the standalone model and `ipaddress_id`
-on the TeemIP bridge. The IP sources at ranks 8 and 9 also serve NAT gateways.
+on the TeemIP bridge. The IP sources at ranks 9 and 10 also serve NAT gateways.
 They resolve a public listener in the configured TeemIP address organization and private
 listeners and backend hosts in the Cloud's linked networks. Forwarding rules
 and their target servers remain separate inventory observations.

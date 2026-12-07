@@ -3,6 +3,8 @@
 Checks the collector against a generic-only installation and IONOS installations with and without the IPv6 bridge.
 .PARAMETER AllocationOnly
 Run the VDC IPv6 allocation fixture, including native link reconciliation with TeemIP.
+.PARAMETER PccOnly
+Run the private cross-connect membership, failure and lifecycle fixture.
 .PARAMETER LanOnly
 Run the VDC and LAN fixture, including native LAN retirement, retained relationships and reactivation.
 .PARAMETER VmOnly
@@ -41,6 +43,7 @@ param(
     [Parameter(Mandatory)][string]$BasePath,
     [switch]$AllocationOnly,
     [switch]$LanOnly,
+    [switch]$PccOnly,
     [switch]$VmOnly,
     [switch]$VolumeOnly,
     [switch]$MariaDbOnly,
@@ -71,6 +74,7 @@ if ($AllocationOnly -and ($VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) { thr
 if (($NicOnly -or $ReservationOnly) -and ($AllocationOnly -or $LanOnly -or $VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) {
     throw 'Run the NIC and reservation fixtures separately from other suites.'
 }
+if ($PccOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'PccOnly' -and $PSBoundParameters[$_] })) { throw 'Run the PCC fixture separately.' }
 $base = (Resolve-Path -LiteralPath $BasePath).Path
 $development = (Resolve-Path -LiteralPath $DevelopmentPath).Path
 $model = (Resolve-Path -LiteralPath $CloudDatamodelPath).Path
@@ -81,6 +85,7 @@ $inputs = Join-Path $cloudBundle '.dev'
 $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf", "$inputs/module"
 
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
+if ($PccOnly) { [IO.File]::WriteAllText("$inputs/pcc-only", '1') }
 if ($LanOnly) { [IO.File]::WriteAllText("$inputs/lan-only", '1') }
 if ($MongoDbOnly) { [IO.File]::WriteAllText("$inputs/mongodb-only", '1') }
 if ($ValkeyOnly) { [IO.File]::WriteAllText("$inputs/valkey-only", '1') }
@@ -108,7 +113,7 @@ function Copy-RuntimeBundle([string]$Source, [string]$Destination) {
 $extensionCode = Copy-RuntimeBundle $model $cloudBundle
 Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
-Copy-Item -LiteralPath "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$PSScriptRoot/pcc-import.php", "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php", "$PSScriptRoot/reservation-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse

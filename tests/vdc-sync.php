@@ -12,6 +12,7 @@ use RuntimeException;
 use SimpleXMLElement;
 
 require_once __DIR__ . '/nat-import.php';
+require_once __DIR__ . '/pcc-import.php';
 
 const SECOND_VDC = '22222222-0000-4000-8000-123456789abc';
 
@@ -231,7 +232,7 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
 
 /** Supply VDCs in two locations so LAN IDs can repeat across Clouds. */
 function setPage(string $directory, string $uuid, string $name, bool $protection, int $status = 200,
-    ?string $cidr = '2001:db8:abcd:1200::/56', string $otherName = 'Other VDC', ?string $otherCidr = null): void
+    ?string $cidr = '2001:db8:abcd:1200::/56', string $otherName = 'Other VDC', ?string $otherCidr = null, string $otherLocation = 'de/fra/2'): void
 {
     $item = ['id'=>$uuid, 'type'=>'datacenter', 'metadata'=>['state'=>'BUSY'],
         'properties'=>['name'=>$name, 'description'=>'Fixture VDC', 'location'=>'de/txl',
@@ -239,7 +240,7 @@ function setPage(string $directory, string $uuid, string $name, bool $protection
     $other = $item;
     $other['id'] = SECOND_VDC;
     $other['properties']['name'] = $otherName;
-    $other['properties']['location'] = 'de/fra/2';
+    $other['properties']['location'] = $otherLocation;
     $other['properties']['ipv6CidrBlock'] = $otherCidr;
     setEndpoint($directory, '/datacenters', [$item, $other], $status);
 }
@@ -367,7 +368,7 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
         '/datacenters/{datacenterId}/natgateways'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/natgateways/{natGatewayId}/rules'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers'],
-        '/ipblocks'=>$listOptions, '/images'=>['offset'=>false, 'depth'=>1],
+        '/pccs'=>['offset'=>false, 'depth'=>1], '/ipblocks'=>$listOptions, '/images'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/volumes'=>$listOptions,
         '/datacenters/{datacenterId}/servers'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions,
@@ -462,6 +463,7 @@ try {
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/natgateways", []);
     setEndpoint($directory, "/datacenters/$uuid/networkloadbalancers", []);
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/networkloadbalancers", []);
+    setEndpoint($directory, '/pccs', []);
     setEndpoint($directory, '/ipblocks', []);
     setEndpoint($directory, '/images', []);
     setEndpoint($directory, "/datacenters/$uuid/volumes", []);
@@ -479,6 +481,11 @@ try {
         $created = new DBObjectSet(DBObjectSearch::FromOQL($lookup), [], ['uuid' => $uuid, 'provider' => $provider->GetKey()]);
         verify($created->Count() === 0, 'The collector imported a Cloud on a generic-only target.');
         echo "Generic-only target rejected before synchronization.\n";
+        return;
+    }
+    if (is_file("$inputs/pcc-only")) {
+        verifyCrossConnectImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey());
+        echo "Private Cross Connect native synchronization passed.\n";
         return;
     }
     $foreignProvider = MetaModel::NewObject('Organization');
@@ -832,6 +839,7 @@ try {
     verifyPostgreSqlImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
     verifyValkeyImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
     verifyMongoDbImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
+    verifyCrossConnectImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey());
     echo 'VDC and LAN synchronization '.($bridge ? 'with' : 'without')." TeemIP: create, rename, scope and partial-read checks passed.\n";
 } finally {
     foreach ([$web, $ionos] as $service) {

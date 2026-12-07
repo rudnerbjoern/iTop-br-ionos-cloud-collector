@@ -16,9 +16,11 @@ final class LanSync
      *
      * @param array<string,mixed> $report Compute inventory with one LAN collection per observed VDC.
      * @param list<array<string,mixed>> $vdcs Validated VDC synchronization rows from the same inventory.
-     * @return list<array<string,string|int>> LAN rows ready for the Base CSV writer.
+     * @param PrivateCrossConnectInventory|null $connections Enabled PCC source from the same run.
+     * @param callable(string):void|null $reportError Report ambiguous membership while preserving the previous value.
+     * @return list<array<string,string|int|null>> LAN rows ready for the Base CSV writer.
      */
-    public static function rows(array $report, array $vdcs): array
+    public static function rows(array $report, array $vdcs, ?PrivateCrossConnectInventory $connections = null, ?callable $reportError = null): array
     {
         $collections = VdcChildScopes::items($report, $vdcs, 'lans');
         $rows = [];
@@ -33,7 +35,7 @@ final class LanSync
                     throw new RuntimeException('An IONOS LAN has an invalid or duplicate ID, name or public flag.');
                 }
                 $seen[$id] = true;
-                $rows[] = [
+                $row = [
                     'primary_key' => $cloud . '/' . $id,
                     'cloud_id' => $cloud,
                     'provider_resource_id' => $id,
@@ -42,6 +44,18 @@ final class LanSync
                     'public' => $public ? '1' : '0',
                     'status' => 'production',
                 ];
+                if ($connections !== null) {
+                    try {
+                        $row['cross_connect_id'] = $connections->membership($row['primary_key'], $item['attributes']);
+                    } catch (RuntimeException $error) {
+                        if ($reportError === null) {
+                            throw $error;
+                        }
+                        $reportError($error->getMessage());
+                        $row['cross_connect_id'] = null;
+                    }
+                }
+                $rows[] = $row;
             }
         }
         return $rows;

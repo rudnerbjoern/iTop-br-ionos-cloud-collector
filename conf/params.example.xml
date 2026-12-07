@@ -96,64 +96,69 @@
             <rank>1</rank>
         </collector>
         <collector>
-            <name>BRIonosLanCollector</name>
+            <name>BRIonosPrivateCrossConnectCollector</name>
             <enable>yes</enable>
             <rank>2</rank>
         </collector>
         <collector>
-            <name>BRIonosVdcIpv6AllocationCollector</name>
+            <name>BRIonosLanCollector</name>
             <enable>yes</enable>
             <rank>3</rank>
         </collector>
         <collector>
-            <name>BRIonosOSFamilyCollector</name>
+            <name>BRIonosVdcIpv6AllocationCollector</name>
             <enable>yes</enable>
             <rank>4</rank>
         </collector>
         <collector>
-            <name>BRIonosOSVersionCollector</name>
+            <name>BRIonosOSFamilyCollector</name>
             <enable>yes</enable>
             <rank>5</rank>
         </collector>
         <collector>
-            <name>BRIonosVmCollector</name>
+            <name>BRIonosOSVersionCollector</name>
             <enable>yes</enable>
             <rank>6</rank>
         </collector>
         <collector>
-            <name>BRIonosNicCollector</name>
+            <name>BRIonosVmCollector</name>
             <enable>yes</enable>
             <rank>7</rank>
         </collector>
         <collector>
-            <name>BRIonosNatIpv4Collector</name>
+            <name>BRIonosNicCollector</name>
             <enable>yes</enable>
             <rank>8</rank>
         </collector>
         <collector>
-            <name>BRIonosNatIpv6Collector</name>
+            <name>BRIonosNatIpv4Collector</name>
             <enable>yes</enable>
             <rank>9</rank>
         </collector>
         <collector>
-            <name>BRIonosNicIpv4LinkCollector</name>
+            <name>BRIonosNatIpv6Collector</name>
             <enable>yes</enable>
             <rank>10</rank>
         </collector>
         <collector>
-            <name>BRIonosNicIpv6LinkCollector</name>
+            <name>BRIonosNicIpv4LinkCollector</name>
             <enable>yes</enable>
             <rank>11</rank>
         </collector>
         <collector>
-            <name>BRIonosBlockVolumeCollector</name>
+            <name>BRIonosNicIpv6LinkCollector</name>
             <enable>yes</enable>
             <rank>12</rank>
         </collector>
         <collector>
-            <name>BRIonosVolumeAttachmentCollector</name>
+            <name>BRIonosBlockVolumeCollector</name>
             <enable>yes</enable>
             <rank>13</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVolumeAttachmentCollector</name>
+            <enable>yes</enable>
+            <rank>14</rank>
         </collector>
         <collector>
             <name>BRIonosNatGatewayCollector</name>
