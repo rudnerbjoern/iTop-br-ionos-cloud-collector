@@ -71,6 +71,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNatGatewayPublicAddressCollector' => \BRIonosNatGatewayPublicAddressCollector::class,
             'BRIonosNatGatewayLanAddressCollector' => \BRIonosNatGatewayLanAddressCollector::class,
             'BRIonosNatGatewayRuleCollector' => \BRIonosNatGatewayRuleCollector::class,
+            'BRIonosNlbForwardingRuleCollector' => \BRIonosNlbForwardingRuleCollector::class,
+            'BRIonosNlbRuleTargetCollector' => \BRIonosNlbRuleTargetCollector::class,
             'BRIonosNlbCollector' => \BRIonosNlbCollector::class,
             'BRIonosNlbListenerAddressCollector' => \BRIonosNlbListenerAddressCollector::class,
             'BRIonosNlbBackendAddressCollector' => \BRIonosNlbBackendAddressCollector::class,
@@ -114,6 +116,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNatGatewayPublicAddressCollector' => ['BRIonosNatGatewayCollector'],
             'BRIonosNatGatewayRuleCollector' => ['BRIonosNatGatewayPublicAddressCollector'],
             'BRIonosNatGatewayLanAddressCollector' => ['BRIonosNatGatewayLanCollector'],
+            'BRIonosNlbForwardingRuleCollector' => ['BRIonosNlbListenerAddressCollector'],
+            'BRIonosNlbRuleTargetCollector' => ['BRIonosNlbForwardingRuleCollector'],
             'BRIonosNlbCollector' => ['BRIonosLanCollector'],
             'BRIonosNlbListenerAddressCollector' => ['BRIonosNlbCollector'],
             'BRIonosNlbBackendAddressCollector' => ['BRIonosNlbCollector'],
@@ -187,6 +191,7 @@ final class IonosCollectionPlan extends CollectionPlan
                     $dependencies['BRIonosReservedIpv4StatusCollector'][] = $source;
                 }
             }
+            $addressCollectors[] = 'BRIonosNlbRuleTargetCollector';
             foreach ($addressCollectors as $name) {
                 $dependencies[$name][] = 'BRIonosNatIpv4Collector';
                 if (self::$useIpv6) {

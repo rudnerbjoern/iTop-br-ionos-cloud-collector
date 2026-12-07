@@ -88,6 +88,7 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosMariaDbSchemaCollector' => 40,
                 'BRIonosMongoDbServiceCollector' => 41, 'BRIonosMongoDbServerCollector' => 42, 'BRIonosMongoDbSchemaCollector' => 43,
                 'BRIonosValkeyServiceCollector' => 44, 'BRIonosValkeyServerCollector' => 45,
+                'BRIonosNlbForwardingRuleCollector' => 46, 'BRIonosNlbRuleTargetCollector' => 47,
             ], $ranks);
             $settings[$path] = array_keys((array) $template);
             foreach (['itop_login', 'itop_password', 'itop_token'] as $key) {

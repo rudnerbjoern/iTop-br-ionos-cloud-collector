@@ -11,6 +11,15 @@ require_once __DIR__ . '/IpFacts.php';
 /** Scope host and subnet lookups to the configured organization and Cloud address space. */
 final class TeemIpHostQueries
 {
+    /** Return the native address field and its comparable value for a validated host. */
+    public static function fieldAndValue(array $host): array
+    {
+        if ($host['family'] === 6) {
+            return ['ip_text', implode(':', str_split(bin2hex(inet_pton($host['address'])), 4))];
+        }
+        return ['ip', $host['address']];
+    }
+
     /** @return array{string,string} Queries for an exact host and for its eligible containing subnets. */
     public static function forHost(int $org, int $cloudId, string $ip, bool $private, bool $requireMissingHost = false): array
     {
@@ -19,8 +28,7 @@ final class TeemIpHostQueries
             throw new RuntimeException('Invalid IP host or network scope.');
         }
         $family = $host['family'];
-        $literal = $family === 6 ? implode(':', str_split(bin2hex(inet_pton($ip)), 4)) : $host['address'];
-        $field = $family === 6 ? 'ip_text' : 'ip';
+        [$field, $literal] = self::fieldAndValue($host);
         $subnet = "IPv{$family}Subnet";
         $address = "IPv{$family}Address";
         $hostJoins = '';

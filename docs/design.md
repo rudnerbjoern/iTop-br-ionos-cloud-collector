@@ -123,11 +123,13 @@ The Compute API supplies the load balancer UUID, name, LAN roles and host lists.
 The balancer source updates the name and both LAN references. Each LAN must
 resolve within the owning VDC and customer.
 
-| iTop class                                | Identity within this import  | Source fields                           |
-| ----------------------------------------- | ---------------------------- | --------------------------------------- |
-| `CloudNetworkLoadBalancer`                | Cloud, customer and UUID     | `name`, `listenerLan`, `targetLan`      |
-| `CloudNetworkLoadBalancerListenerAddress` | Load balancer and host       | `ips[]`                                 |
-| `CloudNetworkLoadBalancerBackendAddress`  | Load balancer and host       | `lbPrivateIps[]` host address           |
+| iTop class                                | Identity within this import | Source fields                                               |
+| ----------------------------------------- | --------------------------- | ----------------------------------------------------------- |
+| `CloudNetworkLoadBalancer`                | Cloud, customer and UUID    | `name`, `listenerLan`, `targetLan`                          |
+| `CloudNetworkLoadBalancerListenerAddress` | Load balancer and host      | `ips[]`                                                     |
+| `CloudNetworkLoadBalancerBackendAddress`  | Load balancer and host      | `lbPrivateIps[]` host address                               |
+| `CloudNetworkLoadBalancerForwardingRule`  | Load balancer and rule UUID | Rule ID, name, listener IP and port, protocol and algorithm |
+| `CloudNetworkLoadBalancerRuleTarget`      | Rule, target IP and port    | `targets[].ip`, `port` and `weight`                         |
 
 Three native synchronization sources import the balancer, its listener addresses
 and its backend addresses. Each source creates a missing CI, updates a unique
@@ -138,8 +140,9 @@ after a complete empty list. Incomplete coverage or an invalid load balancer add
 Both address sources use `address` on the standalone model and `ipaddress_id`
 on the TeemIP bridge. The IP sources at ranks 9 and 10 also serve NAT gateways.
 They resolve a public listener in the configured TeemIP address organization and private
-listeners and backend hosts in the Cloud's linked networks. Forwarding rules
-and their target servers remain separate inventory observations.
+listeners and backend hosts in the Cloud's linked networks.
+
+The forwarding rule source runs after listener address assignments. Each rule references its own balancer's listener. The target source follows the rule source and, on Bridge, uses the shared host in the backend network context. Each native source expires confirmed withdrawals after the full-load interval. An incomplete rule list preserves both rules and targets. A missing or malformed target list preserves memberships, while an explicit empty list confirms that the rule has no targets. [Forwarding rule decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-nlb-forwarding-rules)
 
 ## VPN gateway reconciliation
 
@@ -168,7 +171,7 @@ The base data model requires the iTop 3.3 virtualization and container modules. 
 - **NIC → `LogicalInterface`.** NET-1 resolves the required `virtualmachine_id` by server UUID in its customer/provider Cloud and resolves the LAN number inside the same Cloud. The native NIC UUID identifies the source row. [Interface specification](modeling-backlog.md#net-1--vm-interfaces-lan-membership-and-addresses) · [TeemIP virtualization adapter][adapter]
 - **LAN → `CloudLan`.** Resolve `cloud_id` within the IONOS provider using the VDC UUID. Reconcile on the resulting Cloud and the local LAN `provider_resource_id`. Use the customer organization of the parent Cloud. The native `VLAN` class requires `vlan_tag` and `org_id`. A provider's LAN number alone does not prove the network's IEEE 802.1Q tag. A native `VLAN` can be linked after an explicit, validated mapping. [Configuration management model][core]
 - **Storage.** `CloudBlockVolume` represents a disk throughout its lifecycle. The volume has a required Cloud and an optional VM attachment. The [volume decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-block-volume-import) explains identity, coverage and native expiry. `NASFileSystem` requires `name` and `nas_id`. An NFS share is a candidate once the native NAS parent is established. [Storage model][storage]
-- **Network appliances.** `NetworkDevice` with its device type is a native candidate for basic appliance inventory. iTop supplies the Load Balancer type. The NAT gateway and network load balancer imports use the classes described above to represent LANs and address assignments. Application load balancers, forwarding rules and their targets remain in the inventory report. [Network device model][core] · [Network resource catalog](resource-catalog.md#networking-dns-and-security)
+- **Network appliances.** `NetworkDevice` with its device type is a native candidate for basic appliance inventory. iTop supplies the Load Balancer type. The NAT gateway and network load balancer imports use the classes described above to represent LANs and address assignments. Application load balancers and their forwarding rules and target groups remain in the inventory report. [Network device model][core] · [Network resource catalog](resource-catalog.md#networking-dns-and-security)
 
 ### Container classes and relationships
 

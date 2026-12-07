@@ -290,5 +290,15 @@
             <enable>yes</enable>
             <rank>45</rank>
         </collector>
+        <collector>
+            <name>BRIonosNlbForwardingRuleCollector</name>
+            <enable>yes</enable>
+            <rank>46</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNlbRuleTargetCollector</name>
+            <enable>yes</enable>
+            <rank>47</rank>
+        </collector>
     </collectors_launch_sequence>
 </parameters>

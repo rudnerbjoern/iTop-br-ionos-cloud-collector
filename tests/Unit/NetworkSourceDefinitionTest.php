@@ -49,6 +49,7 @@ final class NetworkSourceDefinitionTest extends TestCase
             'LAN' => ['LanCollector', 'CloudLan', ['cloud_id', 'provider_resource_id']],
             'NAT rule' => ['NatGatewayRuleCollector', 'CloudNatGatewayRule', ['nat_gateway_id', 'provider_resource_id']],
             'gateway' => ['NatGatewayCollector', 'CloudNatGateway', ['cloud_id', 'org_id', 'provider_resource_id']],
+            'NLB rule' => ['NlbForwardingRuleCollector', 'CloudNetworkLoadBalancerForwardingRule', ['load_balancer_id', 'provider_resource_id']],
             'load balancer' => ['NlbCollector', 'CloudNetworkLoadBalancer', ['cloud_id', 'org_id', 'provider_resource_id']],
             'VPN LAN' => ['VpnLanCollector', 'CloudVpnGatewayLan', ['vpn_gateway_id', 'cloud_lan_id']],
             'attachment' => ['NatGatewayLanCollector', 'CloudNatGatewayLan', ['nat_gateway_id', 'cloud_lan_id']],
@@ -67,6 +68,8 @@ final class NetworkSourceDefinitionTest extends TestCase
                 'CloudVpnGatewayInterfaceAddress', ['vpn_gateway_id', $field]];
             $definitions["private $field"] = ['NatGatewayLanAddressCollector' . $variant,
                 'CloudNatGatewayLanAddress', ['attachment_id', $field]];
+            $definitions["NLB target $field"] = ['NlbRuleTargetCollector' . $variant,
+                'CloudNetworkLoadBalancerRuleTarget', ['rule_id', $field, 'port']];
             $definitions["NLB listener $field"] = ['NlbListenerAddressCollector' . $variant,
                 'CloudNetworkLoadBalancerListenerAddress', ['load_balancer_id', $field]];
             $definitions["NLB backend $field"] = ['NlbBackendAddressCollector' . $variant,
@@ -89,7 +92,8 @@ final class NetworkSourceDefinitionTest extends TestCase
         self::assertSame('update', $definition['action_on_one']);
         self::assertSame('error', $definition['action_on_multiple']);
         $retire = in_array($target, ['CloudLan', 'CloudPrivateCrossConnect'], true);
-        self::assertSame($retire ? 'update' : 'ignore', $definition['delete_policy']);
+        $withdraw = in_array($target, ['CloudNetworkLoadBalancerForwardingRule', 'CloudNetworkLoadBalancerRuleTarget'], true);
+        self::assertSame($retire ? 'update' : ($withdraw ? 'delete' : 'ignore'), $definition['delete_policy']);
         self::assertSame($retire ? 'status:obsolete' : '', $definition['delete_policy_update']);
         $fields = array_column($definition['attribute_list'], null, 'attcode');
         $reconcile = array_filter($fields, static fn (array $field): bool => $field['reconcile'] === '1');
@@ -101,6 +105,9 @@ final class NetworkSourceDefinitionTest extends TestCase
             'CloudNatGatewayRule' => ['nat_gateway_id', 'provider_resource_id', 'name', 'rule_type', 'protocol',
                 'source_cidr', 'destination_cidr', 'destination_port_start', 'destination_port_end', 'public_address_id'],
             'CloudNatGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name'],
+            'CloudNetworkLoadBalancerForwardingRule' => ['load_balancer_id', 'provider_resource_id', 'name',
+                'listener_address_id', 'listener_port', 'protocol', 'algorithm'],
+            'CloudNetworkLoadBalancerRuleTarget' => ['rule_id', str_ends_with($file, 'TeemIp') ? 'ipaddress_id' : 'address', 'port', 'weight'],
             'CloudNetworkLoadBalancer' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'listener_lan_id', 'backend_lan_id'],
             'CloudIpsecGateway', 'CloudWireGuardGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'ionos_tier',
                 str_ends_with($file, 'TeemIp') ? 'public_endpoint_id' : 'public_endpoint',

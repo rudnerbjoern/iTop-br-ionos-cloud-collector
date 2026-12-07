@@ -267,6 +267,16 @@ final class Inventory
             $metadata = $item['metadata'] ?? [];
             return $options['clusterMapper']::project($id, $properties, is_array($metadata) ? $metadata : [], $options['clusterGeneration']);
         }
+        if ($options['nlbRuleSync'] ?? false) {
+            $attrs = array_intersect_key($properties, array_flip(['name', 'protocol', 'algorithm', 'listenerIp', 'listenerPort']));
+            $targets = $properties['targets'] ?? null;
+            // Keep an explicit empty list authoritative. Invalid entries must reach target validation.
+            if (is_array($targets) && array_is_list($targets)) {
+                $attrs['targets'] = array_map(static fn ($target) => is_array($target)
+                    ? array_intersect_key($target, ['ip' => true, 'port' => true, 'weight' => true]) : null, $targets);
+            }
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
+        }
         if ($options['natRuleSync'] ?? false) {
             $keys = ['name', 'type', 'protocol', 'sourceSubnet', 'targetSubnet', 'publicIp'];
             $attrs = array_intersect_key($properties, array_flip($keys));

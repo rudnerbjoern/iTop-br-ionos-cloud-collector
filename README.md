@@ -57,7 +57,7 @@ bases only. It records those bases alongside the product keys.
 
 The template includes the native [Combodo Base parameters](https://github.com/Combodo/itop-data-collector-base/blob/1.5.1/conf/params.distrib.xml).
 The standalone inventory requires only the IONOS settings. The default Base
-command imports virtual datacenters, their LANs and Private Cross Connects, NAT and VPN gateways, and network load balancers with their addresses.
+command imports virtual datacenters, their LANs and Private Cross Connects, NAT and VPN gateways, and network load balancers with their addresses, forwarding rules and targets.
 
 - `ionos_org_id` — Existing iTop customer organization ID for all VDCs visible to this configuration. Use one configuration and a matching source contract or token per customer.
 - `ionos_ip_org_id` — Optional iTop organization ID for TeemIP IPv4 and IPv6 addresses. An empty value uses `ionos_org_id`. Select an existing organization and grant the synchronization account access to both organizations. Choose the owner before the first import. Existing hosts and assignments are not migrated when this value changes.
@@ -70,7 +70,7 @@ command imports virtual datacenters, their LANs and Private Cross Connects, NAT 
   TeemIP IPv4 and IPv6 hosts (9 and 10), NIC IPv4 and IPv6 links (11 and 12),
   block volumes (13), VM volume attachments (14), NAT gateways (18), NAT LAN attachments (19), public NAT addresses (20),
   NAT rules (21), NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
-  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), and Valkey services and engines (44 and 45).
+  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), Valkey services and engines (44 and 45), NLB forwarding rules (46) and their targets (47).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
 - `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
@@ -411,6 +411,8 @@ resolve in that organization's IP space. NAT and load balancer assignments can s
 the same TeemIP host. Keep the balancer after the LAN source and its two address
 sources after the balancer when customizing the launch sequence.
 [Load balancer reconciliation](docs/design.md#network-load-balancer-reconciliation)
+
+The **Forwarding rules** tab lists each rule's listener address, port, reported protocol (TCP or HTTP) and distribution algorithm. Open a rule to see its target addresses, ports and weights. Setting a weight to zero keeps the endpoint on the rule. A target reused by another rule has a separate membership there. The collector expires confirmed withdrawals after the full-load interval and retains targets when the provider returns incomplete data. [Forwarding rule and target lifecycle](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-nlb-forwarding-rules)
 
 ## Development
 

@@ -166,6 +166,8 @@ $versionEnabled = ($enabled['BRIonosOSVersionCollector'] ?? 'no') === 'yes';
 $reservationsEnabled = $capabilities['ipam'] && ($enabled['BRIonosReservedIpv4StatusCollector'] ?? 'no') === 'yes';
 $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
+$nlbRulesEnabled = ($enabled['BRIonosNlbForwardingRuleCollector'] ?? 'no') === 'yes';
+$nlbRules = $nlbTargets = [];
 $natRulesEnabled = ($enabled['BRIonosNatGatewayRuleCollector'] ?? 'no') === 'yes';
 $volumes = $attachments = $reservations = $natRules = [];
 $crossConnects = null;
@@ -184,7 +186,8 @@ if (!$configureOnly) {
         selectedProducts: $products, includeReservations: $reservationsEnabled,
         includeVolumes: $volumesEnabled, includeAttachments: $attachmentsEnabled, includeMariaDb: $plan->hasMariaDbSources,
         includePostgreSql: $plan->hasPostgreSqlSources, includeMongoDb: $plan->hasMongoDbSources,
-        includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled, includeCrossConnects: $plan->hasCrossConnects);
+        includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled, includeCrossConnects: $plan->hasCrossConnects,
+        includeNlbRules: $nlbRulesEnabled);
     if ($plan->hasCrossConnects) {
         $crossConnects = SourceInventory::prepare(\BRIonosPrivateCrossConnectCollector::class, static fn () =>
             PrivateCrossConnectInventory::fromReport($report, $org));
@@ -219,6 +222,14 @@ if (!$configureOnly) {
     $balancers = SourceInventory::prepare(\BRIonosNlbCollector::class, static fn () =>
         NlbInventory::loadBalancers(SourceInventory::compute($report, $datacenters, $lanTemplate,
             '/datacenters/{datacenterId}/networkloadbalancers'), $vdcs, $lans));
+    if ($nlbRulesEnabled) {
+        $nlbRules = SourceInventory::prepare(\BRIonosNlbForwardingRuleCollector::class, static fn () =>
+            NlbForwardingInventory::rules($report, $balancers ?? [])) ?? [];
+        if (($enabled['BRIonosNlbRuleTargetCollector'] ?? 'no') === 'yes') {
+            $nlbTargets = SourceInventory::prepare(\BRIonosNlbRuleTargetCollector::class, static fn () =>
+                NlbForwardingInventory::targets($nlbRules, $capabilities['ipam'], $capabilities['ipv6'])) ?? [];
+        }
+    }
     $databaseLans = ($enabled['BRIonosLanCollector'] ?? 'no') === 'yes' ? $lans : null;
     foreach ($databaseEngines as $source => [, $inventory]) {
         // With only the shared software catalog enabled, other engines can still contribute rows.
@@ -241,7 +252,7 @@ LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
 SourceInventory::prepare(\BRIonosNatGatewayCollector::class, static fn () =>
     NatSources::setContext($gateways ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $natRules));
 SourceInventory::prepare(\BRIonosNlbCollector::class, static fn () =>
-    NlbSources::setContext($balancers ?? [], $sourceScope, $org, $provider, $capabilities['ipam']));
+    NlbSources::setContext($balancers ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $nlbRules, $nlbTargets));
 $catalogSources = [\BRIonosOSFamilyCollector::class, \BRIonosOSVersionCollector::class, \BRIonosVmCollector::class];
 $os = SourceInventory::prepare($catalogSources, static function () use ($configureOnly, $familyEnabled, $versionEnabled, $report, $servers) {
     $images = !$configureOnly && $familyEnabled ? VmBootImages::byServer($report) : [];
@@ -305,5 +316,5 @@ if ($capabilities['ipam']) {
     SourceInventory::prepare($ipSources, static fn () =>
         NetworkIpSources::setContext($gateways ?? [], $balancers ?? [], $sourceScope, $org, $provider, $ipOrg,
             $resolver->organizationName($ipOrg), $capabilities['ipv6'], $enabled, $vpnGateways, $nicSync, $reservations,
-            array_merge(...array_values($databaseHosts))));
+            array_merge(...array_values($databaseHosts)), $nlbTargets));
 }
