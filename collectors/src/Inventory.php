@@ -267,6 +267,20 @@ final class Inventory
             $metadata = $item['metadata'] ?? [];
             return $options['clusterMapper']::project($id, $properties, is_array($metadata) ? $metadata : [], $options['clusterGeneration']);
         }
+        if ($options['natRuleSync'] ?? false) {
+            $keys = ['name', 'type', 'protocol', 'sourceSubnet', 'targetSubnet', 'publicIp'];
+            $attrs = array_intersect_key($properties, array_flip($keys));
+            $attrs = array_map(static fn ($value) => is_string($value) || $value === null ? $value : false, $attrs);
+            $range = $properties['targetPortRange'] ?? null;
+            if ($range !== null) {
+                if (!is_array($range) || ($range !== [] && array_is_list($range))) {
+                    throw new InventoryError('invalid_nat_port_range');
+                }
+                $attrs['targetPortRange'] = array_map(static fn ($value) => is_int($value) || $value === null ? $value : false,
+                    array_intersect_key($range, ['start' => true, 'end' => true]));
+            }
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
+        }
         if ($path === Ipv4Reservations::TEMPLATE) {
             $attrs = Ipv4Reservations::project($properties);
             foreach (['state' => 'providerState', 'location' => 'providerLocation'] as $source => $target) {

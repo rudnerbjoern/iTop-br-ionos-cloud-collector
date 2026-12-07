@@ -34,9 +34,9 @@ namespace BR\IonosCloud\Collector {
             };
         }
 
-        public function InitSynchroDataSource($placeholders): bool
+        protected function configureDataSource($placeholders): bool
         {
-            $initialized = parent::InitSynchroDataSource($placeholders);
+            $initialized = parent::configureDataSource($placeholders);
             if ($initialized && static::KIND === 'link') {
                 self::$sync->setLinkSourceId(static::FAMILY, (int) $this->iSourceId);
             }
@@ -44,13 +44,13 @@ namespace BR\IonosCloud\Collector {
         }
 
         /** The Base collects before any synchronization has run. Defer staging to the ordered synchronization phase. */
-        public function Collect($iMaxChunkSize = 0): bool
+        protected function collectSource($iMaxChunkSize = 0): bool
         {
             $this->chunkSize = (int) $iMaxChunkSize;
             return true;
         }
 
-        public function Synchronize($iMaxChunkSize = 0): bool
+        protected function synchronizeSource($iMaxChunkSize = 0): bool
         {
             if ($this->chunkSize === null) {
                 throw new RuntimeException('NIC synchronization requires a fresh provider inventory.');
@@ -63,10 +63,10 @@ namespace BR\IonosCloud\Collector {
                 return true;
             }
             $this->setPreparedRows($rows);
-            if (!parent::Collect($this->chunkSize)) {
+            if (!parent::collectSource($this->chunkSize)) {
                 throw new RuntimeException('Could not stage the verified NIC inventory.');
             }
-            return parent::Synchronize($iMaxChunkSize);
+            return parent::synchronizeSource($iMaxChunkSize);
         }
 
         protected function replicaKey(array $row): ?string

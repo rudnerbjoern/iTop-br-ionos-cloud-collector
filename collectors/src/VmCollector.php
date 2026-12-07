@@ -108,12 +108,12 @@ namespace BR\IonosCloud\Collector {
         }
 
         /** A source-wide execution can process pending replicas. Only execute with complete input. */
-        public function Synchronize($iMaxChunkSize = 0): bool
+        protected function synchronizeSource($iMaxChunkSize = 0): bool
         {
             if (self::$inventoryErrors !== []) {
                 throw new RuntimeException(implode("\n", self::$inventoryErrors));
             }
-            return parent::Synchronize($iMaxChunkSize);
+            return parent::synchronizeSource($iMaxChunkSize);
         }
     }
 }

@@ -26,12 +26,12 @@ abstract class NetworkInventoryCollector extends InventorySyncCollector
     private array $headers = [];
 
     /** Bind the validated rows and the target's address representation for this source. */
-    public static function configure(array $rows, string $source, int $org, int $provider, bool $ipam): void
+    public static function configure(array $rows, string $source, int $org, int $provider, bool $ipam, ?string $error = null): void
     {
         self::$org = $org;
         self::$provider = $provider;
         self::$ipam = $ipam;
-        parent::setSnapshot($rows, $source);
+        parent::setSnapshot($rows, $source, $error);
     }
 
     /** Select the definition for the installed standalone or TeemIP model. */

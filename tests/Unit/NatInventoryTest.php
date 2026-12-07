@@ -6,11 +6,13 @@ namespace BR\IonosCloud\Collector\Tests\Unit;
 
 use BR\IonosCloud\Collector\Inventory;
 use BR\IonosCloud\Collector\NatInventory;
+use BR\IonosCloud\Collector\Run;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 require_once __DIR__ . '/../../collectors/src/NatInventory.php';
+require_once __DIR__ . '/../../collectors/src/Run.php';
 require_once __DIR__ . '/../../collectors/src/Inventory.php';
 require_once __DIR__ . '/../../collectors/src/IonosApi.php';
 
@@ -26,12 +28,16 @@ final class NatInventoryTest extends TestCase
     /**
      * Supply a private LAN 7 in each VDC and read both parent and child scopes using the real collection code.
      * @param array<string,list<array>> $gateways Raw gateway items keyed by VDC UUID.
+     * @param array<string,array>|null $rulePages Rule responses keyed by the full gateway path.
      * @return array{array,list<array>} Inventory and its matching VDC rows.
      */
-    private static function snapshot(array $gateways): array
+    private static function snapshot(array $gateways, ?array $rulePages = null): array
     {
         $dcIds = array_keys($gateways);
-        $get = static function (string $base, string $path) use ($gateways, $dcIds): array {
+        $get = static function (string $base, string $path) use ($gateways, $dcIds, $rulePages): array {
+            if (str_ends_with($path, '/rules')) {
+                return $rulePages[$path];
+            }
             if ($path === '/datacenters') {
                 return ['items' => array_map(static fn ($id) => ['id' => $id], $dcIds)];
             }
@@ -43,10 +49,97 @@ final class NatInventoryTest extends TestCase
             return ['items' => $child === 'lans' ? $lans : $gateways[$id]];
         };
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways'];
+        $resources = array_fill_keys($paths, ['offset' => false]);
+        if ($rulePages !== null) {
+            $resources[NatInventory::RULES] = ['offset' => false, 'natRuleSync' => true];
+        }
         $report = (new Inventory($get))->collect(['compute' => ['bases' => ['https://example.invalid'],
-            'resources' => array_fill_keys($paths, ['offset' => false])]]);
+            'resources' => $resources]]);
         $parents = array_map(static fn ($id) => ['provider_resource_id' => $id, 'org_id' => 5], $dcIds);
         return [$report, $parents];
+    }
+
+    /** The normal synchronization plan selects the nested endpoint only with its rule source. */
+    public function testRuleReadPlan(): void
+    {
+        $products = Run::selectedProducts(['ionos_products' => 'compute']);
+        self::assertArrayNotHasKey(NatInventory::RULES, Run::syncProducts($products, false)['compute']['resources']);
+        $plan = Run::syncProducts($products, false, includeNatRules: true)['compute']['resources'];
+        self::assertFalse($plan[NatInventory::RULES]['offset']);
+        self::assertTrue($plan[NatInventory::RULES]['natRuleSync']);
+    }
+
+    /** Return provider-observed rows ready for the native rule source. */
+    private static function ruleRows(array $patch = [], ?int $reportedTotal = null): array
+    {
+        $scope = '/datacenters/' . self::CLOUD . '/natgateways/' . self::GATEWAY . '/rules';
+        $rule = ['id' => '9836474c-ebd1-438b-be7c-c40fff853d35', 'type' => 'natgateway-rule',
+            'properties' => array_replace(['name' => 'External network', 'type' => 'SNAT', 'protocol' => 'UDP',
+                'publicIp' => '203.0.113.7', 'sourceSubnet' => '10.20.0.0/24', 'targetSubnet' => '198.51.100.0/24',
+                'targetPortRange' => ['start' => 0, 'end' => 65535]], $patch)];
+        $page = ['items' => [$rule], 'totalCount' => $reportedTotal ?? 1];
+        [$report] = self::snapshot([self::CLOUD => [['id' => self::GATEWAY, 'properties' => self::PROPERTIES]]],
+            [$scope => $page]);
+        return NatInventory::rules($report, [['cloud_resource_id' => self::CLOUD, 'provider_resource_id' => self::GATEWAY,
+            'public_ips' => self::PROPERTIES['publicIps']]]);
+    }
+
+    /** The raw native source receives natural gateway and address values and a gateway-scoped rule UUID. */
+    public function testRuleRowsFromProviderProperties(): void
+    {
+        $rows = self::ruleRows();
+        self::assertCount(1, $rows);
+        $row = $rows[0];
+        $id = '9836474c-ebd1-438b-be7c-c40fff853d35';
+        $gateway = self::CLOUD . '/' . self::GATEWAY;
+        self::assertSame("$gateway/$id", $row['primary_key']);
+        self::assertSame($gateway, $row['nat_gateway_id']);
+        self::assertSame($id, $row['provider_resource_id']);
+        self::assertSame('203.0.113.7', $row['public_address_id']);
+        self::assertSame('snat', $row['rule_type']);
+        self::assertSame('udp', $row['protocol']);
+        self::assertSame('198.51.100.0/24', $row['destination_cidr']);
+        self::assertSame('0', (string) $row['destination_port_start']);
+        self::assertSame('65535', (string) $row['destination_port_end']);
+    }
+
+    /** An explicit empty destination and absent port range clear previously reported filters. */
+    public function testExplicitAnyDestinationAndAnyPort(): void
+    {
+        [$row] = self::ruleRows(['targetSubnet' => '', 'targetPortRange' => null]);
+        self::assertSame('', $row['destination_cidr']);
+        self::assertSame('', $row['destination_port_start']);
+        self::assertSame('', $row['destination_port_end']);
+    }
+
+    /** @return array<string,array{array}> Invalid fields which must prevent rule synchronization. */
+    public static function invalidRules(): array
+    {
+        return [
+            'address outside gateway' => [['publicIp' => '203.0.113.8']],
+            'unsupported type' => [['type' => 'DNAT']],
+            'unsupported protocol' => [['protocol' => 'GRE']],
+            'invalid source CIDR' => [['sourceSubnet' => '10.0.0.0/33']],
+            'invalid destination CIDR' => [['targetSubnet' => 'not-a-cidr']],
+            'descending range' => [['targetPortRange' => ['start' => 100, 'end' => 10]]],
+            'out of range' => [['targetPortRange' => ['end' => 65536]]],
+            'ICMP with ports' => [['protocol' => 'ICMP']],
+        ];
+    }
+
+    /** An invalid rule must not partially replace the previous authoritative rule settings. */
+    #[DataProvider('invalidRules')]
+    public function testInvalidRulesAreRejected(array $patch): void
+    {
+        $this->expectException(RuntimeException::class);
+        self::ruleRows($patch);
+    }
+
+    /** The NAT rule endpoint has no offset pagination, so an uncovered continuation must fail closed. */
+    public function testUnresolvedRuleContinuation(): void
+    {
+        $this->expectException(RuntimeException::class);
+        self::ruleRows(reportedTotal: 2);
     }
 
     /** Check the gateway, private LAN, host bits, address normalization and unrelated empty VDC together. */

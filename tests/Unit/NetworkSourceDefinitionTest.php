@@ -46,6 +46,7 @@ final class NetworkSourceDefinitionTest extends TestCase
     {
         $definitions = [
             'LAN' => ['LanCollector', 'CloudLan', ['cloud_id', 'provider_resource_id']],
+            'NAT rule' => ['NatGatewayRuleCollector', 'CloudNatGatewayRule', ['nat_gateway_id', 'provider_resource_id']],
             'gateway' => ['NatGatewayCollector', 'CloudNatGateway', ['cloud_id', 'org_id', 'provider_resource_id']],
             'load balancer' => ['NlbCollector', 'CloudNetworkLoadBalancer', ['cloud_id', 'org_id', 'provider_resource_id']],
             'VPN LAN' => ['VpnLanCollector', 'CloudVpnGatewayLan', ['vpn_gateway_id', 'cloud_lan_id']],
@@ -94,6 +95,8 @@ final class NetworkSourceDefinitionTest extends TestCase
         $locked = match ($target) {
             'IPv4Address' => ['org_id', 'ip', 'ipconfig_id'],
             'CloudLan' => ['cloud_id', 'provider_resource_id', 'org_id', 'public', 'name', 'status'],
+            'CloudNatGatewayRule' => ['nat_gateway_id', 'provider_resource_id', 'name', 'rule_type', 'protocol',
+                'source_cidr', 'destination_cidr', 'destination_port_start', 'destination_port_end', 'public_address_id'],
             'CloudNatGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name'],
             'CloudNetworkLoadBalancer' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'listener_lan_id', 'backend_lan_id'],
             'CloudIpsecGateway', 'CloudWireGuardGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'ionos_tier',

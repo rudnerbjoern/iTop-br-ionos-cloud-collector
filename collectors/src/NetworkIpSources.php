@@ -221,13 +221,13 @@ namespace BR\IonosCloud\Collector {
         }
 
         /** Wait for NIC placement before adding verified NIC observations to the shared hosts. */
-        public function Collect($iMaxChunkSize = 0): bool
+        protected function collectSource($iMaxChunkSize = 0): bool
         {
             $this->chunkSize = (int) $iMaxChunkSize;
             return true;
         }
 
-        public function Synchronize($iMaxChunkSize = 0): bool
+        protected function synchronizeSource($iMaxChunkSize = 0): bool
         {
             if ($this->chunkSize === null) {
                 throw new RuntimeException('Shared host synchronization requires a fresh provider inventory.');
@@ -241,11 +241,11 @@ namespace BR\IonosCloud\Collector {
                 }
             }
             $this->setPreparedRows(array_values($rows));
-            if (!parent::Collect($this->chunkSize)) {
+            if (!parent::collectSource($this->chunkSize)) {
                 throw new RuntimeException('Could not stage shared network hosts.');
             }
             try {
-                return parent::Synchronize($iMaxChunkSize);
+                return parent::synchronizeSource($iMaxChunkSize);
             } catch (RuntimeException $error) {
                 if ($this->nicSubnets === []) {
                     throw $error;

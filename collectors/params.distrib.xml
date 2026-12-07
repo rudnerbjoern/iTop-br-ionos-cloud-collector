@@ -158,15 +158,20 @@
         <collector>
             <name>BRIonosNatGatewayCollector</name>
             <enable>yes</enable>
-            <rank>19</rank>
+            <rank>18</rank>
         </collector>
         <collector>
             <name>BRIonosNatGatewayLanCollector</name>
             <enable>yes</enable>
-            <rank>20</rank>
+            <rank>19</rank>
         </collector>
         <collector>
             <name>BRIonosNatGatewayPublicAddressCollector</name>
+            <enable>yes</enable>
+            <rank>20</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNatGatewayRuleCollector</name>
             <enable>yes</enable>
             <rank>21</rank>
         </collector>

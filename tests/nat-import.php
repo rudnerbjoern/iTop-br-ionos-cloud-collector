@@ -120,6 +120,8 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
     verifyNativeReplica('CloudNatGatewayPublicAddress', (int) $public->GetKey(), "$gatewayKey/203.0.113.10");
     verify($gateway->Get('public_addresses_list')->Count() === 2,
         'Expected both public addresses on the gateway.');
+    verifyNatRuleImport($dir, $gatewayKey, "$uuid/$retiredUuid", $gid, (int) $retired->GetKey(),
+        (int) $public->GetKey(), $org, $bridge);
     if ($bridge) {
         $v6 = one($v6Lookup, ['org'=>$org]);
         $v6Key = (int) $v6->GetKey();
@@ -189,4 +191,153 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
     verify($privateSet->Count() === 1 && $privateSet->Fetch()->GetKey() == $private->GetKey(),
         'An omitted private assignment must retain its identity.');
     echo "Native NAT adoption, replica keys, rename, prefix changes, scoped IPs, retries and retention passed.\n";
+}
+
+/** Verify scoped SNAT rules and failure handling through native synchronization in both profiles. */
+function verifyNatRuleImport(string $dir, string $gatewayKey, string $otherKey, int $gatewayId,
+    int $otherId, int $publicId, int $org, bool $bridge): void
+{
+    $path = static function (string $key): string {
+        [$vdc, $gateway] = explode('/', $key);
+        return "/datacenters/$vdc/natgateways/$gateway/rules";
+    };
+    $id = '02379f88-aa48-41f0-a16f-8510f62d8bd9';
+    $item = ['id' => $id, 'type' => 'natgateway-rule', 'properties' => [
+        'name' => 'HTTPS egress', 'type' => 'SNAT', 'protocol' => 'TCP', 'sourceSubnet' => '192.0.2.0/25',
+        'targetSubnet' => '198.51.100.192/26', 'targetPortRange' => ['start' => 0, 'end' => 443],
+        'publicIp' => '203.0.113.10',
+    ]];
+    $other = $item;
+    $other['properties']['publicIp'] = '203.0.113.15';
+    unset($other['properties']['protocol'], $other['properties']['targetPortRange']);
+    $lookup = static fn (int $gateway) => one(
+        'SELECT CloudNatGatewayRule WHERE nat_gateway_id = :gateway AND provider_resource_id = :uuid',
+        ['gateway' => $gateway, 'uuid' => $id]
+    );
+    $allocationCount = static fn (string $class) => (new DBObjectSet(
+        DBObjectSearch::FromOQL("SELECT $class WHERE org_id = :org"), [], ['org' => $org]
+    ))->Count();
+    if ($bridge) {
+        $addresses = $allocationCount('IPv4Address');
+        $subnets = $allocationCount('IPv4Subnet');
+    }
+    setEndpoint($dir, $path($gatewayKey), [$item]);
+    setEndpoint($dir, $path($otherKey), [$other]);
+    runCollector($dir, true);
+    $rule = $lookup($gatewayId);
+    $ruleId = (int) $rule->GetKey();
+    $sibling = $lookup($otherId);
+    verify($ruleId !== (int) $sibling->GetKey() && $sibling->Get('protocol') === 'all',
+        'A rule UUID must be scoped by its gateway; an omitted protocol defaults to all.');
+    verifyNativeReplica('CloudNatGatewayRule', $ruleId, "$gatewayKey/$id");
+    verifyNativeReplica('CloudNatGatewayRule', (int) $sibling->GetKey(), "$otherKey/$id");
+    verifyGatewayFieldLocks($rule, ['provider_resource_id'], true);
+    verify($rule->Get('rule_type') === 'snat' && $rule->Get('protocol') === 'tcp'
+        && $rule->Get('source_cidr') === '192.0.2.0/25' && $rule->Get('destination_cidr') === '198.51.100.192/26'
+        && $rule->Get('destination_port_start') === '0' && $rule->Get('destination_port_end') === '443'
+        && (int) $rule->Get('public_address_id') === $publicId,
+        'Expected the observed rule and its existing translation address assignment.');
+    $rules = MetaModel::GetObject('CloudNatGateway', $gatewayId)->Get('rules_list');
+    verify($rules->Count() === 1 && (int) $rules->Fetch()->GetKey() === $ruleId, 'The gateway must list its rule.');
+    if ($bridge) {
+        verify($allocationCount('IPv4Address') === $addresses && $allocationCount('IPv4Subnet') === $subnets,
+            'Rule filter CIDRs must not create IPAM hosts or subnets.');
+    }
+
+    runCollector($dir, true);
+    verify((int) $lookup($gatewayId)->GetKey() === $ruleId, 'Replaying the same rule must preserve its identity.');
+    verifyNativeReplica('CloudNatGatewayRule', $ruleId, "$gatewayKey/$id");
+
+    $item['properties']['name'] = 'ICMP egress';
+    $item['properties']['protocol'] = 'ICMP';
+    unset($item['properties']['targetSubnet'], $item['properties']['targetPortRange']);
+    setEndpoint($dir, $path($gatewayKey), [$item]);
+    runCollector($dir, true);
+    $renamed = $lookup($gatewayId);
+    verify((int) $renamed->GetKey() === $ruleId && $renamed->Get('name') === 'ICMP egress'
+        && $renamed->Get('protocol') === 'icmp' && (string) $renamed->Get('destination_cidr') === ''
+        && $renamed->Get('destination_port_start') === '' && $renamed->Get('destination_port_end') === '',
+        'Renaming and switching to unrestricted ICMP must update the same rule and clear its previous filters.');
+
+    $item['properties']['name'] = 'Incomplete rule refresh';
+    verifyNetworkSourceIsolation($dir, explode('/', $gatewayKey)[0], $path($gatewayKey), $item);
+    verify($lookup($gatewayId)->Get('name') === 'ICMP egress',
+        'A truncated rule response must preserve the last confirmed settings.');
+    $item['properties']['publicIp'] = '203.0.113.15';
+    setEndpoint($dir, $path($gatewayKey), [$item]);
+    runCollector($dir, false);
+    verify((int) $lookup($gatewayId)->Get('public_address_id') === $publicId,
+        'A rule must never select a translation address belonging to another gateway.');
+
+    setEndpoint($dir, $path($gatewayKey), []);
+    setEndpoint($dir, $path($otherKey), []);
+    runCollector($dir, true);
+    verify((int) $lookup($gatewayId)->GetKey() === $ruleId, 'The source retains omitted rules.');
+}
+
+/** A failed source preserves its CIs while independent later sources still finish before the CLI reports failure. */
+function verifyNetworkSourceIsolation(string $dir, string $vdc, string $rulePath, array $rule): void
+{
+    $configPath = "$dir/conf/params.local.xml";
+    $settings = file_get_contents($configPath);
+    $pages = file_get_contents("$dir/pages.json");
+    $balancerId = '5162258f-8c03-48ca-9baa-e05c97e64b53';
+    $vpnId = 'ec7aabbe-96ac-4285-a27d-dc881343033b';
+    $databaseId = 'e86079af-fc05-4d40-8909-8b5a11f486ba';
+    try {
+        $config = simplexml_load_string($settings);
+        $config->ionos_products = 'compute,vpn,dbaas/mariadb';
+        $config->ionos_api_bases = 'https://127.0.0.1:8443,https://vpn.de-txl.localhost:8443,https://mariadb.de-txl.localhost:8443/v2';
+        $config->asXML($configPath);
+        setEndpoint($dir, "/datacenters/$vdc/lans", [
+            ['id' => '1', 'properties' => ['name' => 'Fixture private LAN', 'public' => false]],
+            ['id' => '2', 'properties' => ['name' => 'Fixture listener LAN', 'public' => true]],
+        ]);
+        $balancer = ['id' => $balancerId, 'type' => 'networkloadbalancer',
+            'properties' => ['name' => 'Independent listener', 'listenerLan' => 2, 'targetLan' => 1,
+                'ips' => [], 'lbPrivateIps' => []]];
+        $ipsec = ['id' => $vpnId, 'properties' => ['name' => 'Independent IPsec', 'version' => 'IKEv2',
+            'tier' => 'STANDARD', 'gatewayIP' => '203.0.113.10',
+            'connections' => [['datacenterId' => $vdc, 'lanId' => '1', 'ipv4CIDR' => '192.0.2.33/25']]]];
+        $publish = static function () use ($dir, $vdc, &$balancer, &$ipsec): void {
+            setEndpoint($dir, "/datacenters/$vdc/networkloadbalancers", [$balancer]);
+            setEndpoint($dir, '/ipsecgateways', [$ipsec]);
+        };
+        $check = static function () use (&$balancer, &$ipsec): void {
+            foreach (['CloudNetworkLoadBalancer' => $balancer, 'CloudIpsecGateway' => $ipsec] as $class => $item) {
+                $ci = one("SELECT $class WHERE provider_resource_id = :uuid", ['uuid' => $item['id']]);
+                verify($ci->Get('name') === $item['properties']['name'], "Expected $class to import despite the NAT failure.");
+            }
+        };
+        $publish();
+        setEndpoint($dir, '/wireguardgateways', []);
+        setEndpoint($dir, 'mariadb.de-txl.localhost:8443/v2/clusters', []);
+        setEndpoint($dir, $rulePath, [$rule], totalCount: 2);
+        $output = runCollector($dir, false);
+        verify(str_contains($output, $rulePath), 'The failed run must identify the incomplete NAT rule scope.');
+        $check();
+
+        setEndpoint($dir, $rulePath, []);
+        $natPath = '/datacenters/'.SECOND_VDC.'/natgateways';
+        setEndpoint($dir, $natPath, [], 403);
+        $balancer['properties']['name'] = 'Renamed during gateway failure';
+        $ipsec['properties']['name'] = 'Renamed during gateway failure';
+        $publish();
+        $output = runCollector($dir, false);
+        verify(str_contains($output, $natPath), 'The failed run must identify the incomplete NAT gateway scope.');
+        $check();
+
+        setEndpoint($dir, $natPath, []);
+        setEndpoint($dir, '/ipsecgateways', [], 403);
+        publishMariaDbCluster($dir, 'de-txl', $databaseId, $vdc, 'Database during VPN failure', '192.0.2.33');
+        $output = runCollector($dir, false);
+        verify(str_contains($output, 'de-txl/ipsec'), 'The failed run must identify the incomplete VPN scope.');
+        $service = one("SELECT CloudDatabaseService WHERE engine = 'MariaDB' AND provider_resource_id = :id",
+            ['id' => $databaseId]);
+        verify($service->Get('name') === 'Database during VPN failure',
+            'An incomplete VPN inventory must allow the later MariaDB service source to import.');
+    } finally {
+        file_put_contents($configPath, $settings);
+        file_put_contents("$dir/pages.json", $pages);
+    }
 }

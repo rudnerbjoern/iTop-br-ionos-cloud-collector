@@ -24,10 +24,6 @@ namespace BR\IonosCloud\Collector {
             'wireguard' => BRIonosVpnWireGuardGatewayCollector::class,
         ];
 
-        private static string $lastCollector = '';
-        /** @var list<string> Provider scopes rejected while reading the inventory. */
-        private static array $errors = [];
-
         /** @param list<array> $gateways Validated observations from the regional service lists. */
         public static function setContext(array $gateways, string $scope, int $org, int $provider, bool $ipam): void
         {
@@ -60,24 +56,6 @@ namespace BR\IonosCloud\Collector {
             BRIonosVpnLanCollector::configure($attachments, "IONOS VPN LAN attachments - $scope", $org, $provider, $ipam);
             BRIonosVpnLanAddressCollector::configure($lanAddresses, "IONOS VPN LAN addresses - $scope", $org, $provider, $ipam);
             BRIonosVpnInterfaceAddressCollector::configure($interfaces, "IONOS VPN interface addresses - $scope", $org, $provider, $ipam);
-        }
-
-        /** Signal partial coverage after the last enabled VPN source has submitted the valid scopes. */
-        public static function reportErrorsAfter(string $lastCollector, array $errors): void
-        {
-            self::$lastCollector = $lastCollector;
-            self::$errors = $errors;
-        }
-
-        /** Keep the failed run visible to the Base after independent sources have run. */
-        public static function checkErrors(string $collector): void
-        {
-            if ($collector === self::$lastCollector) {
-                $errors = array_merge(self::$errors, VpnTargetScopes::errors());
-                if ($errors !== []) {
-                    throw new RuntimeException(implode("\n", $errors));
-                }
-            }
         }
     }
 
@@ -146,14 +124,6 @@ namespace BR\IonosCloud\Collector {
                 }
             }
             $this->resolveHost($row, $cloud, true);
-        }
-
-        /** Complete valid VPN scopes, then report any failure through native Base orchestration. */
-        public function Synchronize($iMaxChunkSize = 0): bool
-        {
-            $result = parent::Synchronize($iMaxChunkSize);
-            VpnSources::checkErrors(static::class);
-            return $result;
         }
     }
 }

@@ -55,14 +55,14 @@ namespace BR\IonosCloud\Collector {
         }
 
         /** Configure only the VDCs observed on this run, using the native Base source lifecycle. */
-        public function InitSynchroDataSource($aPlaceholders): bool
+        protected function configureDataSource($aPlaceholders): bool
         {
             foreach (self::$allocations as $uuid => $block) {
                 $source = new static();
                 $source->uuid = $uuid;
                 $source->immediateWithdrawal = (int) $aPlaceholders['$full_load_interval$'] === 0;
                 parent::setSnapshot([], self::$scope . ' - VDC ' . $uuid);
-                $source->Init();
+                $source->initializeSource();
                 if (!$source->configureSource($aPlaceholders)) {
                     throw new RuntimeException("Could not configure the IPv6 allocation source for VDC $uuid.");
                 }
@@ -74,18 +74,18 @@ namespace BR\IonosCloud\Collector {
         /** Initialize this individual source through the Base on its dedicated instance. */
         private function configureSource(array $placeholders): bool
         {
-            return parent::InitSynchroDataSource($placeholders);
+            return parent::configureDataSource($placeholders);
         }
 
         /** The provider inventory is ready before iTop creates newly reported parent Clouds. */
-        public function Collect($iMaxChunkSize = 0): bool
+        protected function collectSource($iMaxChunkSize = 0): bool
         {
             $this->ready = true;
             return true;
         }
 
         /** Resolve all Clouds and blocks after their native sources have synchronized. */
-        public function Synchronize($iMaxChunkSize = 0): bool
+        protected function synchronizeSource($iMaxChunkSize = 0): bool
         {
             if (!$this->ready || array_keys($this->sources) !== array_keys(self::$allocations)) {
                 throw new RuntimeException('VDC IPv6 synchronization requires a fresh, configured snapshot.');
@@ -110,7 +110,7 @@ namespace BR\IonosCloud\Collector {
             if ($block !== null) {
                 $row = ['primary_key' => $this->uuid . '/' . $block, 'cloud_id' => $cloud, 'ipobject_id' => $block];
                 parent::setSnapshot([$row], $this->sSourceName);
-                if (!parent::Collect()) {
+                if (!parent::collectSource()) {
                     throw new RuntimeException("Could not establish the IPv6 allocation for VDC {$this->uuid}.");
                 }
                 $csv = file_get_contents(Utils::GetDataFilePath(get_class($this) . '-1.csv'));
@@ -120,7 +120,7 @@ namespace BR\IonosCloud\Collector {
                 $expectedRows = 1;
                 if ($this->immediateWithdrawal) {
                     // With interval zero, the Base's separate execution establishes the new link without expiring old ones.
-                    if (!parent::Synchronize()) {
+                    if (!parent::synchronizeSource()) {
                         throw new RuntimeException("Could not establish the IPv6 allocation for VDC {$this->uuid}.");
                     }
                 } else {

@@ -33,11 +33,11 @@ final class IonosCollectionPlan extends CollectionPlan
     public bool $hasMongoDbSources = false;
     public bool $hasValkeySources = false;
 
-    /** Last enabled database source reports incomplete coverage after the selected engines have synchronized. */
-    public ?string $lastDatabaseSource = null;
+    /** Whether the active plan includes any managed database source. */
+    public bool $hasDatabaseSources = false;
 
-    /** Last enabled VPN source reports any skipped regional inventories after valid rows have synchronized. */
-    public ?string $lastVpnSource = null;
+    /** Whether the active plan includes any VPN source. */
+    public bool $hasVpnSources = false;
 
     /** Register each enabled collector at its requested position after its dependencies. */
     public function AddCollectorsToOrchestrator(): bool
@@ -66,6 +66,7 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNatGatewayLanCollector' => \BRIonosNatGatewayLanCollector::class,
             'BRIonosNatGatewayPublicAddressCollector' => \BRIonosNatGatewayPublicAddressCollector::class,
             'BRIonosNatGatewayLanAddressCollector' => \BRIonosNatGatewayLanAddressCollector::class,
+            'BRIonosNatGatewayRuleCollector' => \BRIonosNatGatewayRuleCollector::class,
             'BRIonosNlbCollector' => \BRIonosNlbCollector::class,
             'BRIonosNlbListenerAddressCollector' => \BRIonosNlbListenerAddressCollector::class,
             'BRIonosNlbBackendAddressCollector' => \BRIonosNlbBackendAddressCollector::class,
@@ -106,6 +107,7 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNatGatewayCollector' => ['BRIonosVdcCollector'],
             'BRIonosNatGatewayLanCollector' => ['BRIonosNatGatewayCollector', 'BRIonosLanCollector'],
             'BRIonosNatGatewayPublicAddressCollector' => ['BRIonosNatGatewayCollector'],
+            'BRIonosNatGatewayRuleCollector' => ['BRIonosNatGatewayPublicAddressCollector'],
             'BRIonosNatGatewayLanAddressCollector' => ['BRIonosNatGatewayLanCollector'],
             'BRIonosNlbCollector' => ['BRIonosLanCollector'],
             'BRIonosNlbListenerAddressCollector' => ['BRIonosNlbCollector'],
@@ -209,18 +211,19 @@ final class IonosCollectionPlan extends CollectionPlan
                 throw new RuntimeException("Check the order and enabled prerequisites for $name in collectors_launch_sequence.");
             }
             if ($vpn) {
-                $this->lastVpnSource = $classes[$name];
+                $this->hasVpnSources = true;
             }
             if ($mariaDb || $postgreSql || $mongoDb || $valkey) {
                 $this->hasMariaDbSources = $this->hasMariaDbSources || $mariaDb;
                 $this->hasPostgreSqlSources = $this->hasPostgreSqlSources || $postgreSql;
                 $this->hasMongoDbSources = $this->hasMongoDbSources || $mongoDb;
                 $this->hasValkeySources = $this->hasValkeySources || $valkey;
-                $this->lastDatabaseSource = $classes[$name];
+                $this->hasDatabaseSources = true;
             }
-            $registered[$name] = true;
+            $registered[$name] = array_values($dependencies[$name]);
             Orchestrator::AddCollector(count($registered), $classes[$name]);
         }
+        SourceFailures::configure($registered);
         return true;
     }
 }

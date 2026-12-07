@@ -7,14 +7,17 @@ namespace BR\IonosCloud\Collector {
     use BRIonosNatGatewayLanAddressCollector;
     use BRIonosNatGatewayLanCollector;
     use BRIonosNatGatewayPublicAddressCollector;
+    use BRIonosNatGatewayRuleCollector;
+    use RuntimeException;
 
     require_once __DIR__ . '/NetworkInventoryCollector.php';
 
-    /** Project authoritative IONOS gateway trees into four native synchronization sources. */
+    /** Project authoritative IONOS gateway trees into native synchronization sources. */
     final class NatSources
     {
         /** Prepare the source contexts, including empty contexts for Base configuration-only runs. */
-        public static function setContext(array $gateways, string $scope, int $org, int $provider, bool $ipam): void
+        public static function setContext(array $gateways, string $scope, int $org, int $provider, bool $ipam,
+            array $rules = [], ?string $ruleError = null): void
         {
             $gatewayRows = $attachments = $private = $public = [];
             $addressField = $ipam ? 'ipaddress_id' : 'address';
@@ -43,6 +46,7 @@ namespace BR\IonosCloud\Collector {
             BRIonosNatGatewayLanCollector::configure($attachments, "IONOS NAT LAN attachments - $scope", $org, $provider, $ipam);
             BRIonosNatGatewayLanAddressCollector::configure($private, "IONOS NAT LAN addresses - $scope", $org, $provider, $ipam);
             BRIonosNatGatewayPublicAddressCollector::configure($public, "IONOS NAT public addresses - $scope", $org, $provider, $ipam);
+            BRIonosNatGatewayRuleCollector::configure($rules, "IONOS NAT rules - $scope", $org, $provider, $ipam, $ruleError);
         }
     }
 
@@ -65,6 +69,18 @@ namespace BR\IonosCloud\Collector {
                 $row['attachment_id'] = $this->ids["attachment/$gateway/$lan"] ??= NetworkLookup::id(
                     "SELECT CloudNatGatewayLan WHERE nat_gateway_id = $gateway AND cloud_lan_id = $lan"
                 );
+            }
+            if (isset($row['public_address_id'])) {
+                $host = IpFacts::parse($row['public_address_id']);
+                if ($host === null || $host['prefix'] !== null) {
+                    throw new RuntimeException('Invalid NAT rule translation address.');
+                }
+                $ip = $host['address'];
+                $class = $host['family'] === 4 ? 'IPv4Address' : 'IPv6Address';
+                $oql = self::$ipam
+                    ? "SELECT CloudNatGatewayPublicAddress AS a JOIN $class AS h ON a.ipaddress_id = h.id WHERE a.nat_gateway_id = $gateway AND h.ip = '$ip'"
+                    : "SELECT CloudNatGatewayPublicAddress WHERE nat_gateway_id = $gateway AND address = '$ip'";
+                $row['public_address_id'] = $this->ids["public/$gateway/$ip"] ??= NetworkLookup::id($oql);
             }
             $this->resolveHost($row, $cloud, static::PARENT === 'attachment_id');
         }
@@ -96,6 +112,14 @@ namespace {
         protected const DEFINITION = 'NatGatewayLanAddressCollector';
         protected const PARENT = 'attachment_id';
         protected const IDENTITY = 'address';
+    }
+
+    /** Stage translation rules after the public address assignments of their gateways. */
+    final class BRIonosNatGatewayRuleCollector extends NatCollector
+    {
+        protected const DEFINITION = 'NatGatewayRuleCollector';
+        protected const PARENT = 'nat_gateway_id';
+        protected const IDENTITY = 'provider_resource_id';
     }
 
     /** Stage the gateway's public addresses. */

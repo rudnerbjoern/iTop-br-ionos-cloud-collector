@@ -92,7 +92,7 @@ function serveIonos(string $directory): void
         $rows = str_ends_with($path, '/networkloadbalancers') ? $response['items']
             : array_slice($response['items'], $offset, isset($query['limit']) ? (int) $query['limit'] : null);
         $payload = isset($response['entities']) ? ['entities' => $response['entities']]
-            : ['items' => $rows, 'totalCount' => count($response['items'])];
+            : ['items' => $rows, 'totalCount' => $response['totalCount'] ?? count($response['items'])];
         if (str_starts_with($host, 'mariadb.') || str_starts_with($host, 'postgresql.') || str_starts_with($host, 'mongodb.') || str_starts_with($host, 'in-memory-db.')) {
             $payload = ['items' => $rows];
             if (str_starts_with($path, '/v2/')) {
@@ -210,11 +210,16 @@ function enableDatabaseFixtureSources(SimpleXMLElement $config, string $dir, arr
 }
 
 /** Replace one endpoint between synchronous collection runs, retaining the other VDC's LAN response. */
-function setEndpoint(string $directory, string $path, array $items, int $status = 200, ?int $pageTwoStatus = null): void
+function setEndpoint(string $directory, string $path, array $items, int $status = 200, ?int $pageTwoStatus = null, ?int $totalCount = null): void
 {
     $file = "$directory/pages.json";
     $pages = is_file($file) ? (array) json_decode(file_get_contents($file), flags: JSON_THROW_ON_ERROR) : [];
-    $pages[$path] = ['status' => $status, 'items' => $items, 'pageTwoStatus' => $pageTwoStatus];
+    $pages[$path] = ['status' => $status, 'items' => $items, 'pageTwoStatus' => $pageTwoStatus, 'totalCount' => $totalCount];
+    if (str_ends_with($path, '/natgateways')) {
+        foreach ($items as $item) {
+            $pages[$path.'/'.$item['id'].'/rules'] ??= ['status' => 200, 'items' => []];
+        }
+    }
     if (str_ends_with($path, '/servers')) {
         foreach ($items as $item) {
             $pages[$path.'/'.$item['id'].'/nics'] ??= ['status' => 200, 'items' => []];
@@ -360,6 +365,7 @@ $listOptions = ['offset' => true, 'depth' => 1];
 $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
     'resources'=>['/datacenters'=>$listOptions, '/datacenters/{datacenterId}/lans'=>$listOptions,
         '/datacenters/{datacenterId}/natgateways'=>['offset'=>false, 'depth'=>1],
+        '/datacenters/{datacenterId}/natgateways/{natGatewayId}/rules'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers'],
         '/ipblocks'=>$listOptions, '/images'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/volumes'=>$listOptions,
