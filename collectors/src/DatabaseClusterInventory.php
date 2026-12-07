@@ -13,6 +13,8 @@ require_once __DIR__ . '/VmInventory.php';
 abstract class DatabaseClusterInventory
 {
     public const CLUSTERS = '/clusters';
+    protected const V2_MAX_INSTANCES = 5;
+    protected const V2_ADDRESS = 'primaryInstanceAddress';
 
     /**
      * Allowlist provider fields before persistence. In particular, never retain authentication data.
@@ -48,7 +50,7 @@ abstract class DatabaseClusterInventory
             $list = $v2 && is_array($observations) ? [$observations] : $observations;
             $entries = [];
             if (is_array($list) && array_is_list($list)) {
-                $ipField = $v2 ? 'primaryInstanceAddress' : 'cidr';
+                $ipField = $v2 ? static::V2_ADDRESS : 'cidr';
                 foreach ($list as $entry) {
                     $entries[] = is_array($entry) ? self::scalars($entry, ['datacenterId', 'lanId', $ipField]) : null;
                     $host = IpFacts::parse(is_array($entry) ? ($entry[$ipField] ?? null) : null);
@@ -173,7 +175,7 @@ abstract class DatabaseClusterInventory
             if ($v2 && is_array($instances)) {
                 $instances = $instances['count'] ?? null;
             }
-            if ($instances !== null && (!is_int($instances) || $instances < 1 || $instances > ($v2 ? 5 : static::V1_MAX_INSTANCES))) {
+            if ($instances !== null && (!is_int($instances) || $instances < 1 || $instances > ($v2 ? static::V2_MAX_INSTANCES : static::V1_MAX_INSTANCES))) {
                 $reportError("Invalid reported instance count for $engine cluster $id.");
                 $instances = null;
             }
@@ -220,7 +222,7 @@ abstract class DatabaseClusterInventory
                 $reportError("Unobserved LAN $cloud/$lan for $engine cluster $id.");
                 $lan = null;
             }
-            $raw = $entry[$v2 ? 'primaryInstanceAddress' : 'cidr'] ?? null;
+            $raw = $entry[$v2 ? static::V2_ADDRESS : 'cidr'] ?? null;
             $host = IpFacts::parse($raw)['address'] ?? null;
             if ($raw !== null && $host === null) {
                 $reportError("Invalid address for $engine cluster $id.");

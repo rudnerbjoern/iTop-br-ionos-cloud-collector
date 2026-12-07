@@ -24,12 +24,14 @@ final class IonosCollectionPlan extends CollectionPlan
 
     /** Enable cluster and database imports for a selected PostgreSQL product. */
     public static bool $usePostgreSql = false;
+    public static bool $useMongoDb = false;
 
     /** Actual registered families after applying the launch sequence. */
     public bool $hasMariaDbSources = false;
     public bool $hasPostgreSqlSources = false;
+    public bool $hasMongoDbSources = false;
 
-    /** Last enabled database source reports incomplete coverage after both engines have synchronized. */
+    /** Last enabled database source reports incomplete coverage after the selected engines have synchronized. */
     public ?string $lastDatabaseSource = null;
 
     /** Last enabled VPN source reports any skipped regional inventories after valid rows have synchronized. */
@@ -43,6 +45,9 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosPostgreSqlServiceCollector' => \BRIonosPostgreSqlServiceCollector::class,
             'BRIonosPostgreSqlServerCollector' => \BRIonosPostgreSqlServerCollector::class,
             'BRIonosPostgreSqlSchemaCollector' => \BRIonosPostgreSqlSchemaCollector::class,
+            'BRIonosMongoDbServiceCollector' => \BRIonosMongoDbServiceCollector::class,
+            'BRIonosMongoDbServerCollector' => \BRIonosMongoDbServerCollector::class,
+            'BRIonosMongoDbSchemaCollector' => \BRIonosMongoDbSchemaCollector::class,
             'BRIonosMariaDbServiceCollector' => \BRIonosMariaDbServiceCollector::class,
             'BRIonosMariaDbServerCollector' => \BRIonosMariaDbServerCollector::class,
             'BRIonosMariaDbSchemaCollector' => \BRIonosMariaDbSchemaCollector::class,
@@ -79,6 +84,9 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosPostgreSqlServiceCollector' => [],
             'BRIonosPostgreSqlServerCollector' => ['BRIonosPostgreSqlServiceCollector'],
             'BRIonosPostgreSqlSchemaCollector' => ['BRIonosPostgreSqlServerCollector'],
+            'BRIonosMongoDbServiceCollector' => [],
+            'BRIonosMongoDbServerCollector' => ['BRIonosMongoDbServiceCollector'],
+            'BRIonosMongoDbSchemaCollector' => ['BRIonosMongoDbServerCollector'],
             'BRIonosMariaDbServiceCollector' => [],
             'BRIonosMariaDbServerCollector' => ['BRIonosMariaDbServiceCollector'],
             'BRIonosMariaDbSchemaCollector' => ['BRIonosMariaDbServerCollector'],
@@ -119,6 +127,7 @@ final class IonosCollectionPlan extends CollectionPlan
         if (($enabled['BRIonosDatabaseSoftwareCollector'] ?? 'no') === 'yes') {
             $dependencies['BRIonosMariaDbServerCollector'][] = 'BRIonosDatabaseSoftwareCollector';
             $dependencies['BRIonosPostgreSqlServerCollector'][] = 'BRIonosDatabaseSoftwareCollector';
+            $dependencies['BRIonosMongoDbServerCollector'][] = 'BRIonosDatabaseSoftwareCollector';
         }
         $servicePrerequisites = ['BRIonosLanCollector'];
         if (self::$useIpam) {
@@ -131,6 +140,7 @@ final class IonosCollectionPlan extends CollectionPlan
             if (($enabled[$source] ?? 'no') === 'yes') {
                 $dependencies['BRIonosMariaDbServiceCollector'][] = $source;
                 $dependencies['BRIonosPostgreSqlServiceCollector'][] = $source;
+                $dependencies['BRIonosMongoDbServiceCollector'][] = $source;
             }
         }
         $vpnRoots = array_filter(VpnSources::GATEWAY_COLLECTORS, static fn ($name) => ($enabled[$name] ?? 'no') === 'yes');
@@ -176,8 +186,10 @@ final class IonosCollectionPlan extends CollectionPlan
             $software = $name === 'BRIonosDatabaseSoftwareCollector';
             $mariaDb = str_starts_with($name, 'BRIonosMariaDb') || ($software && self::$useMariaDb);
             $postgreSql = str_starts_with($name, 'BRIonosPostgreSql') || ($software && self::$usePostgreSql);
-            if ($entry['enable'] === 'no' || ($software && !$mariaDb && !$postgreSql) || ($vpn && !self::$useVpn) || ($mariaDb && !self::$useMariaDb)
+            $mongoDb = str_starts_with($name, 'BRIonosMongoDb') || ($software && self::$useMongoDb);
+            if ($entry['enable'] === 'no' || ($software && !$mariaDb && !$postgreSql && !$mongoDb) || ($vpn && !self::$useVpn) || ($mariaDb && !self::$useMariaDb)
                 || ($postgreSql && !self::$usePostgreSql)
+                || ($mongoDb && !self::$useMongoDb)
                 || (in_array($name, ['BRIonosNatIpv4Collector', 'BRIonosNicIpv4LinkCollector', 'BRIonosReservedIpv4StatusCollector'], true) && !self::$useIpam)
                 || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6BlockCollector', 'BRIonosVdcIpv6AllocationCollector', 'BRIonosNicIpv6LinkCollector'], true)
                     && !(self::$useIpam && self::$useIpv6))) {
@@ -189,9 +201,10 @@ final class IonosCollectionPlan extends CollectionPlan
             if ($vpn) {
                 $this->lastVpnSource = $classes[$name];
             }
-            if ($mariaDb || $postgreSql) {
+            if ($mariaDb || $postgreSql || $mongoDb) {
                 $this->hasMariaDbSources = $this->hasMariaDbSources || $mariaDb;
                 $this->hasPostgreSqlSources = $this->hasPostgreSqlSources || $postgreSql;
+                $this->hasMongoDbSources = $this->hasMongoDbSources || $mongoDb;
                 $this->lastDatabaseSource = $classes[$name];
             }
             $registered[$name] = true;

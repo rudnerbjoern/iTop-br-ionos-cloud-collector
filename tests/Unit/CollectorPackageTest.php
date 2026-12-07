@@ -60,7 +60,7 @@ final class CollectorPackageTest extends TestCase
             self::assertSame('parameters', $template->getName(), $path);
             self::assertSame('604800', (string) $template->json_placeholders->full_load_interval);
             self::assertSame('array', (string) $template->db_software_vendor_mapping['type']);
-            self::assertSame(['/^MariaDB$/MariaDB', '/^PostgreSQL$/PostgreSQL Global Development Group'],
+            self::assertSame(['/^MariaDB$/MariaDB', '/^PostgreSQL$/PostgreSQL Global Development Group', '/^MongoDB$/MongoDB, Inc.'],
                 array_map('strval', $template->xpath('db_software_vendor_mapping/pattern')));
             $ranks = [];
             foreach ($template->collectors_launch_sequence->collector as $stage) {
@@ -84,6 +84,7 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosPostgreSqlServiceCollector' => 36, 'BRIonosPostgreSqlServerCollector' => 37,
                 'BRIonosPostgreSqlSchemaCollector' => 39,
                 'BRIonosMariaDbSchemaCollector' => 40,
+                'BRIonosMongoDbServiceCollector' => 41, 'BRIonosMongoDbServerCollector' => 42, 'BRIonosMongoDbSchemaCollector' => 43,
             ], $ranks);
             $settings[$path] = array_keys((array) $template);
             foreach (['itop_login', 'itop_password', 'itop_token'] as $key) {

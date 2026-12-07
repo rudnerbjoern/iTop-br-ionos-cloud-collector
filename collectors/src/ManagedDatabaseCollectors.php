@@ -119,6 +119,17 @@ namespace BR\IonosCloud\Collector {
         ];
     }
 
+    /** Register the MongoDB sources for one customer and provider. */
+    final class MongoDbSources extends ManagedDatabaseSources
+    {
+        public const ENGINE = 'MongoDB';
+        protected const COLLECTORS = [
+            'services' => \BRIonosMongoDbServiceCollector::class,
+            'engines' => \BRIonosMongoDbServerCollector::class,
+            'databases' => \BRIonosMongoDbSchemaCollector::class,
+        ];
+    }
+
     /** Resolve composite parent references after their prerequisite native sources have run. */
     abstract class ManagedDatabaseCollector extends InventorySyncCollector
     {
@@ -360,6 +371,7 @@ namespace {
     use BR\IonosCloud\Collector\ManagedDatabaseServiceCollector;
     use BR\IonosCloud\Collector\MariaDbSources;
     use BR\IonosCloud\Collector\PostgreSqlSources;
+    use BR\IonosCloud\Collector\MongoDbSources;
 
     /** Import the native database software catalog shared by all observed database services. */
     final class BRIonosDatabaseSoftwareCollector extends InventorySyncCollector
@@ -477,5 +489,24 @@ namespace {
     {
         protected const ENGINE = PostgreSqlSources::ENGINE;
         protected const DEFINITION = 'PostgreSqlSchemaCollector';
+    }
+
+    /** Synchronize the MongoDB service source. */
+    final class BRIonosMongoDbServiceCollector extends ManagedDatabaseServiceCollector
+    {
+        protected const ENGINE = MongoDbSources::ENGINE;
+    }
+
+    /** Synchronize the MongoDB database server source. */
+    final class BRIonosMongoDbServerCollector extends ManagedDatabaseServerCollector
+    {
+        protected const ENGINE = MongoDbSources::ENGINE;
+    }
+
+    /** Import the MongoDB database named in the current cluster credentials under its native server. */
+    final class BRIonosMongoDbSchemaCollector extends ManagedDatabaseSchemaCollector
+    {
+        protected const ENGINE = MongoDbSources::ENGINE;
+        protected const DEFINITION = 'MongoDbSchemaCollector';
     }
 }
