@@ -130,6 +130,16 @@ namespace BR\IonosCloud\Collector {
         ];
     }
 
+    /** Register the Valkey sources for one customer and provider. */
+    final class ValkeySources extends ManagedDatabaseSources
+    {
+        public const ENGINE = 'Valkey';
+        protected const COLLECTORS = [
+            'services' => \BRIonosValkeyServiceCollector::class,
+            'engines' => \BRIonosValkeyServerCollector::class,
+        ];
+    }
+
     /** Resolve composite parent references after their prerequisite native sources have run. */
     abstract class ManagedDatabaseCollector extends InventorySyncCollector
     {
@@ -372,6 +382,7 @@ namespace {
     use BR\IonosCloud\Collector\MariaDbSources;
     use BR\IonosCloud\Collector\PostgreSqlSources;
     use BR\IonosCloud\Collector\MongoDbSources;
+    use BR\IonosCloud\Collector\ValkeySources;
 
     /** Import the native database software catalog shared by all observed database services. */
     final class BRIonosDatabaseSoftwareCollector extends InventorySyncCollector
@@ -508,5 +519,17 @@ namespace {
     {
         protected const ENGINE = MongoDbSources::ENGINE;
         protected const DEFINITION = 'MongoDbSchemaCollector';
+    }
+
+    /** Synchronize the Valkey service source. */
+    final class BRIonosValkeyServiceCollector extends ManagedDatabaseServiceCollector
+    {
+        protected const ENGINE = ValkeySources::ENGINE;
+    }
+
+    /** Synchronize the Valkey database server source. */
+    final class BRIonosValkeyServerCollector extends ManagedDatabaseServerCollector
+    {
+        protected const ENGINE = ValkeySources::ENGINE;
     }
 }

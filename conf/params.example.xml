@@ -80,6 +80,7 @@
         <pattern>/^MariaDB$/MariaDB</pattern>
         <pattern>/^PostgreSQL$/PostgreSQL Global Development Group</pattern>
         <pattern>/^MongoDB$/MongoDB, Inc.</pattern>
+        <pattern>/^Valkey$/Valkey</pattern>
     </db_software_vendor_mapping>
 
     <!-- The TeemIP host phase runs only on targets with the cloud IPAM bridge. -->
@@ -268,6 +269,16 @@
             <name>BRIonosMongoDbSchemaCollector</name>
             <enable>yes</enable>
             <rank>43</rank>
+        </collector>
+        <collector>
+            <name>BRIonosValkeyServiceCollector</name>
+            <enable>yes</enable>
+            <rank>44</rank>
+        </collector>
+        <collector>
+            <name>BRIonosValkeyServerCollector</name>
+            <enable>yes</enable>
+            <rank>45</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>
