@@ -57,7 +57,7 @@ bases only. It records those bases alongside the product keys.
 
 The template includes the native [Combodo Base parameters](https://github.com/Combodo/itop-data-collector-base/blob/1.5.1/conf/params.distrib.xml).
 The standalone inventory requires only the IONOS settings. The default Base
-command imports virtual datacenters, their LANs, NAT and VPN gateways, and network load balancers with their addresses.
+command imports virtual datacenters, their LANs and Private Cross Connects, NAT and VPN gateways, and network load balancers with their addresses.
 
 - `ionos_org_id` — Existing iTop customer organization ID for all VDCs visible to this configuration. Use one configuration and a matching source contract or token per customer.
 - `ionos_ip_org_id` — Optional iTop organization ID for TeemIP IPv4 and IPv6 addresses. An empty value uses `ionos_org_id`. Select an existing organization and grant the synchronization account access to both organizations. Choose the owner before the first import. Existing hosts and assignments are not migrated when this value changes.
@@ -65,10 +65,10 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
 - `itop_url` — HTTPS root of the iTop installation, e.g. `https://cmdb.example.org/itop`.
 - `itop_token` or `itop_login` and `itop_password` — iTop credentials. A populated iTop token takes precedence. Keep credentials in the private deployment configuration.
 - `itop_login_mode` — Leave empty for the Base to select `token` or `form` from the credentials.
-- `collectors_launch_sequence` — Base synchronization order. The defaults run VDC IPv6 blocks (0), VDCs (1), LANs (2),
-  VDC IPv6 allocations (3), OS families (4), OS versions (5), VMs (6), NICs (7),
-  TeemIP IPv4 and IPv6 hosts (8 and 9), NIC IPv4 and IPv6 links (10 and 11),
-  block volumes (12), VM volume attachments (13), NAT gateways (18), NAT LAN attachments (19), public NAT addresses (20),
+- `collectors_launch_sequence` — Base synchronization order. The defaults run VDC IPv6 blocks (0), VDCs (1), Private Cross Connects (2), LANs (3),
+  VDC IPv6 allocations (4), OS families (5), OS versions (6), VMs (7), NICs (8),
+  TeemIP IPv4 and IPv6 hosts (9 and 10), NIC IPv4 and IPv6 links (11 and 12),
+  block volumes (13), VM volume attachments (14), NAT gateways (18), NAT LAN attachments (19), public NAT addresses (20),
   NAT rules (21), NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
   IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), and Valkey services and engines (44 and 45).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
@@ -384,6 +384,8 @@ supplies no logical database names. Snapshots remain available in inventory repo
 [In-Memory DB v2](https://api.ionos.com/docs/in-memory-db/v2/)
 
 ### NAT gateway inventory
+
+Open a Private Cross Connect to see each connected private LAN and its VDC. The connection remains in production when its last LAN detaches. [Private Cross Connect lifecycle](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-private-cross-connect)
 
 Open a NAT gateway to see its NAT rules, public addresses and private LAN attachments.
 Each attachment lists the gateway’s private host addresses. The **NAT rules** tab lists source and destination CIDRs, protocol, destination ports and the gateway address that translates the source. Empty port fields match any port. A change to ICMP clears the previous range. Port 0 remains a distinct value.

@@ -59,6 +59,14 @@
             "reconcile": "0",
             "update_policy": "master_locked",
             "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "cross_connect_id",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "reconciliation_attcode": "provider_resource_id",
+            "finalclass": "SynchroAttExtKey"
         }
     ],
     "user_delete_policy": "everybody",

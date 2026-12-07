@@ -27,6 +27,9 @@ final class IonosCollectionPlan extends CollectionPlan
     public static bool $useMongoDb = false;
     public static bool $useValkey = false;
 
+    /** Whether the launch sequence imports PCCs and their LAN memberships. */
+    public bool $hasCrossConnects = false;
+
     /** Actual registered families after applying the launch sequence. */
     public bool $hasMariaDbSources = false;
     public bool $hasPostgreSqlSources = false;
@@ -57,6 +60,7 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosMariaDbSchemaCollector' => \BRIonosMariaDbSchemaCollector::class,
             'BRIonosVdcCollector' => VdcCollector::class,
             'BRIonosReservedIpv4StatusCollector' => \BRIonosReservedIpv4StatusCollector::class,
+            'BRIonosPrivateCrossConnectCollector' => \BRIonosPrivateCrossConnectCollector::class,
             'BRIonosLanCollector' => LanCollector::class,
             'BRIonosVdcIpv6BlockCollector' => \BRIonosVdcIpv6BlockCollector::class,
             'BRIonosVdcIpv6AllocationCollector' => \BRIonosVdcIpv6AllocationCollector::class,
@@ -99,6 +103,7 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosMariaDbSchemaCollector' => ['BRIonosMariaDbServerCollector'],
             'BRIonosVdcCollector' => [],
             'BRIonosReservedIpv4StatusCollector' => ['BRIonosNatIpv4Collector'],
+            'BRIonosPrivateCrossConnectCollector' => [],
             'BRIonosLanCollector' => ['BRIonosVdcCollector'],
             'BRIonosVdcIpv6BlockCollector' => [],
             'BRIonosVdcIpv6AllocationCollector' => ['BRIonosVdcCollector', 'BRIonosVdcIpv6BlockCollector'],
@@ -127,6 +132,10 @@ final class IonosCollectionPlan extends CollectionPlan
         ];
         $sequence = $this->GetSortedLaunchSequence();
         $enabled = array_column($sequence, 'enable', 'name');
+        $this->hasCrossConnects = ($enabled['BRIonosPrivateCrossConnectCollector'] ?? 'no') === 'yes';
+        if ($this->hasCrossConnects) {
+            $dependencies['BRIonosLanCollector'][] = 'BRIonosPrivateCrossConnectCollector';
+        }
         foreach (['BRIonosOSFamilyCollector', 'BRIonosOSVersionCollector'] as $catalog) {
             if (($enabled[$catalog] ?? 'no') === 'yes') {
                 $dependencies['BRIonosVmCollector'][] = $catalog;

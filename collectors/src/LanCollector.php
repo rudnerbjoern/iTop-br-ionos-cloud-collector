@@ -21,6 +21,25 @@ namespace BR\IonosCloud\Collector {
             return $cloud . '/' . $lan;
         }
 
+        /** Preserve uncertain LAN memberships with the native Base null marker. */
+        public function AttributeIsNullified($sAttCode): bool
+        {
+            return $sAttCode === 'cross_connect_id' || parent::AttributeIsNullified($sAttCode);
+        }
+
+        /** A sequence without a PCC source leaves LAN membership outside its managed attributes. */
+        public function GetSynchroDataSourceDefinition($aPlaceHolders = []): string
+        {
+            $json = parent::GetSynchroDataSourceDefinition($aPlaceHolders);
+            if (IonosCollectionPlan::GetPlan()->hasCrossConnects) {
+                return $json;
+            }
+            $definition = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            $definition['attribute_list'] = array_values(array_filter($definition['attribute_list'],
+                static fn (array $attr): bool => $attr['attcode'] !== 'cross_connect_id'));
+            return json_encode($definition, JSON_THROW_ON_ERROR);
+        }
+
         /** Locate the source template independently of the PHP namespace. */
         public function GetSynchroDataSourceDefinitionFile(): string
         {

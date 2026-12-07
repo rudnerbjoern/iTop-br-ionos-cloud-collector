@@ -70,6 +70,7 @@ final class Run
      * @param bool $includeAttachments Read the volume memberships of every observed server.
      * @param bool $includeMariaDb Read the selected regional MariaDB cluster lists.
      * @param bool $includeMongoDb Read selected MongoDB v2 cluster lists.
+     * @param bool $includeCrossConnects Read private cross connects for the CI and LAN memberships.
      * @param bool $includeNatRules Read the rule list of each observed NAT gateway.
      * @param bool $includeValkey Read selected Valkey v2 cluster lists.
      * @param bool $includePostgreSql Read selected PostgreSQL cluster lists.
@@ -90,11 +91,12 @@ final class Run
         bool $includeMongoDb = false,
         bool $includeValkey = false,
         bool $includeNatRules = false,
+        bool $includeCrossConnects = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
             $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
-                $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules);
+                $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -119,11 +121,14 @@ final class Run
     public static function syncProducts(array $products, bool $includeOs, bool $includeReservations = false,
         bool $includeVolumes = false, bool $includeAttachments = false, bool $includeMariaDb = false,
         bool $includePostgreSql = false, bool $includeMongoDb = false, bool $includeValkey = false,
-        bool $includeNatRules = false): array
+        bool $includeNatRules = false, bool $includeCrossConnects = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
             '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE, NicInventory::TEMPLATE];
+        if ($includeCrossConnects) {
+            $paths[] = '/pccs';
+        }
         if ($includeNatRules) {
             $paths[] = NatInventory::RULES;
         }

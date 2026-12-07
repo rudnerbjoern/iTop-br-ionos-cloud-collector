@@ -45,6 +45,7 @@ final class NetworkSourceDefinitionTest extends TestCase
     public static function definitions(): array
     {
         $definitions = [
+            'PCC' => ['PrivateCrossConnectCollector', 'CloudPrivateCrossConnect', ['provider_resource_id']],
             'LAN' => ['LanCollector', 'CloudLan', ['cloud_id', 'provider_resource_id']],
             'NAT rule' => ['NatGatewayRuleCollector', 'CloudNatGatewayRule', ['nat_gateway_id', 'provider_resource_id']],
             'gateway' => ['NatGatewayCollector', 'CloudNatGateway', ['cloud_id', 'org_id', 'provider_resource_id']],
@@ -87,14 +88,16 @@ final class NetworkSourceDefinitionTest extends TestCase
         self::assertSame('create', $definition['action_on_zero']);
         self::assertSame('update', $definition['action_on_one']);
         self::assertSame('error', $definition['action_on_multiple']);
-        self::assertSame($target === 'CloudLan' ? 'update' : 'ignore', $definition['delete_policy']);
-        self::assertSame($target === 'CloudLan' ? 'status:obsolete' : '', $definition['delete_policy_update']);
+        $retire = in_array($target, ['CloudLan', 'CloudPrivateCrossConnect'], true);
+        self::assertSame($retire ? 'update' : 'ignore', $definition['delete_policy']);
+        self::assertSame($retire ? 'status:obsolete' : '', $definition['delete_policy_update']);
         $fields = array_column($definition['attribute_list'], null, 'attcode');
         $reconcile = array_filter($fields, static fn (array $field): bool => $field['reconcile'] === '1');
         self::assertEqualsCanonicalizing($keys, array_keys($reconcile));
         $locked = match ($target) {
             'IPv4Address' => ['org_id', 'ip', 'ipconfig_id'],
-            'CloudLan' => ['cloud_id', 'provider_resource_id', 'org_id', 'public', 'name', 'status'],
+            'CloudLan' => ['cloud_id', 'provider_resource_id', 'org_id', 'public', 'name', 'status', 'cross_connect_id'],
+            'CloudPrivateCrossConnect' => ['provider_resource_id', 'org_id', 'name', 'status'],
             'CloudNatGatewayRule' => ['nat_gateway_id', 'provider_resource_id', 'name', 'rule_type', 'protocol',
                 'source_cidr', 'destination_cidr', 'destination_port_start', 'destination_port_end', 'public_address_id'],
             'CloudNatGateway' => ['cloud_id', 'provider_resource_id', 'org_id', 'name'],
@@ -110,6 +113,12 @@ final class NetworkSourceDefinitionTest extends TestCase
         }
         foreach (array_diff($keys, $locked) as $code) {
             self::assertSame('write_if_empty', $fields[$code]['update_policy'], $code);
+        }
+        if ($target === 'CloudLan') {
+            self::assertSame('provider_resource_id', $fields['cross_connect_id']['reconciliation_attcode']);
+        }
+        if ($target === 'CloudPrivateCrossConnect') {
+            self::assertSame('write_if_empty', $fields['description']['update_policy']);
         }
         if ($target === 'IPv4Address') {
             self::assertSame('name', $fields['org_id']['reconciliation_attcode']);
