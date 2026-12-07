@@ -11,6 +11,7 @@ require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/MariaDbInventory.php';
 require_once __DIR__ . '/PostgreSqlInventory.php';
 require_once __DIR__ . '/MongoDbInventory.php';
+require_once __DIR__ . '/ValkeyInventory.php';
 require_once __DIR__ . '/Ipv4Reservations.php';
 
 /** Traverse configured inventory lists, retaining status and parent context for every scope. */
@@ -49,7 +50,7 @@ final class Inventory
                 $sets = [];
                 foreach ($plan['resources'] as $template => $options) {
                     if ($template === DatabaseClusterInventory::CLUSTERS) {
-                        foreach ([MariaDbInventory::class, PostgreSqlInventory::class, MongoDbInventory::class] as $engine) {
+                        foreach ([MariaDbInventory::class, PostgreSqlInventory::class, MongoDbInventory::class, ValkeyInventory::class] as $engine) {
                             if (isset($engine::PRODUCTS[$product])) {
                                 $options['clusterMapper'] = $engine;
                                 $options['clusterGeneration'] = $engine::PRODUCTS[$product];

@@ -70,7 +70,7 @@ command imports virtual datacenters, their LANs, NAT and VPN gateways, and netwo
   TeemIP IPv4 and IPv6 hosts (8 and 9), NIC IPv4 and IPv6 links (10 and 11),
   block volumes (12), VM volume attachments (13), NAT gateways (19), NAT LAN attachments (20), public NAT addresses (21),
   NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
-  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), and MongoDB services, engines and provisioned databases (41, 42 and 43).
+  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), and Valkey services and engines (44 and 45).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
 - `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
@@ -292,12 +292,12 @@ a shared source, it may retry pending replicas staged in an earlier run.
 
 ### Database engine software
 
-MariaDB, PostgreSQL and MongoDB share one native `Software` catalog source. Each
+MariaDB, PostgreSQL, MongoDB and Valkey share one native `Software` catalog source. Each
 observed engine version is matched by name, version and vendor within the
 `DBServer` software type. Set `db_software_vendor_mapping` in the local XML
 parameters to match your catalog. It uses the same Base pattern syntax and
 first-match order as `os_family_mapping`. The shipped rules map MariaDB to
-`MariaDB`, PostgreSQL to `PostgreSQL Global Development Group` and MongoDB to `MongoDB, Inc.`. An engine
+`MariaDB`, PostgreSQL to `PostgreSQL Global Development Group`, MongoDB to `MongoDB, Inc.` and Valkey to `Valkey`. An engine
 without a matching rule keeps its current software assignment.
 The software is created or adopted before the native DBServer import.
 
@@ -330,7 +330,7 @@ The native source uses the vSphere VM status and disappearance policies.
 A v1 cluster endpoint returning HTTP 404 or 410 on the first page produces a
 warning when its regional v2 cluster list is complete.
 
-MariaDB, PostgreSQL and MongoDB services enter `production` when observed.
+MariaDB, PostgreSQL, MongoDB and Valkey services enter `production` when observed.
 After a complete inventory and expiry of `full_load_interval`, native iTop
 synchronization sets missing services to `obsolete`. A returning cluster UUID
 reactivates the same CI. Manually created services default to `implementation`.
@@ -369,6 +369,19 @@ cluster connection URI, when available. It receives a host address only when the
 instance addresses identify one distinct host. Multiple replica addresses still
 allow the LAN to be linked. Snapshots remain available in the inventory report.
 [MongoDB v2 cluster response](https://docs.ionos.com/cloud/api-reference/databases/v2-2/clusters/retrieve-all-clusters)
+
+### Managed In-Memory DB services
+
+The default `ionos_products=all` includes Valkey. To select the product explicitly,
+use `compute,dbaas/inmemorydb`. If filtering `ionos_api_bases`, include the Compute
+base and the regional In-Memory DB v2 endpoints for the clusters to synchronize.
+
+Each cluster supplies one managed service and one native Valkey database server.
+The service records the installed version, total node count and primary DNS name.
+Its LAN is scoped to the connected VDC. The primary IP uses the TeemIP address
+reference or the literal host field according to the installed model. The API
+supplies no logical database names. Snapshots remain available in inventory reports.
+[In-Memory DB v2](https://api.ionos.com/docs/in-memory-db/v2/)
 
 ### NAT gateway inventory
 

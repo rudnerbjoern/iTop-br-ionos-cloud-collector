@@ -7,6 +7,8 @@ Run the VDC IPv6 allocation fixture, including native link reconciliation with T
 Run the VDC and LAN fixture, including native LAN retirement, retained relationships and reactivation.
 .PARAMETER VmOnly
 Run the VM synchronization fixture after provisioning its Cloud dependencies.
+.PARAMETER ValkeyOnly
+Run the In-Memory DB v2 cluster and primary endpoint fixture.
 .PARAMETER MongoDbOnly
 Run the regional MongoDB v2 service, engine, schema and endpoint fixture.
 .PARAMETER PostgreSqlOnly
@@ -44,6 +46,7 @@ param(
     [switch]$MariaDbOnly,
     [switch]$PostgreSqlOnly,
     [switch]$MongoDbOnly,
+    [switch]$ValkeyOnly,
     [switch]$NicOnly,
     [switch]$ReservationOnly,
     [switch]$NatOnly,
@@ -55,8 +58,8 @@ param(
     [string]$CloudDatamodelPath = "$PSScriptRoot/../../iTop-br-cloud-datamodel"
 )
 $ErrorActionPreference = 'Stop'
-if (([int]$MariaDbOnly.IsPresent + [int]$PostgreSqlOnly.IsPresent + [int]$MongoDbOnly.IsPresent) -gt 1) { throw 'Select one database fixture.' }
-if (($MariaDbOnly -or $PostgreSqlOnly -or $MongoDbOnly) -and ($AllocationOnly -or $LanOnly -or $VmOnly -or $VolumeOnly -or $NicOnly -or $ReservationOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) {
+if (([int]$MariaDbOnly.IsPresent + [int]$PostgreSqlOnly.IsPresent + [int]$MongoDbOnly.IsPresent + [int]$ValkeyOnly.IsPresent) -gt 1) { throw 'Select one database fixture.' }
+if (($MariaDbOnly -or $PostgreSqlOnly -or $MongoDbOnly -or $ValkeyOnly) -and ($AllocationOnly -or $LanOnly -or $VmOnly -or $VolumeOnly -or $NicOnly -or $ReservationOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) {
     throw 'Run the managed database fixtures separately from other suites.'
 }
 if ($VolumeOnly -and ($AllocationOnly -or $LanOnly -or $VmOnly -or $NicOnly -or $ReservationOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) {
@@ -80,6 +83,7 @@ $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf",
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
 if ($LanOnly) { [IO.File]::WriteAllText("$inputs/lan-only", '1') }
 if ($MongoDbOnly) { [IO.File]::WriteAllText("$inputs/mongodb-only", '1') }
+if ($ValkeyOnly) { [IO.File]::WriteAllText("$inputs/valkey-only", '1') }
 if ($PostgreSqlOnly) { [IO.File]::WriteAllText("$inputs/postgresql-only", '1') }
 if ($MariaDbOnly) { [IO.File]::WriteAllText("$inputs/mariadb-only", '1') }
 if ($VolumeOnly) { [IO.File]::WriteAllText("$inputs/volume-only", '1') }
@@ -104,7 +108,7 @@ function Copy-RuntimeBundle([string]$Source, [string]$Destination) {
 $extensionCode = Copy-RuntimeBundle $model $cloudBundle
 Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
-Copy-Item -LiteralPath "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php", "$PSScriptRoot/reservation-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse

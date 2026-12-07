@@ -314,7 +314,7 @@ namespace BR\IonosCloud\Collector {
                     $subnet = NetworkIpSources::subnetId($cloudId, $ip, $private);
                 } catch (RuntimeException $error) {
                     if (NetworkIpSources::databaseOnly($key)) {
-                        throw new IgnoredRowException("Cannot place MariaDB host $ip in Cloud $scope. " . $error->getMessage());
+                        throw new IgnoredRowException("Cannot place managed database host $ip in Cloud $scope. " . $error->getMessage());
                     }
                     $block = NetworkIpSources::reservation($scope, $ip);
                     if ($block === null) {

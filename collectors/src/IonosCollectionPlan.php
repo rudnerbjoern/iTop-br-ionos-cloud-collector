@@ -25,11 +25,13 @@ final class IonosCollectionPlan extends CollectionPlan
     /** Enable cluster and database imports for a selected PostgreSQL product. */
     public static bool $usePostgreSql = false;
     public static bool $useMongoDb = false;
+    public static bool $useValkey = false;
 
     /** Actual registered families after applying the launch sequence. */
     public bool $hasMariaDbSources = false;
     public bool $hasPostgreSqlSources = false;
     public bool $hasMongoDbSources = false;
+    public bool $hasValkeySources = false;
 
     /** Last enabled database source reports incomplete coverage after the selected engines have synchronized. */
     public ?string $lastDatabaseSource = null;
@@ -48,6 +50,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosMongoDbServiceCollector' => \BRIonosMongoDbServiceCollector::class,
             'BRIonosMongoDbServerCollector' => \BRIonosMongoDbServerCollector::class,
             'BRIonosMongoDbSchemaCollector' => \BRIonosMongoDbSchemaCollector::class,
+            'BRIonosValkeyServiceCollector' => \BRIonosValkeyServiceCollector::class,
+            'BRIonosValkeyServerCollector' => \BRIonosValkeyServerCollector::class,
             'BRIonosMariaDbServiceCollector' => \BRIonosMariaDbServiceCollector::class,
             'BRIonosMariaDbServerCollector' => \BRIonosMariaDbServerCollector::class,
             'BRIonosMariaDbSchemaCollector' => \BRIonosMariaDbSchemaCollector::class,
@@ -87,6 +91,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosMongoDbServiceCollector' => [],
             'BRIonosMongoDbServerCollector' => ['BRIonosMongoDbServiceCollector'],
             'BRIonosMongoDbSchemaCollector' => ['BRIonosMongoDbServerCollector'],
+            'BRIonosValkeyServiceCollector' => [],
+            'BRIonosValkeyServerCollector' => ['BRIonosValkeyServiceCollector'],
             'BRIonosMariaDbServiceCollector' => [],
             'BRIonosMariaDbServerCollector' => ['BRIonosMariaDbServiceCollector'],
             'BRIonosMariaDbSchemaCollector' => ['BRIonosMariaDbServerCollector'],
@@ -128,6 +134,7 @@ final class IonosCollectionPlan extends CollectionPlan
             $dependencies['BRIonosMariaDbServerCollector'][] = 'BRIonosDatabaseSoftwareCollector';
             $dependencies['BRIonosPostgreSqlServerCollector'][] = 'BRIonosDatabaseSoftwareCollector';
             $dependencies['BRIonosMongoDbServerCollector'][] = 'BRIonosDatabaseSoftwareCollector';
+            $dependencies['BRIonosValkeyServerCollector'][] = 'BRIonosDatabaseSoftwareCollector';
         }
         $servicePrerequisites = ['BRIonosLanCollector'];
         if (self::$useIpam) {
@@ -141,6 +148,7 @@ final class IonosCollectionPlan extends CollectionPlan
                 $dependencies['BRIonosMariaDbServiceCollector'][] = $source;
                 $dependencies['BRIonosPostgreSqlServiceCollector'][] = $source;
                 $dependencies['BRIonosMongoDbServiceCollector'][] = $source;
+                $dependencies['BRIonosValkeyServiceCollector'][] = $source;
             }
         }
         $vpnRoots = array_filter(VpnSources::GATEWAY_COLLECTORS, static fn ($name) => ($enabled[$name] ?? 'no') === 'yes');
@@ -187,9 +195,11 @@ final class IonosCollectionPlan extends CollectionPlan
             $mariaDb = str_starts_with($name, 'BRIonosMariaDb') || ($software && self::$useMariaDb);
             $postgreSql = str_starts_with($name, 'BRIonosPostgreSql') || ($software && self::$usePostgreSql);
             $mongoDb = str_starts_with($name, 'BRIonosMongoDb') || ($software && self::$useMongoDb);
-            if ($entry['enable'] === 'no' || ($software && !$mariaDb && !$postgreSql && !$mongoDb) || ($vpn && !self::$useVpn) || ($mariaDb && !self::$useMariaDb)
+            $valkey = str_starts_with($name, 'BRIonosValkey') || ($software && self::$useValkey);
+            if ($entry['enable'] === 'no' || ($software && !$mariaDb && !$postgreSql && !$mongoDb && !$valkey) || ($vpn && !self::$useVpn) || ($mariaDb && !self::$useMariaDb)
                 || ($postgreSql && !self::$usePostgreSql)
                 || ($mongoDb && !self::$useMongoDb)
+                || ($valkey && !self::$useValkey)
                 || (in_array($name, ['BRIonosNatIpv4Collector', 'BRIonosNicIpv4LinkCollector', 'BRIonosReservedIpv4StatusCollector'], true) && !self::$useIpam)
                 || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6BlockCollector', 'BRIonosVdcIpv6AllocationCollector', 'BRIonosNicIpv6LinkCollector'], true)
                     && !(self::$useIpam && self::$useIpv6))) {
@@ -201,10 +211,11 @@ final class IonosCollectionPlan extends CollectionPlan
             if ($vpn) {
                 $this->lastVpnSource = $classes[$name];
             }
-            if ($mariaDb || $postgreSql || $mongoDb) {
+            if ($mariaDb || $postgreSql || $mongoDb || $valkey) {
                 $this->hasMariaDbSources = $this->hasMariaDbSources || $mariaDb;
                 $this->hasPostgreSqlSources = $this->hasPostgreSqlSources || $postgreSql;
                 $this->hasMongoDbSources = $this->hasMongoDbSources || $mongoDb;
+                $this->hasValkeySources = $this->hasValkeySources || $valkey;
                 $this->lastDatabaseSource = $classes[$name];
             }
             $registered[$name] = true;

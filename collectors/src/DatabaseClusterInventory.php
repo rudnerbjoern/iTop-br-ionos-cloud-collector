@@ -15,6 +15,8 @@ abstract class DatabaseClusterInventory
     public const CLUSTERS = '/clusters';
     protected const V2_MAX_INSTANCES = 5;
     protected const V2_ADDRESS = 'primaryInstanceAddress';
+    protected const API_HOST_PREFIX = null;
+    protected const REPORTS_DATABASE_NAME = true;
 
     /**
      * Allowlist provider fields before persistence. In particular, never retain authentication data.
@@ -25,7 +27,7 @@ abstract class DatabaseClusterInventory
         $v2 = $generation === 2;
         $fields = $v2 ? ['name', 'version', 'description'] : ['displayName', static::V1_VERSION, 'dnsName', 'cores', 'ram', 'storageSize', 'instances'];
         $attrs = self::scalars($properties, $fields);
-        if ($v2) {
+        if ($v2 && static::REPORTS_DATABASE_NAME) {
             // Keep only the provisioned database name reported in the cluster credentials.
             $database = $properties['credentials']['database'] ?? null;
             if (is_string($database) && preg_match('/^[A-Za-z0-9_]{2,63}$/D', $database)) {
@@ -121,7 +123,7 @@ abstract class DatabaseClusterInventory
                 continue;
             }
             $host = parse_url($scope['base'], PHP_URL_HOST);
-            $productHost = strtolower($engine);
+            $productHost = static::API_HOST_PREFIX ?? strtolower($engine);
             if (!is_string($host) || !preg_match("/^$productHost\\.([a-z]{2})-([a-z]{3})\\.(?:ionos\\.com|localhost)$/D", $host, $region)) {
                 $reportError("Unknown regional $engine API endpoint.");
                 continue;

@@ -46,6 +46,8 @@ Two clusters report the same initial database. The test verifies independent
 identities, adoption of a manually documented schema, and preservation of its
 manual rename when the initial name is replayed or omitted.
 
+Use `-Variant Both -ValkeyOnly` to exercise paginated In-Memory DB clusters, primary endpoints on VDC-local LANs, native software and server identity, failed reads, retirement and reactivation.
+
 Use `-Variant Both -MongoDbOnly` to exercise Business and sharded Enterprise clusters, catalog lookup, same-name databases, single-host and multi-host endpoints, pagination failure, retirement and reactivation.
 
 Use `-Variant Both -PostgreSqlOnly` to verify regional PostgreSQL v2 together
