@@ -11,6 +11,12 @@ require_once __DIR__ . '/VdcChildScopes.php';
 /** Map complete per-VDC LAN lists to the native synchronization columns for CloudLan. */
 final class LanSync
 {
+    /** Return the provider's LAN name or the same fallback for every use of this LAN. */
+    public static function displayName(string $id, string $name): string
+    {
+        return trim($name) === '' ? 'LAN ' . $id : $name;
+    }
+
     /**
      * Use the owning VDC's source UUID for the Cloud external key and its resolved customer for org_id.
      *
@@ -39,7 +45,7 @@ final class LanSync
                     'primary_key' => $cloud . '/' . $id,
                     'cloud_id' => $cloud,
                     'provider_resource_id' => $id,
-                    'name' => trim($name) === '' ? 'LAN ' . $id : $name,
+                    'name' => self::displayName($id, $name),
                     'org_id' => $vdc['org_id'],
                     'public' => $public ? '1' : '0',
                     'status' => 'production',

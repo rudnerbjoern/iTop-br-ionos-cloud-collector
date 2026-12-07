@@ -67,8 +67,8 @@ command imports virtual datacenters, their LANs and Private Cross Connects, NAT 
 - `itop_login_mode` — Leave empty for the Base to select `token` or `form` from the credentials.
 - `collectors_launch_sequence` — Base synchronization order. The defaults run VDC IPv6 blocks (0), VDCs (1), Private Cross Connects (2), LANs (3),
   VDC IPv6 allocations (4), OS families (5), OS versions (6), VMs (7), NICs (8),
-  TeemIP IPv4 and IPv6 hosts (9 and 10), NIC IPv4 and IPv6 links (11 and 12),
-  block volumes (13), VM volume attachments (14), NAT gateways (18), NAT LAN attachments (19), public NAT addresses (20),
+  TeemIP LAN IPv4 subnets (9), IPv4 and IPv6 hosts (10 and 11), NIC IPv4 and IPv6 links (12 and 13),
+  block volumes (14), VM volume attachments (15), LAN links to IPv4 and IPv6 subnets (16 and 17), NAT gateways (18), NAT LAN attachments (19), public NAT addresses (20),
   NAT rules (21), NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
   IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), Valkey services and engines (44 and 45), NLB forwarding rules (46) and their targets (47).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
@@ -78,6 +78,21 @@ command imports virtual datacenters, their LANs and Private Cross Connects, NAT 
 - `data_path`, `date_format` — Base staging directory and date format for synchronization data. Local inventory reports use `.tmp/inventory/`.
 - `curl_options` — HTTPS options used by the Base for iTop. The module enables certificate and hostname verification.
 - Logging — Console, syslog and iTop event levels plus console date format. Base 1.5.1 prints XML credentials with `--dump_config_only` and at debug level 7.
+
+### Prepare IPv4 blocks for each virtual datacenter
+
+With the TeemIP bridge installed, prepare the parent blocks for each datacenter whose private LAN subnets you want to manage:
+
+1. In TeemIP, create one or more IPv4 blocks (`IPv4Block`) covering the private LAN networks assigned to that datacenter. Reuse an existing block if it already represents the assigned range. Use the address organization selected by `ionos_ip_org_id` (defaults to `ionos_org_id`).
+2. Once the datacenter is present in iTop as a `Cloud`, open it for editing. Under **IP blocks and subnets**, add each of its IPv4 blocks and save. Repeat for each datacenter.
+
+The next regular import uses those links with the same collector configuration. For each reported LAN IPv4 prefix, the collector considers the datacenter's linked IPv4 blocks in the address organization that contain the entire prefix. It creates or reuses the native IPv4 subnet under the block with the smallest address span. For example, when a linked `/16` and a linked `/24` both cover a LAN's `/26`, the `/24` is the parent. Operators retain ownership of the blocks. The collector fills an empty IPv4 subnet name using the LAN name and CIDR, for example `Application LAN - 10.77.0.0/24`. You can edit this name in TeemIP. Later imports preserve your changes.
+
+When several LANs report the same IPv4 prefix under the same block, the collector links them to one subnet only if their memberships in the same Private Cross Connect are confirmed. If they belong to different connections or membership is missing or unclear, the warning identifies the affected LANs and VDCs. Their existing assignments are preserved and unrelated LANs continue to import. A single LAN needs no Cross Connect.
+
+Open **IP subnets** on the LAN or **Cloud LANs** on the subnet to inspect the synchronized connection. With IPv6 Management the collector also links an existing, matching LAN /64 in the datacenter's address space. A confirmed prefix change or withdrawal expires the old source-created link after the configured interval. Manual links and the subnet itself remain available. [LAN subnet memberships](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#lan-ip-subnet-membership)
+
+If no linked block covers the prefix or several linked blocks tie for the smallest span, the collector logs a warning identifying the datacenter, LAN and prefix. The LAN still imports, and the IPv4 host import continues. TeemIP selects the smallest block covering the prefix in the entire address organization. If an unlinked block covers the entire prefix with a span equal to or smaller than the selected linked block, the collector warns and skips the subnet. Check the linked blocks and the ranges in that organization before the next run. A LAN without a reported prefix requires no block. Previously imported subnets survive if a block association is removed or the LAN inventory is incomplete. [LAN subnet placement](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#lan-ipv4-subnet-placement)
 
 ### Local acceptance import on port 8081
 
@@ -397,7 +412,7 @@ and each address within its gateway or LAN attachment. A unique match adopts the
 existing record and a repeat import updates the same CI. Missing NAT rows are retained.
 
 Without TeemIP, address assignments store the host IP. With the bridge, they link
-to the TeemIP host imported by the IPv4 or IPv6 source. The IPv4 host and its gateway assignment can be created before a subnet exists. The collector leaves IPv4 subnet creation disabled pending the parent block policy. For LAN-side subnet placement, the subnet or its parent block must be linked to the VDC. New IPv6 hosts require a unique eligible subnet. [NAT reconciliation](docs/design.md#nat-gateway-reconciliation)
+to the TeemIP host imported by the IPv4 or IPv6 source. The IPv4 host and its gateway assignment can be created before a subnet exists. For IPv4 parent blocks, follow [the per-datacenter setup instructions](#prepare-ipv4-blocks-for-each-virtual-datacenter). For LAN-side subnet placement, the subnet or its parent block must be linked to the VDC. New IPv6 hosts require a unique eligible subnet. [NAT reconciliation](docs/design.md#nat-gateway-reconciliation)
 
 ### Network load balancer inventory
 

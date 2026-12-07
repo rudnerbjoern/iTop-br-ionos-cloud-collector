@@ -24,6 +24,10 @@ if (isset($state['modules'])) {
     } elseif ($class === 'ModuleInstallation' && is_string($query) && str_contains($query, 'name IN')) {
         $reply = $state['modules'];
     }
+} elseif (isset($state['fail_ipv4_blocks'])) {
+    if ($class === 'IPv4Block') {
+        $reply = ['code' => 1, 'message' => 'Fixture IPv4 block lookup failed'];
+    }
 } elseif ($class === 'IPv4Address' && is_string($query) && str_contains($query, "'" . $state['host'] . "'")) {
     if (isset($state['candidates'])) {
         $objects = [];

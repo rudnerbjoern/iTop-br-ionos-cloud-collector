@@ -71,9 +71,9 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosVdcIpv6BlockCollector' => 0, 'BRIonosVdcCollector' => 1, 'BRIonosPrivateCrossConnectCollector' => 2,
                 'BRIonosLanCollector' => 3, 'BRIonosVdcIpv6AllocationCollector' => 4,
                 'BRIonosOSFamilyCollector' => 5, 'BRIonosOSVersionCollector' => 6,
-                'BRIonosVmCollector' => 7, 'BRIonosNicCollector' => 8, 'BRIonosNatIpv4Collector' => 9,
-                'BRIonosNatIpv6Collector' => 10, 'BRIonosNicIpv4LinkCollector' => 11, 'BRIonosNicIpv6LinkCollector' => 12,
-                'BRIonosBlockVolumeCollector' => 13, 'BRIonosVolumeAttachmentCollector' => 14,
+                'BRIonosVmCollector' => 7, 'BRIonosNicCollector' => 8, 'BRIonosNatIpv4Collector' => 10,
+                'BRIonosNatIpv6Collector' => 11, 'BRIonosNicIpv4LinkCollector' => 12, 'BRIonosNicIpv6LinkCollector' => 13,
+                'BRIonosBlockVolumeCollector' => 14, 'BRIonosVolumeAttachmentCollector' => 15,
                 'BRIonosNatGatewayCollector' => 18, 'BRIonosNatGatewayLanCollector' => 19,
                 'BRIonosNatGatewayPublicAddressCollector' => 20, 'BRIonosNatGatewayRuleCollector' => 21,
                 'BRIonosNatGatewayLanAddressCollector' => 22,
@@ -89,6 +89,8 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosMongoDbServiceCollector' => 41, 'BRIonosMongoDbServerCollector' => 42, 'BRIonosMongoDbSchemaCollector' => 43,
                 'BRIonosValkeyServiceCollector' => 44, 'BRIonosValkeyServerCollector' => 45,
                 'BRIonosNlbForwardingRuleCollector' => 46, 'BRIonosNlbRuleTargetCollector' => 47,
+                'BRIonosLanIpv4SubnetCollector' => 9,
+                'BRIonosLanIpv4SubnetLinkCollector' => 16, 'BRIonosLanIpv6SubnetLinkCollector' => 17,
             ], $ranks);
             $settings[$path] = array_keys((array) $template);
             foreach (['itop_login', 'itop_password', 'itop_token'] as $key) {

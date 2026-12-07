@@ -62,6 +62,9 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosReservedIpv4StatusCollector' => \BRIonosReservedIpv4StatusCollector::class,
             'BRIonosPrivateCrossConnectCollector' => \BRIonosPrivateCrossConnectCollector::class,
             'BRIonosLanCollector' => LanCollector::class,
+            'BRIonosLanIpv4SubnetCollector' => \BRIonosLanIpv4SubnetCollector::class,
+            'BRIonosLanIpv4SubnetLinkCollector' => \BRIonosLanIpv4SubnetLinkCollector::class,
+            'BRIonosLanIpv6SubnetLinkCollector' => \BRIonosLanIpv6SubnetLinkCollector::class,
             'BRIonosVdcIpv6BlockCollector' => \BRIonosVdcIpv6BlockCollector::class,
             'BRIonosVdcIpv6AllocationCollector' => \BRIonosVdcIpv6AllocationCollector::class,
             'BRIonosNatIpv4Collector' => \BRIonosNatIpv4Collector::class,
@@ -107,6 +110,9 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosReservedIpv4StatusCollector' => ['BRIonosNatIpv4Collector'],
             'BRIonosPrivateCrossConnectCollector' => [],
             'BRIonosLanCollector' => ['BRIonosVdcCollector'],
+            'BRIonosLanIpv4SubnetCollector' => ['BRIonosLanCollector'],
+            'BRIonosLanIpv4SubnetLinkCollector' => ['BRIonosLanIpv4SubnetCollector'],
+            'BRIonosLanIpv6SubnetLinkCollector' => ['BRIonosLanCollector'],
             'BRIonosVdcIpv6BlockCollector' => [],
             'BRIonosVdcIpv6AllocationCollector' => ['BRIonosVdcCollector', 'BRIonosVdcIpv6BlockCollector'],
             'BRIonosNatIpv4Collector' => ['BRIonosVdcCollector'],
@@ -216,10 +222,22 @@ final class IonosCollectionPlan extends CollectionPlan
                 || ($postgreSql && !self::$usePostgreSql)
                 || ($mongoDb && !self::$useMongoDb)
                 || ($valkey && !self::$useValkey)
+                || (in_array($name, ['BRIonosLanIpv4SubnetCollector', 'BRIonosLanIpv4SubnetLinkCollector', 'BRIonosLanIpv6SubnetLinkCollector'], true)
+                    && (!self::$useIpam || ($enabled['BRIonosLanCollector'] ?? 'no') !== 'yes'))
+                || ($name === 'BRIonosLanIpv4SubnetLinkCollector' && ($enabled['BRIonosLanIpv4SubnetCollector'] ?? 'no') !== 'yes')
+                || ($name === 'BRIonosLanIpv6SubnetLinkCollector' && !self::$useIpv6)
                 || (in_array($name, ['BRIonosNatIpv4Collector', 'BRIonosNicIpv4LinkCollector', 'BRIonosReservedIpv4StatusCollector'], true) && !self::$useIpam)
                 || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6BlockCollector', 'BRIonosVdcIpv6AllocationCollector', 'BRIonosNicIpv6LinkCollector'], true)
                     && !(self::$useIpam && self::$useIpv6))) {
                 continue;
+            }
+            // Hosts can still synchronize if subnet placement fails, but subnet placement must run first.
+            if ($name === 'BRIonosLanIpv4SubnetCollector' && isset($registered['BRIonosNatIpv4Collector'])) {
+                throw new RuntimeException("Schedule $name before the IPv4 host collector.");
+            }
+            if ($name === 'BRIonosLanIpv6SubnetLinkCollector' && ($enabled['BRIonosVdcIpv6AllocationCollector'] ?? 'no') === 'yes'
+                && !isset($registered['BRIonosVdcIpv6AllocationCollector'])) {
+                throw new RuntimeException("Schedule $name after VDC IPv6 allocation.");
             }
             if (isset($registered[$name]) || array_diff($dependencies[$name], array_keys($registered))) {
                 throw new RuntimeException("Check the order and enabled prerequisites for $name in collectors_launch_sequence.");
