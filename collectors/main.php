@@ -80,6 +80,7 @@ require_once __DIR__ . '/src/MongoDbInventory.php';
 require_once __DIR__ . '/src/ValkeyInventory.php';
 require_once __DIR__ . '/src/ManagedDatabaseCollectors.php';
 require_once __DIR__ . '/src/LanCollector.php';
+require_once __DIR__ . '/src/LanSubnetLinkCollectors.php';
 require_once __DIR__ . '/src/PrivateCrossConnectCollector.php';
 require_once __DIR__ . '/src/VolumeCollectors.php';
 require_once __DIR__ . '/src/VdcIpv6BlockCollector.php';
@@ -148,8 +149,9 @@ $plan = IonosCollectionPlan::GetPlan();
 $enabled = array_column($plan->GetSortedLaunchSequence(), 'enable', 'name');
 $ipOrg = $org;
 $ipSources = [\BRIonosNatIpv4Collector::class, \BRIonosNatIpv6Collector::class];
+$lanLinkSources = [4 => \BRIonosLanIpv4SubnetLinkCollector::class, 6 => \BRIonosLanIpv6SubnetLinkCollector::class];
 if ($capabilities['ipam']) {
-    $ipOrg = SourceInventory::prepare($ipSources, static function () use ($org, $resolver): int {
+    $ipOrg = SourceInventory::prepare([...$ipSources, \BRIonosLanIpv4SubnetCollector::class, ...$lanLinkSources], static function () use ($org, $resolver): int {
         $value = trim((string) Utils::GetConfigurationValue('ionos_ip_org_id'));
         if ($value === '') {
             return $org;
@@ -168,6 +170,12 @@ $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $nlbRulesEnabled = ($enabled['BRIonosNlbForwardingRuleCollector'] ?? 'no') === 'yes';
 $nlbRules = $nlbTargets = [];
+$subnetsEnabled = $capabilities['ipam'] && ($enabled['BRIonosLanIpv4SubnetCollector'] ?? 'no') === 'yes'
+    && ($enabled['BRIonosLanCollector'] ?? 'no') === 'yes';
+$linkLans = $subnets = [];
+$lanLinksEnabled = ($enabled['BRIonosLanCollector'] ?? 'no') === 'yes' && $capabilities['ipam']
+    && (($subnetsEnabled && ($enabled[$lanLinkSources[4]] ?? 'no') === 'yes')
+        || ($capabilities['ipv6'] && ($enabled[$lanLinkSources[6]] ?? 'no') === 'yes'));
 $natRulesEnabled = ($enabled['BRIonosNatGatewayRuleCollector'] ?? 'no') === 'yes';
 $volumes = $attachments = $reservations = $natRules = [];
 $crossConnects = null;
@@ -212,6 +220,14 @@ if (!$configureOnly) {
     }
     $lans = SourceInventory::prepare(\BRIonosLanCollector::class, static fn () =>
         LanSync::rows(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs, $crossConnects, SourceFailures::report(...))) ?? [];
+    if ($subnetsEnabled) {
+        $subnets = SourceInventory::prepare(\BRIonosLanIpv4SubnetCollector::class, static fn () =>
+            LanIpv4Subnets::observations(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs, $lans)) ?? [];
+    }
+    if ($lanLinksEnabled) {
+        $linkLans = SourceInventory::prepare($lanLinkSources, static fn () =>
+            VdcChildScopes::items(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs, 'lans')) ?? [];
+    }
     $gateways = SourceInventory::prepare(\BRIonosNatGatewayCollector::class, static fn () =>
         NatInventory::gateways(SourceInventory::compute($report, $datacenters, $lanTemplate,
             '/datacenters/{datacenterId}/natgateways'), $vdcs));
@@ -247,6 +263,16 @@ if (!$configureOnly) {
 VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope");
 \BRIonosPrivateCrossConnectCollector::setContext($crossConnects?->rows ?? [], "IONOS private cross connects - $sourceScope");
 LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
+if ($subnetsEnabled) {
+    \BRIonosLanIpv4SubnetCollector::setContext($subnets, "IONOS LAN IPv4 subnets - $sourceScope", $ipOrg,
+        $resolveCloud, new CheckedTargetRead($client->Get(...)));
+}
+if ($lanLinksEnabled) {
+    $links = new LanSubnetLinks($org, $ipOrg, $resolveCloud, new CheckedTargetRead($client->Get(...)));
+    foreach ($lanLinkSources as $linkSource) {
+        $linkSource::setContext($linkLans, $links, $sourceScope);
+    }
+}
 \BRIonosBlockVolumeCollector::setContext($volumes, "IONOS block volumes - $sourceScope", $resolveCloud);
 \BRIonosVolumeAttachmentCollector::setContext($attachments, "IONOS volume attachments - $sourceScope", null);
 SourceInventory::prepare(\BRIonosNatGatewayCollector::class, static fn () =>

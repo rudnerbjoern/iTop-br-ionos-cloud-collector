@@ -28,9 +28,9 @@ The [launch sequence](../collectors/params.distrib.xml) orders sources by depend
 The import requires fresh provider data and rejects `--synchro_only`.
 With the bridge and IPv6 Management, the VDC block source runs at rank 0.
 Clouds, Private Cross Connects and LANs run at ranks 1–3, followed by optional VDC allocation links
-(4), OS families (5), OS versions (6), VMs (7) and NICs (8). The bridge's shared
-TeemIP hosts run at 9–10, followed by native NIC address links at 11–12.
-Block volumes (13) and VM attachments (14) use the same inventory in both profiles.
+(4), OS families (5), OS versions (6), VMs (7) and NICs (8). The bridge imports LAN IPv4 subnets at 9,
+shared TeemIP hosts at 10–11 and native NIC address links at 12–13.
+Block volumes (14) and VM attachments (15) use the same inventory in both profiles. With TeemIP, the IPv4 (16) and optional IPv6 (17) sources synchronize [LAN subnet memberships](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#lan-ip-subnet-membership) from the LAN observations.
 The [boot image decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-boot-image-os) describes field ownership and lookup order.
 NAT runs at 18–22, network load balancers at 23–25, and VPN gateways and
 their relationships at 26–30. With TeemIP, the shared IPv4 source also imports public reservation members, and the final IPv4 status source runs at 32 after the enabled link sources. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)
@@ -138,7 +138,7 @@ across renames and prefix changes. The sources retain missing rows, including
 after a complete empty list. Incomplete coverage or an invalid load balancer address withholds the load balancer sources.
 
 Both address sources use `address` on the standalone model and `ipaddress_id`
-on the TeemIP bridge. The IP sources at ranks 9 and 10 also serve NAT gateways.
+on the TeemIP bridge. The IP sources at ranks 10 and 11 also serve NAT gateways.
 They resolve a public listener in the configured TeemIP address organization and private
 listeners and backend hosts in the Cloud's linked networks.
 
@@ -186,7 +186,7 @@ The following mappings are candidates for future sources. The current collector 
 
 - **Normalize facts before reconciliation.** `ipFacts` retains literals, address family, origin field and optional prefix. Preserve whether an address was assigned to a NIC, exposed by a gateway, listed as a listener, used by a backend or present in a firewall rule. Matching text in two fields does not automatically identify the owner of that address.
 - **IPv4 and IPv6 addresses.** Use `IPv4Address` and `IPv6Address`. Resolve an existing customer address space and, where available, its subnet and network context. Compare canonical addresses. The `org_id` on `IPObject` is mandatory. The native models support subnet references on addresses. Overlapping private space across VDCs or routing domains can make even an organization plus address ambiguous. Keep the scope unresolved until the subnet or VRF can distinguish the address.
-- **Subnets and blocks.** `IPv4Subnet` and `IPv6Subnet` require a same-family parent `block_id`, IP and mask. Choose `IPv4Block` or `IPv6Block` only for an evidenced administrative allocation. A single host address with a prefix, a NAT source or destination filter, a backup connection or a list of reserved addresses does not establish an administratively owned subnet or block. Automatic IPv4 subnet creation is deferred until the parent IPv4 block policy is defined. TeemIP can associate an existing IPv4 address when a covering subnet is added later. Create native ranges only with evidence of the interval and parent.
+- **Subnets and blocks.** `IPv4Subnet` and `IPv6Subnet` require a same-family parent `block_id`, IP and mask. Choose `IPv4Block` or `IPv6Block` only for an evidenced administrative allocation. A single host address with a prefix, a NAT source or destination filter, a backup connection or a list of reserved addresses does not establish an administratively owned subnet or block. Operators prepare the parent IPv4 blocks for each datacenter as described in the [collector setup](../README.md#prepare-ipv4-blocks-for-each-virtual-datacenter). The TeemIP subnet source imports a reported LAN IPv4 prefix under the smallest Cloud-linked block covering the entire prefix. A tie for the smallest address span or a competing unlinked block of equal or smaller span prevents placement. [LAN IPv4 subnet placement](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#lan-ipv4-subnet-placement) TeemIP can associate an existing IPv4 address when a covering subnet is added later. Create native ranges only with evidence of the interval and parent.
 - **Interface links.** The Bridge uses `lnkIPInterfaceToIPAddress` when the host resolves in the verified address space. TeemIP exposes these native pairs in the inherited `ip_list`. Bare writes the first IPv4 host in provider order to `ipaddress`. The inventory report retains all observations, including provider prefixes and hosts that cannot be linked. A VM's `managementip_id` requires independent evidence for the management role. [TeemIP IPv4 model][ip4] · [TeemIP IPv6 model][ip6] · [TeemIP virtualization adapter][adapter]
 
 ### Other managed services

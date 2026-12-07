@@ -47,6 +47,8 @@ final class NetworkSourceDefinitionTest extends TestCase
         $definitions = [
             'PCC' => ['PrivateCrossConnectCollector', 'CloudPrivateCrossConnect', ['provider_resource_id']],
             'LAN' => ['LanCollector', 'CloudLan', ['cloud_id', 'provider_resource_id']],
+            'LAN IPv4 subnet' => ['LanIpv4SubnetCollector', 'IPv4Subnet', ['block_id', 'ip', 'mask']],
+            'LAN subnet link' => ['LanSubnetLinkCollector', 'lnkCloudLanToIPSubnet', ['cloudlan_id', 'ipsubnet_id']],
             'NAT rule' => ['NatGatewayRuleCollector', 'CloudNatGatewayRule', ['nat_gateway_id', 'provider_resource_id']],
             'gateway' => ['NatGatewayCollector', 'CloudNatGateway', ['cloud_id', 'org_id', 'provider_resource_id']],
             'NLB rule' => ['NlbForwardingRuleCollector', 'CloudNetworkLoadBalancerForwardingRule', ['load_balancer_id', 'provider_resource_id']],
@@ -92,13 +94,15 @@ final class NetworkSourceDefinitionTest extends TestCase
         self::assertSame('update', $definition['action_on_one']);
         self::assertSame('error', $definition['action_on_multiple']);
         $retire = in_array($target, ['CloudLan', 'CloudPrivateCrossConnect'], true);
-        $withdraw = in_array($target, ['CloudNetworkLoadBalancerForwardingRule', 'CloudNetworkLoadBalancerRuleTarget'], true);
+        $withdraw = in_array($target, ['CloudNetworkLoadBalancerForwardingRule', 'CloudNetworkLoadBalancerRuleTarget', 'lnkCloudLanToIPSubnet'], true);
         self::assertSame($retire ? 'update' : ($withdraw ? 'delete' : 'ignore'), $definition['delete_policy']);
         self::assertSame($retire ? 'status:obsolete' : '', $definition['delete_policy_update']);
         $fields = array_column($definition['attribute_list'], null, 'attcode');
         $reconcile = array_filter($fields, static fn (array $field): bool => $field['reconcile'] === '1');
         self::assertEqualsCanonicalizing($keys, array_keys($reconcile));
         $locked = match ($target) {
+            'lnkCloudLanToIPSubnet' => ['cloudlan_id', 'ipsubnet_id'],
+            'IPv4Subnet' => ['org_id', 'block_id', 'ip', 'mask'],
             'IPv4Address' => ['org_id', 'ip', 'ipconfig_id'],
             'CloudLan' => ['cloud_id', 'provider_resource_id', 'org_id', 'public', 'name', 'status', 'cross_connect_id'],
             'CloudPrivateCrossConnect' => ['provider_resource_id', 'org_id', 'name', 'status'],
@@ -120,6 +124,11 @@ final class NetworkSourceDefinitionTest extends TestCase
         }
         foreach (array_diff($keys, $locked) as $code) {
             self::assertSame('write_if_empty', $fields[$code]['update_policy'], $code);
+        }
+        if ($target === 'IPv4Subnet') {
+            self::assertSame('1', $fields['name']['update']);
+            self::assertSame('0', $fields['name']['reconcile']);
+            self::assertSame('write_if_empty', $fields['name']['update_policy']);
         }
         if ($target === 'CloudLan') {
             self::assertSame('provider_resource_id', $fields['cross_connect_id']['reconciliation_attcode']);

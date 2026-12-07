@@ -8,6 +8,8 @@ after provisioning its prerequisites. The Bridge fixture also supplies synthetic
 failed or partial read, duplicate host results and a module inventory without
 IPv6 Management. The compiled Bridge target retains IPv6 Management.
 
+Use `-Variant Both -SubnetOnly` to check LAN IPv4 subnet synchronization in iTop. The fixture links an operator-managed block between runs, checks stable LAN and subnet IDs, and verifies that ambiguous blocks or incomplete reads preserve existing subnets. It also checks shared IPv4 subnets with a confirmed Private Cross Connect, preservation of links on conflict, reciprocal LAN/subnet membership, expiry of source-created links and retention of manual links and subnets. Bare verifies LAN import without a TeemIP subnet source.
+
 Use `-Variant Both -ReservationOnly` for the reserved public IPv4 fixture. Add `-NicOnly` to run the existing NIC link scenarios in the same installations. Bare checks that synchronization skips the reservations endpoint. Bridge exercises paginated inventory, reuse of hosts, occupancy changes, replay and a failed page.
 
 The NIC link fixture checks the IPv4 and IPv6 staging rows and source attributes, ambiguous endpoints and replay after a MAC change. Expected results are defined in the [shared architecture quality scenarios](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/10_quality_requirements.adoc).

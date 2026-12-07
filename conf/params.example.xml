@@ -133,32 +133,32 @@
         <collector>
             <name>BRIonosNatIpv4Collector</name>
             <enable>yes</enable>
-            <rank>9</rank>
+            <rank>10</rank>
         </collector>
         <collector>
             <name>BRIonosNatIpv6Collector</name>
             <enable>yes</enable>
-            <rank>10</rank>
+            <rank>11</rank>
         </collector>
         <collector>
             <name>BRIonosNicIpv4LinkCollector</name>
             <enable>yes</enable>
-            <rank>11</rank>
+            <rank>12</rank>
         </collector>
         <collector>
             <name>BRIonosNicIpv6LinkCollector</name>
             <enable>yes</enable>
-            <rank>12</rank>
+            <rank>13</rank>
         </collector>
         <collector>
             <name>BRIonosBlockVolumeCollector</name>
             <enable>yes</enable>
-            <rank>13</rank>
+            <rank>14</rank>
         </collector>
         <collector>
             <name>BRIonosVolumeAttachmentCollector</name>
             <enable>yes</enable>
-            <rank>14</rank>
+            <rank>15</rank>
         </collector>
         <collector>
             <name>BRIonosNatGatewayCollector</name>
@@ -299,6 +299,22 @@
             <name>BRIonosNlbRuleTargetCollector</name>
             <enable>yes</enable>
             <rank>47</rank>
+        </collector>
+        <!-- Base merges local sequence overrides by position. Append new entries and order them by rank. -->
+        <collector>
+            <name>BRIonosLanIpv4SubnetCollector</name>
+            <enable>yes</enable>
+            <rank>9</rank>
+        </collector>
+        <collector>
+            <name>BRIonosLanIpv4SubnetLinkCollector</name>
+            <enable>yes</enable>
+            <rank>16</rank>
+        </collector>
+        <collector>
+            <name>BRIonosLanIpv6SubnetLinkCollector</name>
+            <enable>yes</enable>
+            <rank>17</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>

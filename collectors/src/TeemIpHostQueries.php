@@ -59,7 +59,7 @@ final class TeemIpHostQueries
     }
 
     /** Restrict private subnets to the Cloud's explicitly linked subnet or parent block. */
-    private static function subnetScope(int $org, int $cloudId, bool $private, string $subnet, string $suffix = ''): string
+    public static function subnetScope(int $org, int $cloudId, bool $private, string $subnet, string $suffix = ''): string
     {
         $scope = "$subnet.org_id = $org";
         if (!$private) {

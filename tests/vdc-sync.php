@@ -13,6 +13,7 @@ use SimpleXMLElement;
 
 require_once __DIR__ . '/nat-import.php';
 require_once __DIR__ . '/pcc-import.php';
+require_once __DIR__ . '/subnet-import.php';
 
 const SECOND_VDC = '22222222-0000-4000-8000-123456789abc';
 
@@ -489,6 +490,10 @@ try {
         echo "Generic-only target rejected before synchronization.\n";
         return;
     }
+    if (is_file("$inputs/subnet-only")) {
+        verifySubnetImport($directory, $uuid, (int) $customer->GetKey(), $bridge);
+        return;
+    }
     if (is_file("$inputs/pcc-only")) {
         verifyCrossConnectImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey());
         echo "Private Cross Connect native synchronization passed.\n";
@@ -836,6 +841,7 @@ try {
         echo 'VDC IPv6 allocation fixture passed '.($bridge ? 'with' : 'without')." TeemIP.\n";
         return;
     }
+    verifySubnetImport($directory, $uuid, (int) $customer->GetKey(), $bridge);
     verifyReservationImport($directory, $uuid, (int) $id, (int) $customer->GetKey(), $bridge);
     verifyNatImport($directory, $uuid, (int) $id, (int) $lan->GetKey(), (int) $customer->GetKey(), $bridge);
     require_once __DIR__ . '/nlb-import.php';

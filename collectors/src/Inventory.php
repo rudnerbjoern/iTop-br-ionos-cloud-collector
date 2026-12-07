@@ -384,9 +384,15 @@ final class Inventory
                 $attrs[$key] = $value;
             }
         }
-        if (str_ends_with($path, '/lans') && array_key_exists('pcc', $properties)) {
-            $pcc = $properties['pcc'];
-            $attrs['pcc'] = is_string($pcc) || $pcc === null ? $pcc : false;
+        if (str_ends_with($path, '/lans')) {
+            // Only the LAN properties describe its network assignments. Omitted and explicit null remain distinct.
+            unset($attrs['ipv4CidrBlock'], $attrs['ipv6CidrBlock']);
+            foreach (['pcc', 'ipv4CidrBlock', 'ipv6CidrBlock'] as $field) {
+                if (array_key_exists($field, $properties)) {
+                    $value = $properties[$field];
+                    $attrs[$field] = is_string($value) || $value === null ? $value : false;
+                }
+            }
         }
         if ($path === '/images') {
             // Use provider properties only; aliases may contain moving release names.
