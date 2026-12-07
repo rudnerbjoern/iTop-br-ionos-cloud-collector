@@ -13,6 +13,7 @@ require_once __DIR__ . '/VmBootImages.php';
 require_once __DIR__ . '/NicInventory.php';
 require_once __DIR__ . '/VolumeInventory.php';
 require_once __DIR__ . '/NatInventory.php';
+require_once __DIR__ . '/NlbForwardingInventory.php';
 
 /** Shared inventory entry point for the standalone PHP CLI and the Combodo collector. */
 final class Run
@@ -71,6 +72,7 @@ final class Run
      * @param bool $includeMariaDb Read the selected regional MariaDB cluster lists.
      * @param bool $includeMongoDb Read selected MongoDB v2 cluster lists.
      * @param bool $includeCrossConnects Read private cross connects for the CI and LAN memberships.
+     * @param bool $includeNlbRules Read the forwarding rules and embedded targets of observed balancers.
      * @param bool $includeNatRules Read the rule list of each observed NAT gateway.
      * @param bool $includeValkey Read selected Valkey v2 cluster lists.
      * @param bool $includePostgreSql Read selected PostgreSQL cluster lists.
@@ -92,11 +94,12 @@ final class Run
         bool $includeValkey = false,
         bool $includeNatRules = false,
         bool $includeCrossConnects = false,
+        bool $includeNlbRules = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
             $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
-                $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects);
+                $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects, $includeNlbRules);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -121,7 +124,7 @@ final class Run
     public static function syncProducts(array $products, bool $includeOs, bool $includeReservations = false,
         bool $includeVolumes = false, bool $includeAttachments = false, bool $includeMariaDb = false,
         bool $includePostgreSql = false, bool $includeMongoDb = false, bool $includeValkey = false,
-        bool $includeNatRules = false, bool $includeCrossConnects = false): array
+        bool $includeNatRules = false, bool $includeCrossConnects = false, bool $includeNlbRules = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
@@ -131,6 +134,9 @@ final class Run
         }
         if ($includeNatRules) {
             $paths[] = NatInventory::RULES;
+        }
+        if ($includeNlbRules) {
+            $paths[] = NlbForwardingInventory::RULES;
         }
         if ($includeReservations) {
             $paths[] = Ipv4Reservations::TEMPLATE;
@@ -151,6 +157,9 @@ final class Run
         $compute['resources'][VmInventory::TEMPLATE]['serverSync'] = true;
         if ($includeNatRules) {
             $compute['resources'][NatInventory::RULES]['natRuleSync'] = true;
+        }
+        if ($includeNlbRules) {
+            $compute['resources'][NlbForwardingInventory::RULES]['nlbRuleSync'] = true;
         }
         $databases = $includeMariaDb ? array_intersect_key($products, MariaDbInventory::PRODUCTS) : [];
         if ($includePostgreSql) {

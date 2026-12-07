@@ -221,6 +221,11 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
             $pages[$path.'/'.$item['id'].'/rules'] ??= ['status' => 200, 'items' => []];
         }
     }
+    if (str_ends_with($path, '/networkloadbalancers')) {
+        foreach ($items as $item) {
+            $pages[$path.'/'.$item['id'].'/forwardingrules'] ??= ['status' => 200, 'items' => []];
+        }
+    }
     if (str_ends_with($path, '/servers')) {
         foreach ($items as $item) {
             $pages[$path.'/'.$item['id'].'/nics'] ??= ['status' => 200, 'items' => []];
@@ -368,6 +373,7 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
         '/datacenters/{datacenterId}/natgateways'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/natgateways/{natGatewayId}/rules'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers'],
+        '/datacenters/{datacenterId}/networkloadbalancers/{networkLoadBalancerId}/forwardingrules'=>['offset'=>false, 'depth'=>1],
         '/pccs'=>['offset'=>false, 'depth'=>1], '/ipblocks'=>$listOptions, '/images'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/volumes'=>$listOptions,
         '/datacenters/{datacenterId}/servers'=>$listOptions,
@@ -518,6 +524,17 @@ try {
         } finally {
             $xml->asXML($configPath);
         }
+    }
+    if (is_file("$inputs/nlb-only") && !is_file("$inputs/nat-only") && !is_file("$inputs/vpn-only")) {
+        enableDatabaseFixtureSources($xml, $directory, [
+            'BRIonosVdcCollector', 'BRIonosPrivateCrossConnectCollector', 'BRIonosLanCollector',
+            'BRIonosVdcIpv6BlockCollector', 'BRIonosVdcIpv6AllocationCollector',
+            'BRIonosNatIpv4Collector', 'BRIonosNatIpv6Collector', 'BRIonosNatGatewayCollector',
+            'BRIonosNatGatewayPublicAddressCollector', 'BRIonosNlbCollector',
+            'BRIonosNlbListenerAddressCollector', 'BRIonosNlbBackendAddressCollector',
+            'BRIonosNlbForwardingRuleCollector', 'BRIonosNlbRuleTargetCollector',
+        ]);
+        $xml->asXML($configPath);
     }
     runCollector($directory, true, '--configure_only');
     runCollector($directory, true);

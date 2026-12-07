@@ -17,8 +17,8 @@ namespace BR\IonosCloud\Collector {
     {
         /** @var array<string,array<string,true>> Regional VPN collections requesting a host absent from NAT/NLB inventory. */
         private static array $vpnOnly = [];
-        /** Hosts requested solely by a database connection can fail placement independently of the service. */
-        private static array $databaseOnly = [];
+        /** Consumer-specific hosts may fail placement without withholding other shared hosts. */
+        private static array $optionalHosts = [];
         private static NicSync $nics;
         private static int $ipOrg;
         /** @var array<string,string> Reservation UUID indexed by its public IPv4 address. */
@@ -32,11 +32,12 @@ namespace BR\IonosCloud\Collector {
          * @param int $customerOrg Owner of the Cloud used for private network placement.
          * @param int $ipOrg TeemIP address and subnet owner for both address families.
          * @param list<array> $databaseServices Observed database services with a scoped host address.
+         * @param list<array> $nlbTargets Validated target membership rows in their backend VDC address scope.
          * @param array $reservations Validated reservation blocks with tri-state usage by canonical public IPv4.
          */
         public static function setContext(
             array $gateways, array $balancers, string $sourceScope, int $customerOrg, int $provider, int $ipOrg, string $ipOrgName,
-            bool $ipv6, array $enabled, array $vpnGateways, NicSync $nics, array $reservations = [], array $databaseServices = []
+            bool $ipv6, array $enabled, array $vpnGateways, NicSync $nics, array $reservations = [], array $databaseServices = [], array $nlbTargets = []
         ): void {
             self::$nics = $nics;
             self::$ipOrg = $ipOrg;
@@ -80,7 +81,7 @@ namespace BR\IonosCloud\Collector {
                     }
                 }
             }
-            self::$databaseOnly = [];
+            self::$optionalHosts = [];
             foreach ($databaseServices as $service) {
                 $connection = $service['connection'];
                 $host = $connection['address'] ?? null;
@@ -94,8 +95,19 @@ namespace BR\IonosCloud\Collector {
                 $scope = $connection['cloud_id'];
                 $key = "$scope/$host";
                 if (!isset($hosts[$family][$key])) {
-                    self::$databaseOnly[$key] = true;
+                    self::$optionalHosts[$key] = 'managed database';
                     self::add($hosts, $scope, $host, $ipOrg);
+                }
+                unset(self::$vpnOnly[$key]);
+            }
+            foreach ($nlbTargets as $target) {
+                [$cloud] = explode('/', $target['rule_id'], 2);
+                $ip = $target['ipaddress_id'];
+                $family = str_contains($ip, ':') ? 6 : 4;
+                $key = "$cloud/$ip";
+                if (!isset($hosts[$family][$key])) {
+                    self::$optionalHosts[$key] = 'NLB target';
+                    self::add($hosts, $cloud, $ip, $ipOrg);
                 }
                 unset(self::$vpnOnly[$key]);
             }
@@ -120,10 +132,10 @@ namespace BR\IonosCloud\Collector {
             }
         }
 
-        /** Whether a host has only managed database connections as consumers in the network snapshot. */
-        public static function databaseOnly(string $key): bool
+        /** Identify hosts whose consumers can handle a missing scoped address independently. */
+        public static function optionalHostConsumer(string $key): ?string
         {
-            return isset(self::$databaseOnly[$key]);
+            return self::$optionalHosts[$key] ?? null;
         }
 
         /** Return the owning block for placement diagnostics and final status reconciliation. */
@@ -313,8 +325,9 @@ namespace BR\IonosCloud\Collector {
                     $cloudId = $private ? ($this->clouds[$scope] ??= NetworkLookup::cloud(self::$customerOrg, self::$provider, $scope)) : 0;
                     $subnet = NetworkIpSources::subnetId($cloudId, $ip, $private);
                 } catch (RuntimeException $error) {
-                    if (NetworkIpSources::databaseOnly($key)) {
-                        throw new IgnoredRowException("Cannot place managed database host $ip in Cloud $scope. " . $error->getMessage());
+                    $consumer = NetworkIpSources::optionalHostConsumer($key);
+                    if ($consumer !== null) {
+                        throw new IgnoredRowException("Cannot place $consumer host $ip in Cloud $scope. " . $error->getMessage());
                     }
                     $block = NetworkIpSources::reservation($scope, $ip);
                     if ($block === null) {

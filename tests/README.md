@@ -90,6 +90,7 @@ for identical load balancer IDs in two VDCs, LAN roles, renames, changes to prov
 and retention of omitted assignments and unrelated manual rows. A failed fetch
 must preserve both VDC inventories. With TeemIP, it exercises IPv4 and IPv6
 hosts and a public address shared with a NAT gateway.
+The forwarding-rule scenarios verify listener assignment reuse, shared backend endpoints, weight zero, native withdrawal after expiry, incomplete target evidence and retention of IPAM records.
 Use `-Variant Both -NlbOnly` for the load balancer fixture. Add `-NatOnly` to
 run the NAT fixture in the same installations. Use `composer test -- --filter Nlb`
 for offline checks.

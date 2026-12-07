@@ -156,6 +156,15 @@ final class IonosApi
                     }
                 }
                 $json = json_decode($body, true, 256, JSON_THROW_ON_ERROR);
+                if (str_contains($path, '/networkloadbalancers/') && str_ends_with($path, '/forwardingrules')) {
+                    foreach ($envelope->items ?? [] as $index => $item) {
+                        $targets = $item->properties->targets ?? null;
+                        if ($targets !== null && !is_array($targets)) {
+                            // In particular, JSON {} is an invalid list, not a confirmed withdrawal of all targets.
+                            $json['items'][$index]['properties']['targets'] = null;
+                        }
+                    }
+                }
                 $ipBlock = $path === '/ipblocks';
                 if ($ipBlock || str_ends_with($path, '/nics')) {
                     $listFields = $ipBlock ? ['ips', 'ipConsumers'] : ['ips', 'ipv6Ips'];
