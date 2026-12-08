@@ -1,6 +1,11 @@
 <?php
 
-/** Import native VirtualMachine objects through Combodo Data Collector Base. */
+/**
+ * Import native VirtualMachine objects through Combodo Data Collector Base.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
@@ -10,7 +15,15 @@ namespace BR\IonosCloud\Collector {
 
     require_once __DIR__ . '/InventorySyncCollector.php';
 
-    /** Stage provider rows and resolve their parent after the Cloud source has synchronized. */
+    /**
+     * Stage provider rows and resolve their parent after the Cloud source has synchronized.
+     *
+     * Responsibilities:
+     *  - Stage VM rows and resolve each owning Cloud after VDC synchronization.
+     *
+     * Notes:
+     *  - The replica key includes the provider VDC identity.
+     */
     abstract class VmCollectorBase extends InventorySyncCollector
     {
         /** @var list<string> Errors that make the shared VM snapshot incomplete. */
@@ -33,6 +46,11 @@ namespace BR\IonosCloud\Collector {
          *
          * @param list<array> $rows Native VM import rows.
          * @param list<string> $errors Incomplete or ambiguous provider scopes.
+         * @param string $source Full native VM synchronization source name.
+         * @param int $org Customer organization ID used to scope the Cloud lookup.
+         * @param int $provider Provider organization ID used to scope the Cloud lookup.
+         * @return void
+         * @throws \RuntimeException If the supplied snapshot rows or source name are invalid.
          */
         public static function setContext(array $rows, array $errors, string $source, int $org, int $provider): void
         {
@@ -43,32 +61,54 @@ namespace BR\IonosCloud\Collector {
             self::$providerId = $provider;
         }
 
-        /** Locate the managed attribute and reconciliation policies. */
+        /**
+         * Locate the managed attribute and reconciliation policies.
+         *
+         * @return string Absolute path to the native VirtualMachine source definition.
+         */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             return dirname(__DIR__) . '/json/VmCollector.json';
         }
 
-        /** A server's stable key includes its provider VDC identity. */
+        /**
+         * A server's stable key includes its provider VDC identity.
+         *
+         * @param array $row VM row with the provider UUIDs of its VDC and server.
+         * @return string|null VDC and server UUIDs joined by a slash, or null if either UUID is invalid.
+         */
         protected function replicaKey(array $row): ?string
         {
             return self::isVdcId($row['virtualhost_id']) && self::isVdcId($row['provider_resource_id'])
                 ? $row['virtualhost_id'] . '/' . $row['provider_resource_id'] : null;
         }
 
-        /** SQL NULL preserves unreported hostnames and measurements, and unresolved boot-image observations. */
+        /**
+         * SQL NULL preserves unreported hostnames and measurements, and unresolved boot-image observations.
+         *
+         * @param string $sAttCode Native VM attribute code being staged.
+         * @return bool True for nullable VM observations or attributes nullified by the Base.
+         */
         public function AttributeIsNullified($sAttCode): bool
         {
             return in_array($sAttCode, ['hostname', 'cpu', 'ram', 'osfamily_id', 'osversion_id'], true) || parent::AttributeIsNullified($sAttCode);
         }
 
-        /** Resolve parent references in the Base preprocessing pass. */
+        /**
+         * Resolve parent references in the Base preprocessing pass.
+         *
+         * @return bool True so the Base resolves VM references before upload.
+         */
         protected function MustProcessBeforeSynchro(): bool
         {
             return true;
         }
 
-        /** Limit visible parents to this source's provider and customer. */
+        /**
+         * Limit visible parents to this source's provider and customer.
+         *
+         * @return void
+         */
         protected function InitProcessBeforeSynchro(): void
         {
             $query = sprintf('SELECT Cloud WHERE provider_id = %d AND org_id = %d', self::$providerId, self::$organizationId);
@@ -78,7 +118,14 @@ namespace BR\IonosCloud\Collector {
                 : null;
         }
 
-        /** Resolve the parent Cloud and the family-qualified OS version as in the vSphere VM source. */
+        /**
+         * Resolve the parent Cloud and the family-qualified OS version as in the vSphere VM source.
+         *
+         * @param array $aLineData CSV header or data cells updated in place by the Base lookups.
+         * @param int $iLineIndex Zero for the header, otherwise the data row index.
+         * @return void
+         * @throws RuntimeException If the Cloud cannot be resolved or an expected OS version column is missing.
+         */
         protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
         {
             if (!$this->clouds->Lookup($aLineData, ['virtualhost_id'], 'virtualhost_id', $iLineIndex)) {
@@ -101,13 +148,13 @@ namespace BR\IonosCloud\Collector {
             }
         }
 
-        /** A confirmed empty VM inventory must also apply the native disappearance policy. */
-        protected function hasRowsToSynchronize(array $rows): bool
-        {
-            return true;
-        }
-
-        /** A source-wide execution can process pending replicas. Only execute with complete input. */
+        /**
+         * A source-wide execution can process pending replicas. Only execute with complete input.
+         *
+         * @param int $iMaxChunkSize Chunk limit passed to the native VM synchronization.
+         * @return bool Result of native synchronization for a complete VM snapshot.
+         * @throws RuntimeException If one or more VM scopes were incomplete or ambiguous.
+         */
         protected function synchronizeSource($iMaxChunkSize = 0): bool
         {
             if (self::$inventoryErrors !== []) {
@@ -119,7 +166,15 @@ namespace BR\IonosCloud\Collector {
 }
 
 namespace {
-    /** The Base uses the concrete class name for CSV filenames. */
+    /**
+     * Combodo Base entry point for virtual machines.
+     *
+     * Responsibilities:
+     *  - Expose native VM synchronization under its configured launch name.
+     *
+     * Notes:
+     *  - The global class name keeps the Base CSV filenames stable.
+     */
     final class BRIonosVmCollector extends \BR\IonosCloud\Collector\VmCollectorBase
     {
     }

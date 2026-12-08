@@ -1,18 +1,33 @@
 <?php
 
-/** Render snapshot coverage without revealing credentials or naming private resources. */
+/**
+ * Render snapshot coverage without revealing credentials or naming private resources.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-/** Generate a human-readable coverage index alongside the full local inventory. */
+/**
+ * Markdown coverage report for an IONOS inventory run.
+ *
+ * Responsibilities:
+ *  - Render per-route counts and scope coverage from the inventory report.
+ *
+ * Notes:
+ *  - Counts describe observations. A resource can appear on more than one route.
+ */
 final class Summary
 {
     /**
      * Count row observations per resource route. A VM and its attached volume reference
      * can appear in several scopes; row counts therefore do not represent unique CIs.
-     * @param array{startedAt:string,finishedAt:string,complete:bool,scopes:list<array>} $report
+     *
+     * @param array{startedAt:string,finishedAt:string,complete:bool,scopes:list<array>} $report Snapshot timestamps, overall completeness and observed resource scopes.
+     * @return string Markdown report with observation counts and statuses grouped by product and collection.
      */
     public static function markdown(array $report): string
     {

@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Map complete per-VDC LAN lists to the native synchronization columns for CloudLan.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -8,10 +15,24 @@ use RuntimeException;
 
 require_once __DIR__ . '/VdcChildScopes.php';
 
-/** Map complete per-VDC LAN lists to the native synchronization columns for CloudLan. */
+/**
+ * Map complete per-VDC LAN lists to the native synchronization columns for CloudLan.
+ *
+ * Responsibilities:
+ *  - Map LAN properties and use a consistent display name when the provider omits one.
+ *
+ * Notes:
+ *  - The Cloud external key is the VDC UUID. The LAN number is local to that VDC.
+ */
 final class LanSync
 {
-    /** Return the provider's LAN name or the same fallback for every use of this LAN. */
+    /**
+     * Return the provider's LAN name or the same fallback for every use of this LAN.
+     *
+     * @param string $id LAN number used in the fallback label.
+     * @param string $name Display name reported by IONOS, possibly blank.
+     * @return string Reported name, or LAN followed by the local LAN number if the name is blank.
+     */
     public static function displayName(string $id, string $name): string
     {
         return trim($name) === '' ? 'LAN ' . $id : $name;
@@ -25,6 +46,7 @@ final class LanSync
      * @param PrivateCrossConnectInventory|null $connections Enabled PCC source from the same run.
      * @param callable(string):void|null $reportError Report ambiguous membership while preserving the previous value.
      * @return list<array<string,string|int|null>> LAN rows ready for the Base CSV writer.
+     * @throws \RuntimeException A LAN list or identity is invalid, or PCC membership is ambiguous and no reporter is supplied.
      */
     public static function rows(array $report, array $vdcs, ?PrivateCrossConnectInventory $connections = null, ?callable $reportError = null): array
     {

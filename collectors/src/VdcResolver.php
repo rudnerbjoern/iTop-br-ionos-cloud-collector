@@ -1,6 +1,11 @@
 <?php
 
-/** Resolve existing iTop references for the virtual datacenter synchronization. */
+/**
+ * Resolve existing iTop references for the virtual datacenter synchronization.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
@@ -11,7 +16,15 @@ use RestClient;
 use RuntimeException;
 use Throwable;
 
-/** Read native iTop organizations, provider locations and allocated TeemIP IPv6 blocks. */
+/**
+ * Read native iTop organizations, provider locations and allocated TeemIP IPv6 blocks.
+ *
+ * Responsibilities:
+ *  - Resolve configured organizations, locations, Clouds and existing IPv6 blocks in iTop.
+ *
+ * Notes:
+ *  - Required single-object references are checked for a unique match.
+ */
 final class VdcResolver
 {
     /** @var Closure(string,int|string|array,string,int):mixed Base core/get transport. */
@@ -21,7 +34,10 @@ final class VdcResolver
     private array $organizations = [];
 
     /**
-     * @param callable|null $get RestClient::Get-compatible transport for a target iTop installation.
+     * Create a resolver using the supplied iTop reader or the default REST client.
+     *
+     * @param callable|null $get Optional RestClient::Get-compatible reader. A null value selects the native Base client.
+     * @return void
      */
     public function __construct(?callable $get = null)
     {
@@ -31,6 +47,8 @@ final class VdcResolver
     /**
      * Verify the configured provider or tenant organization by its native iTop ID.
      *
+     * @param int $id Native iTop organization ID to validate.
+     * @return int The verified organization ID.
      * @throws RuntimeException If the ID is invalid or the organization is unavailable.
      */
     public function organization(int $id): int
@@ -48,7 +66,13 @@ final class VdcResolver
         return $id;
     }
 
-    /** Return the configured organization's exact name for native IPv4 external-key reconciliation. */
+    /**
+     * Return the configured organization's exact name for native IPv4 external-key reconciliation.
+     *
+     * @param int $id Native iTop organization ID whose name is required.
+     * @return string Exact non-empty organization name used in address reconciliation.
+     * @throws RuntimeException If the organization or its name cannot be resolved.
+     */
     public function organizationName(int $id): string
     {
         $this->organization($id);
@@ -62,6 +86,9 @@ final class VdcResolver
     /**
      * Find a provider-owned Location whose name exactly matches the IONOS public location code.
      *
+     * @param int $providerId iTop organization ID of the Cloud provider.
+     * @param string $locationCode Exact IONOS location code, including its original spelling.
+     * @return int Native ID of the unique provider-owned Location.
      * @throws RuntimeException If the provider or the location cannot be identified uniquely.
      */
     public function location(int $providerId, string $locationCode): int
@@ -81,6 +108,10 @@ final class VdcResolver
     /**
      * Resolve a previously synchronized VDC within the configured provider and customer.
      *
+     * @param int $provider iTop organization ID of the Cloud provider.
+     * @param int $customer iTop organization ID that must own the resolved Cloud.
+     * @param string $uuid VDC provider resource ID used for lookup.
+     * @return int Native ID of the matching customer Cloud.
      * @throws RuntimeException If the parent cannot be resolved uniquely with the expected ownership.
      */
     public function cloud(int $provider, int $customer, string $uuid): int
@@ -96,7 +127,13 @@ final class VdcResolver
         return $object['key'];
     }
 
-    /** @return array{string,string} Expanded first and last addresses of an aligned VDC /56. */
+    /**
+     * Calculate the inclusive bounds of a VDC IPv6 allocation.
+     *
+     * @param string $cidr Network-aligned IPv6 prefix in /56 CIDR notation.
+     * @return array{string,string} Expanded first and last addresses of an aligned VDC /56.
+     * @throws RuntimeException If the address or prefix length is invalid or host bits are set.
+     */
     public static function ipv6Bounds(string $cidr): array
     {
         [$address, $prefix] = array_pad(explode('/', $cidr, 2), 2, null);
@@ -116,6 +153,9 @@ final class VdcResolver
     /**
      * Find an existing block in the tenant's address space with the exact VDC /56 boundaries.
      *
+     * @param int $tenantId iTop ID of the organization owning the block.
+     * @param string $cidr Network-aligned VDC IPv6 /56 prefix.
+     * @return int Native ID of the uniquely matching TeemIP IPv6 block.
      * @throws RuntimeException If the CIDR is malformed, misaligned or the tenant or block cannot be resolved.
      */
     public function ipv6Block(int $tenantId, string $cidr): int
@@ -133,7 +173,9 @@ final class VdcResolver
     /**
      * Read at most two matches, requiring a successful response containing one valid iTop object.
      *
+     * @param string $class Native iTop class to query.
      * @param int|string|array<string,int|string> $key Numeric ID, OQL or structured iTop search key.
+     * @param string $fields Comma-separated attribute codes to request.
      * @return array{key:int,fields:array} Native iTop key and requested output fields.
      * @throws RuntimeException If the request fails or returns an invalid or ambiguous result.
      */

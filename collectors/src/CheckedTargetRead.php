@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Grant synchronization authority only to a complete, unbounded Base core/get result.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -8,9 +15,23 @@ use Closure;
 use RuntimeException;
 use Throwable;
 
-/** Grant synchronization authority only to a complete, unbounded Base core/get result. */
+/**
+ * Validation of native iTop query results.
+ *
+ * Responsibilities:
+ *  - Validate native query results and extract positive iTop object IDs.
+ *
+ * Notes:
+ *  - A lookup requiring one ID must return exactly one verified object.
+ */
 final class CheckedTargetRead
 {
+    /**
+     * Bind the native query transport used for checked iTop lookups.
+     *
+     * @param Closure(string,string,string,int):array $get Base-compatible lookup accepting class, OQL, output fields and limit.
+     * @return void
+     */
     public function __construct(private readonly Closure $get)
     {
     }
@@ -19,8 +40,11 @@ final class CheckedTargetRead
      * Index validated objects by their positive native IDs.
      * The server reports the count independently of its serialized object map.
      *
-     * @param list<string> $fields Required output attribute codes.
+     * @param string $class Native iTop class requested from the target.
+     * @param string $query OQL membership query passed to the target.
+     * @param list<string> $fields Required output attribute codes. An empty list requests IDs only.
      * @return array<int,array> Field values indexed by native ID.
+     * @throws \RuntimeException The target lookup fails, returns partial or malformed results, or disagrees with the reported count.
      */
     public function objects(string $class, string $query, array $fields = []): array
     {
@@ -61,7 +85,15 @@ final class CheckedTargetRead
         return $rows;
     }
 
-    /** Require a single verified target after a successfully completed lookup. */
+    /**
+     * Require a single verified target after a successfully completed lookup.
+     *
+     * @param string $class Native iTop class requested from the target.
+     * @param string $query OQL membership query passed to the target.
+     * @param string $description Name of the expected target used in lookup diagnostics.
+     * @return int Positive native ID of the single matching record.
+     * @throws \RuntimeException The lookup is incomplete or returns a number of matches other than one.
+     */
     public function uniqueId(string $class, string $query, string $description): int
     {
         $objects = $this->objects($class, $query);
@@ -71,7 +103,14 @@ final class CheckedTargetRead
         return array_key_first($objects);
     }
 
-    /** Validate and normalize the representation of a native object key. */
+    /**
+     * Validate and normalize the representation of a native object key.
+     *
+     * @param mixed $value Raw native ID returned by iTop.
+     * @param bool $allowEmpty Allow null, an empty string, zero or "0" to represent an unassigned key.
+     * @return int Positive native ID, or zero for an explicitly allowed empty key.
+     * @throws \RuntimeException The input cannot represent a positive native ID and does not qualify as an allowed empty value.
+     */
     public static function id(mixed $value, bool $allowEmpty = false): int
     {
         if ($allowEmpty && in_array($value, [null, '', 0, '0'], true)) {

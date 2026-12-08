@@ -8,6 +8,8 @@ after provisioning its prerequisites. The Bridge fixture also supplies synthetic
 failed or partial read, duplicate host results and a module inventory without
 IPv6 Management. The compiled Bridge target retains IPv6 Management.
 
+Use `-Variant Both -SourceLifecycleOnly` to enable the distributed launch sequence against synthetic endpoints for all supported products. The fixture compares the complete source set across first use, replay, incomplete coverage, expiry, manual deletion and reappearance. It also checks configuration-only updates of existing sources scoped to a cluster or VDC.
+
 Use `-Variant Both -NfsOnly` to run the regional NFS fixture through the Base CLI. It checks equal share names on two clusters, scoped LANs, IPv4 and IPv6 endpoints, GiB normalization, optional quotas, share renames, an interrupted second page and native expiry on Bare and Bridge.
 
 Use `-Variant Both -SubnetOnly` to check LAN IPv4 subnet synchronization in iTop. The fixture links an operator-managed block between runs, checks stable LAN and subnet IDs, and verifies that ambiguous blocks or incomplete reads preserve existing subnets. It also checks shared IPv4 subnets with a confirmed Private Cross Connect, preservation of links on conflict, reciprocal LAN/subnet membership, expiry of source-created links and retention of manual links and subnets. Bare verifies LAN import without a TeemIP subnet source.

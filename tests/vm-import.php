@@ -1,5 +1,12 @@
 <?php
-/** Verify the complete VM import through Combodo Base against native iTop objects. */
+
+/**
+ * Verify the complete VM import through Combodo Base against native iTop objects.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;
@@ -73,16 +80,8 @@ function stageVmName(int $source, string $key): void
 }
 
 /** Verify OS catalog reconciliation, first-fill policies and editable OS references on a real VM. */
-function verifyVmOperatingSystems(string $dir, string $vdc, int $host, int $org, int $source): void
+function verifyVmOperatingSystems(string $dir, string $vdc, int $host, int $org): void
 {
-    foreach (['osfamily_id', 'osversion_id'] as $code) {
-        $att = one('SELECT SynchroAttribute WHERE sync_source_id = :source AND attcode = :code',
-            ['source' => $source, 'code' => $code]);
-        verify((bool) $att->Get('update') && !(bool) $att->Get('reconcile')
-            && $att->Get('update_policy') === 'write_if_empty',
-            "The native VM source must only seed an empty $code.");
-    }
-
     $familyQuery = 'SELECT OSFamily WHERE name = :name';
     $versionQuery = 'SELECT OSVersion WHERE osfamily_id = :family AND name = :name';
     $ubuntu = (int) one($familyQuery, ['name' => 'Ubuntu server'])->GetKey();
@@ -217,8 +216,17 @@ function verifyVmImport(string $dir, string $vdc, int $host, int $otherHost, int
     $name = 'Fixture same-name VM';
     $path = "/datacenters/$vdc/servers";
     $otherPath = '/datacenters/'.SECOND_VDC.'/servers';
+    setPage($dir, $vdc, 'Equal cloud display name', false, 200, null, 'Equal cloud display name');
+    verifyVmOperatingSystems($dir, $vdc, $host, $org);
     $source = one('SELECT SynchroDataSource WHERE name = :name', ['name' => "IONOS VMs - org $org - provider $provider"]);
     $sourceId = (int) $source->GetKey();
+    foreach (['osfamily_id', 'osversion_id'] as $code) {
+        $att = one('SELECT SynchroAttribute WHERE sync_source_id = :source AND attcode = :code',
+            ['source' => $sourceId, 'code' => $code]);
+        verify((bool) $att->Get('update') && !(bool) $att->Get('reconcile')
+            && $att->Get('update_policy') === 'write_if_empty',
+            "The native VM source must only seed an empty $code.");
+    }
     $period = (int) $source->Get('full_load_periodicity');
     verify($period === 604800, 'The VM source must default to a seven-day full-load period.');
     $locked = ['name', 'hostname', 'status', 'provider_resource_id', 'ionos_server_type', 'virtualhost_id', 'org_id', 'cpu', 'ram'];
@@ -235,8 +243,6 @@ function verifyVmImport(string $dir, string $vdc, int $host, int $otherHost, int
         && $source->Get('delete_policy') === 'update' && $source->Get('delete_policy_update') === 'status:obsolete',
         'Expected native obsolescence for missing VMs.');
 
-    setPage($dir, $vdc, 'Equal cloud display name', false, 200, null, 'Equal cloud display name');
-    verifyVmOperatingSystems($dir, $vdc, $host, $org, $sourceId);
     $fields = ['org_id' => $org, 'virtualhost_id' => $host];
     $reservation = natFixtureObject('VirtualMachine', $fields + ['name' => $name, 'hostname' => 'reserved-guest',
         'business_criticity' => 'high', 'status' => 'implementation']);

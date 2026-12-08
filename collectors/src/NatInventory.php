@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Validate observed NAT gateways and retain the LAN context of every private host address.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -10,16 +17,27 @@ require_once __DIR__ . '/LanSync.php';
 require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/VmInventory.php';
 
-/** Validate observed NAT gateways and retain the LAN context of every private host address. */
+/**
+ * Validate observed NAT gateways and retain the LAN context of every private host address.
+ *
+ * Responsibilities:
+ *  - Validate gateway lists, translation rules and the addresses reported on LAN attachments.
+ *
+ * Notes:
+ *  - Private addresses retain their LAN context for subsequent placement.
+ */
 final class NatInventory
 {
     /** Rules are listed separately for each gateway in its owning VDC. */
     public const RULES = '/datacenters/{datacenterId}/natgateways/{natGatewayId}/rules';
 
     /**
+     * Validate the gateway lists and project their public hosts and private LAN attachments.
+     *
      * @param array<string,mixed> $report Complete VDC, LAN and NAT inventory.
      * @param list<array> $parents Validated VDC synchronization rows for this inventory.
-     * @return list<array{cloud_resource_id:string,org_id:int,provider_resource_id:string,name:string,public_ips:list<string>,lans:list<array>}>
+     * @return list<array{cloud_resource_id:string,org_id:int,provider_resource_id:string,name:string,public_ips:list<string>,lans:list<array>}> Gateways with their public hosts and private LAN attachments.
+     * @throws \RuntimeException If required provider lists are incomplete or a gateway or attachment is invalid.
      */
     public static function gateways(array $report, array $parents): array
     {
@@ -58,6 +76,7 @@ final class NatInventory
      * @param array $report Shared compute inventory, including rule collection results.
      * @param list<array> $gateways Validated gateways and their assigned public addresses.
      * @return list<array> Native rule rows keyed by VDC, gateway and rule UUID.
+     * @throws \RuntimeException If a rule list is missing or inconsistent, or a rule has invalid properties.
      */
     public static function rules(array $report, array $gateways): array
     {
@@ -103,7 +122,15 @@ final class NatInventory
         return array_values($rows);
     }
 
-    /** Validate the provider filters and translate the gateway's public address into a scoped reference. */
+    /**
+     * Validate the provider filters and translate the gateway's public address into a scoped reference.
+     *
+     * @param array<string,mixed> $attrs Projected provider attributes for the resource.
+     * @param list<string> $addresses Public host addresses assigned to the owning gateway.
+     * @param string $key Scoped rule identity used in validation errors.
+     * @return array<string,mixed> Native rule attributes including port bounds, CIDRs and the assigned public host.
+     * @throws \RuntimeException If the rule fields, port range, network filters or public assignment are invalid.
+     */
     private static function ruleProperties(array $attrs, array $addresses, string $key): array
     {
         $name = $attrs['name'] ?? null;
@@ -140,7 +167,14 @@ final class NatInventory
             'public_address_id' => $address['address']];
     }
 
-    /** Keep a CIDR as a rule filter, including its prefix and any provider-supplied host bits. */
+    /**
+     * Keep a CIDR as a rule filter, including its prefix and any provider-supplied host bits.
+     *
+     * @param mixed $value Raw provider value to validate.
+     * @param string $key Scoped rule identity used in validation errors.
+     * @return string Canonical host address followed by the reported prefix length.
+     * @throws \RuntimeException If the value lacks a valid host address and prefix.
+     */
     private static function cidr(mixed $value, string $key): string
     {
         $host = IpFacts::parse($value);
@@ -150,7 +184,14 @@ final class NatInventory
         return $host['address'] . '/' . $host['prefix'];
     }
 
-    /** @return list<array{provider_resource_id:string,addresses:list<string>}> One attachment per private LAN in this Cloud. */
+    /**
+     * Map private LAN attachments to the gateway's VDC-local LAN numbers.
+     *
+     * @param mixed $items Provider LAN attachment list.
+     * @param array<int|string,bool> $lanFlags Map of provider LAN numbers to public network flags in the owning VDC.
+     * @return list<array{provider_resource_id:string,addresses:list<string>}> One attachment per private LAN in this Cloud.
+     * @throws \RuntimeException If an attachment list, private LAN reference or host assignment is invalid.
+     */
     private static function attachments(mixed $items, array $lanFlags): array
     {
         if (!is_array($items) || !array_is_list($items)) {
@@ -168,7 +209,14 @@ final class NatInventory
         return array_values($rows);
     }
 
-    /** @return list<string> Canonical host addresses. */
+    /**
+     * Validate the hosts and reject duplicates for a public or private NAT assignment.
+     *
+     * @param mixed $values Provider address list to validate.
+     * @param bool $private True for prefixed private host addresses, false for bare public addresses.
+     * @return list<string> Canonical host addresses.
+     * @throws \RuntimeException If the list is malformed or a host has an invalid prefix or occurs twice.
+     */
     private static function addresses(mixed $values, bool $private): array
     {
         if (!is_array($values) || !array_is_list($values)) {

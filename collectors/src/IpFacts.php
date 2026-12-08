@@ -1,15 +1,33 @@
 <?php
 
-/** Normalize address observations for TeemIP mapping. */
+/**
+ * Normalize address observations for TeemIP mapping.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-/** Extract observed IP addresses and network prefixes for subsequent TeemIP reconciliation. */
+/**
+ * IP address and network prefix observations from provider attributes.
+ *
+ * Responsibilities:
+ *  - Extract host addresses and prefixes, retaining their source fields and address families.
+ *
+ * Notes:
+ *  - Private and link-local addresses carry network context used during placement.
+ */
 final class IpFacts
 {
-    /** Identify hosts in public address space, including on a network appliance without a LAN reference. */
+    /**
+     * Identify hosts in public address space, including on a network appliance without a LAN reference.
+     *
+     * @param string $ip Canonical host address from the provider inventory.
+     * @return bool True for an address outside private, reserved and carrier-grade NAT space according to the filters.
+     */
     public static function isPublic(string $ip): bool
     {
         $bytes = inet_pton($ip);
@@ -22,7 +40,7 @@ final class IpFacts
      * only in the owning organization's address space. A host prefix is not a subnet allocation.
      *
      * @param array<string,mixed> $attributes Projected IONOS resource data.
-     * @return list<array{field:string,address:string,family:int,prefix:?int}>
+     * @return list<array{field:string,address:string,family:int,prefix:?int}> Unique address observations retaining their source field and optional prefix.
      */
     public static function fromAttributes(array $attributes): array
     {
@@ -48,7 +66,11 @@ final class IpFacts
 
     /**
      * Append a valid IPv4 or IPv6 literal and its optional prefix length.
-     * @param list<array{field:string,address:string,family:int,prefix:?int}> $facts
+     *
+     * @param list<array{field:string,address:string,family:int,prefix:?int}> $facts Address observations accumulated in place.
+     * @param string $field Provider attribute name recorded as the source of the observation.
+     * @param mixed $raw Unvalidated provider input.
+     * @return void
      */
     private static function add(array &$facts, string $field, mixed $raw): void
     {
@@ -60,7 +82,9 @@ final class IpFacts
 
     /**
      * Parse a literal host and optional prefix without discarding host bits.
-     * @return array{address:string,family:int,prefix:?int}|null
+     *
+     * @param mixed $raw Provider host literal, optionally followed by a slash and prefix length.
+     * @return array{address:string,family:int,prefix:?int}|null Canonical host and optional prefix, or null for invalid input.
      */
     public static function parse(mixed $raw): ?array
     {

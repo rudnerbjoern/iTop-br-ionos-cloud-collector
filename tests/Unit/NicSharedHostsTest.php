@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Network host snapshot tests without a live Base installation.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests\Unit;
@@ -32,6 +39,24 @@ final class NicSharedHostsTest extends TestCase
         require_once __DIR__ . '/../../collectors/src/NetworkIpSources.php';
     }
 
+    /** Independent family and protocol coverage governs empty shared sources. */
+    #[RunInSeparateProcess]
+    public function testIncompleteConsumersDoNotAuthorizeAnEmptyHostSource(): void
+    {
+        self::loadRuntime();
+        $sync = new NicSync(new CheckedTargetRead(static function (): never {
+            self::fail('An empty inventory should not resolve any host.');
+        }), [], null, 29, 30, 29, [4 => false, 6 => false]);
+        NetworkIpSources::setContext([], [], 'test scope', 29, 30, 29, 'IP owner', true, [], [], $sync,
+            complete: [4 => false, 6 => true]);
+        self::assertFalse(NetworkIpSources::complete(4));
+        self::assertTrue(NetworkIpSources::complete(6));
+        \BR\IonosCloud\Collector\VpnTargetScopes::configure([], 29, 30, true, true, [], ['wireguard' => true]);
+        self::assertTrue(\BR\IonosCloud\Collector\VpnTargetScopes::complete('ipsec'));
+        self::assertFalse(\BR\IonosCloud\Collector\VpnTargetScopes::complete('wireguard'));
+        self::assertFalse(NetworkIpSources::complete(6));
+    }
+
     /** A NAS host inherits its VDC address space even when its address also occurs on a public network. */
     #[RunInSeparateProcess]
     public function testNfsHostPlacementUsesItsConnectedVdcForBothFamilies(): void
@@ -55,6 +80,8 @@ final class NicSharedHostsTest extends TestCase
         self::assertSame(["$vdc/$ipv6", "$peer/$ipv6"], array_keys($hosts[6]));
         NetworkIpSources::includeNicHosts(4, $hosts[4]);
         self::assertSame(["public/$ipv4"], array_keys($hosts[4]));
+        self::assertFalse(NetworkIpSources::complete(4));
+        self::assertTrue(NetworkIpSources::complete(6));
         $this->expectException(\RuntimeException::class);
         NetworkIpSources::assertServiceHostScope($vdc, $ipv4);
     }

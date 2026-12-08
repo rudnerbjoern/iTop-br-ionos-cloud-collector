@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Verify boot image evidence within the same VDC and the same provider snapshot.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests\Unit;
@@ -22,6 +29,22 @@ final class VmBootImagesTest extends TestCase
     private const SECOND_VOLUME = 'fe816091-315c-4190-b420-231200f1c84e';
     private const IMAGE = '0f22fdef-0347-4566-ae8a-80c075bebb93';
     private const DC_PATH = '/datacenters/' . self::VDC;
+
+    /** Missing OS evidence on a present VM is distinct from a complete inventory without servers. */
+    public function testServerEvidenceForEmptyCatalogLoads(): void
+    {
+        $calls = [];
+        $report = $this->snapshot($calls);
+        self::assertSame(['complete' => true, 'noServers' => false], VmBootImages::catalogCoverage($report));
+        $calls = [];
+        $partial = $this->snapshot($calls, true);
+        self::assertSame(['complete' => false, 'noServers' => false], VmBootImages::catalogCoverage($partial));
+
+        $datacenters = ['product' => 'compute', 'template' => '/datacenters', 'complete' => true, 'items' => []];
+        $servers = array_replace($datacenters, ['template' => VmInventory::TEMPLATE]);
+        self::assertSame(['complete' => true, 'noServers' => true], VmBootImages::catalogCoverage(['scopes' => [$datacenters, $servers]]));
+        self::assertSame(['complete' => false, 'noServers' => false], VmBootImages::catalogCoverage(['scopes' => [$datacenters]]));
+    }
 
     /** Two distinct boot volumes can point to the same image in a single catalog read. */
     public function testServerUsesOnlyTheDeclaredBootVolumeAndImageProperties(): void

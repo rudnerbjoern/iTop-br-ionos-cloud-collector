@@ -1,6 +1,12 @@
 <?php
 
-/** Exercise regional native VPN synchronization sources through the Combodo Base CLI. */
+/**
+ * Exercise regional native VPN synchronization sources through the Combodo Base CLI.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;

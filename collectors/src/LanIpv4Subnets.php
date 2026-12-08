@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Place reported LAN prefixes in operator-managed TeemIP IPv4 blocks.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -10,10 +17,26 @@ require_once __DIR__ . '/CheckedTargetRead.php';
 require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/LanSync.php';
 
-/** Place reported LAN prefixes in operator-managed TeemIP IPv4 blocks. */
+/**
+ * Placement of observed LAN prefixes in TeemIP IPv4 blocks.
+ *
+ * Responsibilities:
+ *  - Normalize reported IPv4 prefixes and find a containing block linked to their Cloud.
+ *
+ * Notes:
+ *  - A prefix needs a verified block placement before it can produce a subnet.
+ */
 final class LanIpv4Subnets
 {
-    /** Combine reported prefixes with the LAN source's verified PCC membership from the same inventory. */
+    /**
+     * Combine reported prefixes with the LAN source's verified PCC membership from the same inventory.
+     *
+     * @param array $report Inventory report with resource observations and per-scope coverage.
+     * @param array $vdcs Validated VDC rows from the same inventory.
+     * @param array $lanRows Projected LAN rows with their verified cross-connect membership.
+     * @return array<string,list<array>> LAN number, name, prefix and verified PCC identity grouped by VDC UUID.
+     * @throws \RuntimeException A VDC's LAN collection is missing, incomplete or ambiguous.
+     */
     public static function observations(array $report, array $vdcs, array $lanRows): array
     {
         $memberships = array_column($lanRows, 'cross_connect_id', 'primary_key');
@@ -35,9 +58,11 @@ final class LanIpv4Subnets
      * Each subnet has one replica even when several LANs share the same allocation.
      *
      * @param array<string,list<array>> $observations LAN IDs and observed prefixes grouped by VDC UUID.
+     * @param int $org Native organization ID owning the IPv4 blocks and subnets.
      * @param callable(string):int $resolveCloud Resolve the VDC in the configured provider and customer.
+     * @param CheckedTargetRead $read Validated native query reader for network objects and replica bindings.
      * @param callable(string):void $warn Report missing or ambiguous placement without failing the run.
-     * @param callable(string):void $error Report technical failures while processing independent LANs.
+     * @param callable(string):void $error Receives technical lookup or validation failures while independent LANs continue.
      * @param callable(string,string,array):void|null $placed Record each LAN's positively placed network for the later link phase.
      * @return list<array> Native IPv4Subnet source rows.
      */
@@ -57,7 +82,17 @@ final class LanIpv4Subnets
                 $error("Cannot read IPv4 block assignments for VDC $uuid: " . $exception->getMessage());
                 continue;
             }
-            usort($lans, static fn (array $a, array $b): int => strnatcmp((string) $a['lan'], (string) $b['lan']));
+            usort(
+                $lans,
+                /**
+                 * Order LANs naturally by their local LAN number when choosing the initial subnet name.
+                 *
+                 * @param array $a First LAN in the ordering comparison.
+                 * @param array $b Second LAN in the ordering comparison.
+                 * @return int Negative, zero or positive according to the natural order of the LAN numbers.
+                 */
+                static fn (array $a, array $b): int => strnatcmp((string) $a['lan'], (string) $b['lan'])
+            );
             foreach ($lans as $lan) {
                 $context = "LAN {$lan['lan']} in VDC $uuid";
                 try {
@@ -85,7 +120,16 @@ final class LanIpv4Subnets
                     $block = $smallest[0];
                     // TeemIP ComputeValues chooses from the entire address organization, including unlinked blocks.
                     $unlinked = array_diff_key($spansByPrefix[$prefix], $linked);
-                    $competing = array_keys(array_filter($unlinked, static fn (int $other): bool => $other <= $span));
+                    $competing = array_keys(array_filter(
+                        $unlinked,
+                        /**
+                         * Check whether an unlinked block could compete for the same subnet placement.
+                         *
+                         * @param int $other Span of a covering block outside the Cloud's linked blocks.
+                         * @return bool True when the unlinked block is at least as specific as the selected block.
+                         */
+                        static fn (int $other): bool => $other <= $span
+                    ));
                     if ($competing !== []) {
                         $warn("$reason: TeemIP could place the subnet in an unlinked IPv4 block ("
                             . implode(', ', $competing) . ") instead of block $block.");
@@ -102,7 +146,15 @@ final class LanIpv4Subnets
         return self::confirmedRows($candidates, $org, $warn, $placed);
     }
 
-    /** Publish the subnet and its placements together, once all LANs claiming the same target are known. */
+    /**
+     * Publish the subnet and its placements together, once all LANs claiming the same target are known.
+     *
+     * @param array $candidates LAN placement candidates grouped by subnet replica key.
+     * @param int $org Organization ID for the emitted IPv4Subnet rows.
+     * @param callable(string):void $warn Receives a diagnostic when a candidate cannot be placed.
+     * @param callable(string,string,array):void|null $placed Optional callback recording each verified LAN-to-subnet placement.
+     * @return list<array> Native subnet rows after shared LAN placement and ownership checks.
+     */
     private static function confirmedRows(array $candidates, int $org, callable $warn, ?callable $placed): array
     {
         $rows = [];
@@ -110,7 +162,16 @@ final class LanIpv4Subnets
             $first = $members[0];
             $pcc = $first['pcc'];
             if (count($members) > 1 && ($pcc === null || $pcc === '' || count(array_unique(array_column($members, 'pcc'))) > 1)) {
-                $contexts = array_map(static fn (array $member): string => "LAN {$member['lan']} in VDC {$member['cloud']}", $members);
+                $contexts = array_map(
+                    /**
+                     * Describe a competing LAN placement in the warning.
+                     *
+                     * @param array $member LAN observation claiming a shared network.
+                     * @return string LAN and VDC identifiers for the placement diagnostic.
+                     */
+                    static fn (array $member): string => "LAN {$member['lan']} in VDC {$member['cloud']}",
+                    $members
+                );
                 $warn("Skipping IPv4 subnet {$first['prefix']} in block {$first['block_id']}: "
                     . 'no confirmed common Private Cross Connect for ' . implode(', ', $contexts) . '.');
                 continue;
@@ -130,7 +191,13 @@ final class LanIpv4Subnets
         return $rows;
     }
 
-    /** Return the network, dotted subnet mask and inclusive broadcast address of an aligned IPv4 LAN prefix. */
+    /**
+     * Return the network, dotted subnet mask and inclusive broadcast address of an aligned IPv4 LAN prefix.
+     *
+     * @param mixed $raw Provider LAN prefix in canonical network/prefix form.
+     * @return array{string,string,string} Network address, mask and broadcast address in dotted notation.
+     * @throws \RuntimeException The LAN prefix is outside the supported /16 to /28 range, malformed or contains host bits.
+     */
     private static function network(mixed $raw): array
     {
         $host = IpFacts::parse($raw);
@@ -147,7 +214,13 @@ final class LanIpv4Subnets
         return [$ip, inet_ntop($mask), inet_ntop($packed | ~$mask)];
     }
 
-    /** Return the size of each covering IPv4 range as its inclusive last address minus its first. */
+    /**
+     * Return the size of each covering IPv4 range as its inclusive last address minus its first.
+     *
+     * @param array $blocks Candidate IPv4 blocks indexed by iTop ID, each with firstip and lastip.
+     * @return array<int,int> Address span for each candidate block, keyed by its native ID.
+     * @throws \RuntimeException A candidate block has an invalid IPv4 range.
+     */
     private static function blockSpans(array $blocks): array
     {
         $sizes = [];

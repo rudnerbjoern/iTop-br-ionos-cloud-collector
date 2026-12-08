@@ -1,6 +1,11 @@
 <?php
 
-/** Run a local, read-only IONOS inventory and return its coverage status. */
+/**
+ * Run a local, read-only IONOS inventory and return its coverage status.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 

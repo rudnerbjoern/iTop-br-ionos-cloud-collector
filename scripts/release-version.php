@@ -1,10 +1,21 @@
 <?php
 
-/** Validate collector release metadata for the release workflow. */
+/**
+ * Validate collector release metadata for the release workflow.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
-/** Return a validated three-part release number or throw on invalid metadata. */
+/**
+ * Validate a three-part numeric release identifier.
+ *
+ * @param string $version Candidate X.Y.Z release number without leading zeros.
+ * @return string The original version string after validation.
+ * @throws RuntimeException If the candidate does not match the release format.
+ */
 function validateVersion(string $version): string
 {
     if (!preg_match('/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/D', $version)) {

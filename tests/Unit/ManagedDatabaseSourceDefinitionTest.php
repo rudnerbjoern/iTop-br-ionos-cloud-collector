@@ -1,10 +1,18 @@
 <?php
 
+/**
+ * Check the native identities and ownership boundaries of the managed database sources.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /** Check the native identities and ownership boundaries of the managed database sources. */
@@ -22,6 +30,25 @@ final class ManagedDatabaseSourceDefinitionTest extends TestCase
             'catalog' => ['DatabaseSoftwareCollector', 'Software', ['name', 'version', 'vendor', 'type']],
             'engine' => ['ManagedDatabaseServerCollector', 'DBServer', ['org_id', 'system_id']],
         ];
+    }
+
+    /** A version from one engine cannot establish a shared source while another engine's cluster list is incomplete. */
+    #[RunInSeparateProcess]
+    public function testFirstSoftwareSourceRequiresCompleteEngineCoverage(): void
+    {
+        $baseStub = new class {};
+        class_alias($baseStub::class, 'Collector');
+        class_alias($baseStub::class, 'LookupTable');
+        require_once __DIR__ . '/../../collectors/src/ManagedDatabaseCollectors.php';
+
+        $collector = new \BRIonosDatabaseSoftwareCollector();
+        $services = [['engine' => 'MariaDB', 'version' => '10.11']];
+        $vendor = static fn (string $engine): string => 'Example publisher';
+        $canCreate = new \ReflectionMethod($collector, 'canCreateSource');
+        foreach ([false, true] as $complete) {
+            $collector::setContext($services, $vendor, 'IONOS database software - org 2 - provider 3', $complete);
+            self::assertSame($complete, $canCreate->invoke($collector));
+        }
     }
 
     /** Missing database names and changing connection addresses retain their native destinations. */

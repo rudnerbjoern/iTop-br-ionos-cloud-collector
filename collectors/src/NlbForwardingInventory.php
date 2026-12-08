@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Validate forwarding rules and their embedded endpoint lists from the same NLB snapshot.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -10,7 +17,15 @@ require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/SourceInventory.php';
 require_once __DIR__ . '/VmInventory.php';
 
-/** Validate forwarding rules and their embedded endpoint lists from the same NLB snapshot. */
+/**
+ * Validate forwarding rules and their embedded endpoint lists from the same NLB snapshot.
+ *
+ * Responsibilities:
+ *  - Validate rule pages and project the reported backend endpoints for each rule.
+ *
+ * Notes:
+ *  - The target source requires complete membership coverage before it can expire missing endpoints.
+ */
 final class NlbForwardingInventory
 {
     /** Rule lists belong to one balancer in one observed VDC. */
@@ -18,8 +33,11 @@ final class NlbForwardingInventory
 
     /**
      * Return rules with their original target observations for the subsequent target source.
+     *
+     * @param array<string,mixed> $report Shared provider inventory with per-collection coverage and resources.
      * @param list<array> $balancers Complete validated NLB inventory.
      * @return list<array> Native rule columns plus the embedded target list, if reported.
+     * @throws \RuntimeException If a scope, rule identity, protocol, port, algorithm or listener is invalid.
      */
     public static function rules(array $report, array $balancers): array
     {
@@ -72,7 +90,15 @@ final class NlbForwardingInventory
         return array_values($rows);
     }
 
-    /** Require the complete list for every rule before emitting a source with native deletion. */
+    /**
+     * Require the complete list for every rule before emitting a source with native deletion.
+     *
+     * @param list<array> $rules Validated forwarding or translation rules for this source.
+     * @param bool $ipam True when the target uses TeemIP address references, false for literal addresses.
+     * @param bool $ipv6 Whether the target can synchronize IPv6 address objects.
+     * @return list<array> Validated per-rule membership rows with an address field for the selected profile.
+     * @throws \RuntimeException If endpoint coverage, identity, port, weight or required address-family support is invalid.
+     */
     public static function targets(array $rules, bool $ipam, bool $ipv6): array
     {
         $rows = [];
@@ -102,14 +128,24 @@ final class NlbForwardingInventory
         return array_values($rows);
     }
 
-    /** Return the canonical host of an endpoint explicitly supplied without a prefix. */
+    /**
+     * Return the canonical host of an endpoint explicitly supplied without a prefix.
+     *
+     * @param mixed $value Raw provider value to validate.
+     * @return string|null Canonical host address, or null for an invalid literal or a prefixed network.
+     */
     private static function host(mixed $value): ?string
     {
         $host = IpFacts::parse($value);
         return $host !== null && $host['prefix'] === null ? $host['address'] : null;
     }
 
-    /** IONOS requires integer listener and target ports in the TCP service range. */
+    /**
+     * IONOS requires integer listener and target ports in the TCP service range.
+     *
+     * @param mixed $port Provider port value to validate.
+     * @return bool True for an integer in the inclusive range 1 through 65535.
+     */
     private static function validPort(mixed $port): bool
     {
         return is_int($port) && $port >= 1 && $port <= 65535;

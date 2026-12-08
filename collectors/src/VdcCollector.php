@@ -1,32 +1,57 @@
 <?php
 
-/** Integrate the virtual datacenter import with Combodo Data Collector Base 1.5.1. */
+/**
+ * Synchronize IONOS virtual datacenters with iTop Cloud objects.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
     require_once __DIR__ . '/InventorySyncCollector.php';
 
-    /** Supply a VDC snapshot with the attributes installed on the target. */
+    /**
+     * Supply a VDC snapshot with the attributes installed on the target.
+     *
+     * Responsibilities:
+     *  - Bind the verified VDC rows and select the native Cloud source definition.
+     *
+     * Notes:
+     *  - The provider VDC UUID identifies the replica across changes to its display name.
+     */
     abstract class VdcCollectorBase extends InventorySyncCollector
     {
         /**
          * Accept a fully validated VDC snapshot or a configuration-only context.
          *
          * @param list<array<string,string|int|null>> $rows Resolved rows for the selected VDCs.
+         * @param string $sourceName Full native Cloud synchronization source name.
+         * @return void
+         * @throws \RuntimeException If the supplied snapshot rows or source name are invalid.
          */
         public static function setContext(array $rows, string $sourceName): void
         {
             parent::setSnapshot($rows, $sourceName);
         }
 
-        /** Use the stable VDC UUID as its replica identity. */
+        /**
+         * Use the stable VDC UUID as its replica identity.
+         *
+         * @param array $row Cloud row containing the provider resource ID.
+         * @return string|null VDC UUID, or null when the provider identity is invalid.
+         */
         protected function replicaKey(array $row): ?string
         {
             return self::isVdcId($row['provider_resource_id']) ? $row['provider_resource_id'] : null;
         }
 
-        /** Locate the source template independently of the PHP namespace. */
+        /**
+         * Locate the source template independently of the PHP namespace.
+         *
+         * @return string Absolute path to the VDC source definition.
+         */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             return dirname(__DIR__) . '/json/VdcCollector.json';
@@ -35,7 +60,15 @@ namespace BR\IonosCloud\Collector {
 }
 
 namespace {
-    /** Base 1.5.1 uses get_class() literally for native CSV file names and glob patterns. */
+    /**
+     * Combodo Base entry point for virtual datacenters.
+     *
+     * Responsibilities:
+     *  - Expose VDC synchronization under the name configured in the Base launch sequence.
+     *
+     * Notes:
+     *  - Combodo Base uses this global class name for CSV filenames.
+     */
     final class BRIonosVdcCollector extends \BR\IonosCloud\Collector\VdcCollectorBase
     {
     }

@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Project Classic Load Balancers and the VM interfaces reported as their members.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -10,7 +17,15 @@ require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/SourceInventory.php';
 require_once __DIR__ . '/VmInventory.php';
 
-/** Project Classic Load Balancers and the VM interfaces reported as their members. */
+/**
+ * Inventory of classic load balancers and balanced NICs.
+ *
+ * Responsibilities:
+ *  - Build balancer rows and project their balanced NIC memberships.
+ *
+ * Notes:
+ *  - A balancer can appear in the inventory with no member NICs.
+ */
 final class ClassicLoadBalancerInventory
 {
     /** VDC inventory of Classic Load Balancers. */
@@ -19,7 +34,14 @@ final class ClassicLoadBalancerInventory
     /** Balanced interface collection belonging to a single Classic Load Balancer. */
     public const MEMBERSHIPS = self::BALANCERS . '/{loadbalancerId}/balancednics';
 
-    /** Return one CI per verified provider UUID, including balancers without members. */
+    /**
+     * Return one CI per verified provider UUID, including balancers without members.
+     *
+     * @param array $report Inventory report with resource observations and per-scope coverage.
+     * @param array $vdcs Validated VDC rows from the same inventory.
+     * @return list<array> Verified balancer CI rows from complete VDC child lists.
+     * @throws \RuntimeException A VDC listing is incomplete or a balancer identity, DHCP setting or IPv4 address is invalid.
+     */
     public static function balancers(array $report, array $vdcs): array
     {
         $paths = [];
@@ -59,7 +81,15 @@ final class ClassicLoadBalancerInventory
         return array_values($rows);
     }
 
-    /** Require all member lists and match their NIC UUIDs to interfaces observed in the same VDC. */
+    /**
+     * Require all member lists and match their NIC UUIDs to interfaces observed in the same VDC.
+     *
+     * @param array $report Inventory report with resource observations and per-scope coverage.
+     * @param array $balancers Validated load balancers from the compute inventory.
+     * @param array $nics Observed VM interfaces available for membership reconciliation.
+     * @return list<array> Verified assignments with both provider UUIDs for native reconciliation.
+     * @throws \RuntimeException A membership listing is incomplete or a member NIC is unknown, repeated or belongs to another VDC.
+     */
     public static function memberships(array $report, array $balancers, array $nics): array
     {
         $paths = [];

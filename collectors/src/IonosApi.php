@@ -1,6 +1,11 @@
 <?php
 
-/** Read IONOS JSON APIs using verified TLS and destination-scoped bearer authentication. */
+/**
+ * Read IONOS JSON APIs using verified TLS and destination-scoped bearer authentication.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
@@ -8,22 +13,50 @@ namespace BR\IonosCloud\Collector;
 
 use RuntimeException;
 
-/** A redacted transport or collection failure suitable for a local scope report. */
+/**
+ * Redacted failure details for an IONOS inventory request.
+ *
+ * Responsibilities:
+ *  - Carry a collection failure reason and its HTTP status when available.
+ *
+ * Notes:
+ *  - Only the reason is passed to the exception message so response bodies and credentials stay private.
+ */
 final class InventoryError extends RuntimeException
 {
-    /** Keep provider response bodies and credentials out of exception messages. */
+    /**
+     * Keep provider response bodies and credentials out of exception messages.
+     *
+     * @param string $reason Redacted failure reason suitable for the inventory report.
+     * @param int $status HTTP response status, or zero when no HTTP response is available.
+     * @return void
+     */
     public function __construct(public readonly string $reason, public readonly int $status = 0)
     {
         parent::__construct($reason);
     }
 }
 
-/** HTTPS GET client for the published IONOS origins selected in the resource plan. */
+/**
+ * HTTPS GET client for the published IONOS origins selected in the resource plan.
+ *
+ * Responsibilities:
+ *  - Resolve the bearer token from the configured environment.
+ *  - Fetch JSON over HTTPS from the API bases allowed by the resource plan.
+ *
+ * Notes:
+ *  - Redirects are disabled to keep credentials on the selected origin.
+ */
 final class IonosApi
 {
     /**
+     * Bind the bearer credential and approved API destinations to the HTTPS client.
+     *
+     * @param string $token Bearer credential for requests to the configured origins.
      * @param list<string> $allowedBases Exact, trusted API origins including any version prefix.
+     * @param int $timeout Maximum request duration in seconds.
      * @param string $contract Optional explicit Cloud API v6 contract number.
+     * @return void
      * @throws InventoryError If token, contract or runtime configuration is invalid.
      */
     public function __construct(
@@ -45,7 +78,11 @@ final class IonosApi
 
     /**
      * Resolve the configured bearer credential from the process first, then the local dotenv file.
+     *
+     * @param string $file Local dotenv file consulted when the environment has no credential.
      * @param string $variable Environment variable name, never the credential itself.
+     * @return string Bearer token selected from the environment or local fallback.
+     * @throws InventoryError The variable name is invalid or neither credential source supplies a token.
      */
     public static function tokenFromEnvironment(string $file, string $variable = 'IONOS_TOKEN'): string
     {
@@ -72,6 +109,9 @@ final class IonosApi
 
     /**
      * Fetch one JSON response. Redirects are disabled so credentials stay on the specified origin.
+     *
+     * @param string $base Approved IONOS API base URL.
+     * @param string $path Absolute API resource path relative to the selected base URL.
      * @param array<string, int|string> $query Documented query parameters.
      * @return array<string,mixed> Provider response. Only projected fields are persisted by Inventory.
      * @throws InventoryError On malformed JSON, TLS, HTTP, permission, or transport failures.
@@ -100,20 +140,36 @@ final class IonosApi
                 CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_CONNECTTIMEOUT => min(8, $this->timeout),
                 CURLOPT_TIMEOUT => $this->timeout,
-                CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$retryAfter): int {
-                    if (stripos($line, 'Retry-After:') === 0) {
-                        $value = trim(substr($line, 12));
-                        $retryAfter = ctype_digit($value) ? (int) $value : max(0, (int) strtotime($value) - time());
-                    }
-                    return strlen($line);
-                },
-                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
-                    if (strlen($body) + strlen($chunk) > 32 * 1024 * 1024) {
-                        return 0;
-                    }
-                    $body .= $chunk;
-                    return strlen($chunk);
-                },
+                CURLOPT_HEADERFUNCTION =>
+                    /**
+                     * Read the server's Retry-After header for the next permitted retry.
+                     *
+                     * @param \CurlHandle $handle cURL transfer handle passed to the callback.
+                     * @param string $line One HTTP response header line, including its line terminator.
+                     * @return int Number of header bytes accepted by cURL.
+                     */
+                    static function ($handle, string $line) use (&$retryAfter): int {
+                        if (stripos($line, 'Retry-After:') === 0) {
+                            $value = trim(substr($line, 12));
+                            $retryAfter = ctype_digit($value) ? (int) $value : max(0, (int) strtotime($value) - time());
+                        }
+                        return strlen($line);
+                    },
+                CURLOPT_WRITEFUNCTION =>
+                    /**
+                     * Append one response chunk while enforcing the body size limit.
+                     *
+                     * @param \CurlHandle $handle cURL transfer handle passed to the callback.
+                     * @param string $chunk Next response body fragment from cURL.
+                     * @return int Number of body bytes accepted, or zero to abort a response larger than 32 MiB.
+                     */
+                    static function ($handle, string $chunk) use (&$body): int {
+                        if (strlen($body) + strlen($chunk) > 32 * 1024 * 1024) {
+                            return 0;
+                        }
+                        $body .= $chunk;
+                        return strlen($chunk);
+                    },
             ]);
             if (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) {
                 curl_setopt($curl, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);

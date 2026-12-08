@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Project authoritative IONOS gateway trees into native synchronization sources.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
@@ -12,10 +19,29 @@ namespace BR\IonosCloud\Collector {
 
     require_once __DIR__ . '/NetworkInventoryCollector.php';
 
-    /** Project authoritative IONOS gateway trees into native synchronization sources. */
+    /**
+     * Source configuration for the NAT gateway inventory.
+     *
+     * Responsibilities:
+     *  - Prepare separate snapshots for gateways, LAN attachments, addresses and translation rules.
+     *
+     * Notes:
+     *  - Source configuration can also run with an empty context.
+     */
     final class NatSources
     {
-        /** Prepare the source contexts, including empty contexts for Base configuration-only runs. */
+        /**
+         * Prepare the source contexts, including empty contexts for Base configuration-only runs.
+         *
+         * @param list<array> $gateways Validated NAT gateways and their observed addresses.
+         * @param string $scope Organization and provider scope appended to native source names.
+         * @param int $org Native organization ID of the customer that owns the cloud resources.
+         * @param int $provider Native organization ID of the IONOS provider.
+         * @param bool $ipam True when the target uses TeemIP address references, false for literal addresses.
+         * @param list<array> $rules Validated NAT translation rule rows.
+         * @param string|null $ruleError Reason the rule inventory was withheld, or null when it succeeded.
+         * @return void
+         */
         public static function setContext(array $gateways, string $scope, int $org, int $provider, bool $ipam,
             array $rules = [], ?string $ruleError = null): void
         {
@@ -50,10 +76,26 @@ namespace BR\IonosCloud\Collector {
         }
     }
 
-    /** Resolve the upstream references specific to NAT gateways and their attachments. */
+    /**
+     * Resolve the upstream references specific to NAT gateways and their attachments.
+     *
+     * Responsibilities:
+     *  - Resolve gateway, LAN, attachment and host references for NAT rows.
+     *
+     * Notes:
+     *  - Private host lookups use the LAN attachment's context.
+     */
     abstract class NatCollector extends NetworkInventoryCollector
     {
-        /** Resolve the gateway, LAN, attachment and host used by this NAT row. */
+        /**
+         * Resolve the gateway, LAN, attachment and host used by this NAT row.
+         *
+         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @param int $cloud Native iTop ID of the owning Cloud.
+         * @param list<string> $path Provider identifiers from the VDC through the row's parent.
+         * @return void
+         * @throws \RuntimeException If a required parent or translation address cannot be reconciled.
+         */
         protected function resolveReferences(array &$row, int $cloud, array $path): void
         {
             if (static::PARENT === 'cloud_id') {
@@ -90,7 +132,15 @@ namespace BR\IonosCloud\Collector {
 namespace {
     use BR\IonosCloud\Collector\NatCollector;
 
-    /** Stage the NAT gateway's provider identity, owning Cloud and display name. */
+    /**
+     * Stage the NAT gateway's provider identity, owning Cloud and display name.
+     *
+     * Responsibilities:
+     *  - Stage NAT gateway CIs with their VDC and provider resource ID.
+     *
+     * Notes:
+     *  - The owning Cloud supplies the parent part of the replica key.
+     */
     final class BRIonosNatGatewayCollector extends NatCollector
     {
         protected const DEFINITION = 'NatGatewayCollector';
@@ -98,7 +148,15 @@ namespace {
         protected const IDENTITY = 'provider_resource_id';
     }
 
-    /** Stage each link from a gateway to one of its private Cloud LANs. */
+    /**
+     * Stage each link from a gateway to one of its private Cloud LANs.
+     *
+     * Responsibilities:
+     *  - Record the private LANs attached to each NAT gateway.
+     *
+     * Notes:
+     *  - Each attachment is identified by its gateway and Cloud LAN.
+     */
     final class BRIonosNatGatewayLanCollector extends NatCollector
     {
         protected const DEFINITION = 'NatGatewayLanCollector';
@@ -106,7 +164,15 @@ namespace {
         protected const IDENTITY = 'cloud_lan_id';
     }
 
-    /** Stage the host addresses for a gateway's LAN attachment. */
+    /**
+     * Stage the host addresses for a gateway's LAN attachment.
+     *
+     * Responsibilities:
+     *  - Stage private host addresses assigned to a NAT gateway LAN attachment.
+     *
+     * Notes:
+     *  - The attachment scopes the address identity.
+     */
     final class BRIonosNatGatewayLanAddressCollector extends NatCollector
     {
         protected const DEFINITION = 'NatGatewayLanAddressCollector';
@@ -114,14 +180,27 @@ namespace {
         protected const IDENTITY = 'address';
     }
 
-    /** Stage translation rules after the public address assignments of their gateways. */
+    /**
+     * Native source for IONOS NAT translation rules.
+     *
+     * Responsibilities:
+     *  - Stage translation rules and reconcile their public address on the owning gateway.
+     *
+     * Notes:
+     *  - An omitted destination port bound is sent with the native null marker.
+     */
     final class BRIonosNatGatewayRuleCollector extends NatCollector
     {
         protected const DEFINITION = 'NatGatewayRuleCollector';
         protected const PARENT = 'nat_gateway_id';
         protected const IDENTITY = 'provider_resource_id';
 
-        /** Emit the native null marker for each port bound omitted by IONOS. */
+        /**
+         * Emit the native null marker for each port bound omitted by IONOS.
+         *
+         * @param string $sAttCode Native synchronization attribute code to inspect.
+         * @return bool Whether Base should emit its null marker for this attribute.
+         */
         public function AttributeIsNullified($sAttCode): bool
         {
             return in_array($sAttCode, ['destination_port_start', 'destination_port_end'], true)
@@ -129,7 +208,15 @@ namespace {
         }
     }
 
-    /** Stage the gateway's public addresses. */
+    /**
+     * Stage the gateway's public addresses.
+     *
+     * Responsibilities:
+     *  - Stage the public addresses assigned to each NAT gateway.
+     *
+     * Notes:
+     *  - The gateway and address identify the assignment consumed by the rule source.
+     */
     final class BRIonosNatGatewayPublicAddressCollector extends NatCollector
     {
         protected const DEFINITION = 'NatGatewayPublicAddressCollector';

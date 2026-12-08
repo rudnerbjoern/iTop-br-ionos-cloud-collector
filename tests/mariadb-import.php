@@ -1,6 +1,12 @@
 <?php
 
-/** Exercise MariaDB inventory through the normal Base CLI and native iTop synchronization. */
+/**
+ * Exercise MariaDB inventory through the normal Base CLI and native iTop synchronization.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;
@@ -180,6 +186,14 @@ function verifyMariaDbImport(string $dir, string $vdc, int $cloud, int $otherClo
             && $engineOf($identity[$frankfurt][0])->Get('dbschema_list')->Count() === 2,
             'Missing DNS must keep the previous value. Replaying the initial database must preserve its manual rename.');
 
+        $schemaSource = one('SELECT SynchroDataSource WHERE name = :name', [
+            'name' => "IONOS MariaDB databases - org $org - provider $provider",
+        ]);
+        $lastSchemaLog = static fn () => max((new \DBObjectSet(
+            \DBObjectSearch::FromOQL('SELECT SynchroLog WHERE sync_source_id = :source'), [], ['source' => $schemaSource->GetKey()]
+        ))->GetColumnAsArray('id'));
+        $lastObservedSchemaLog = $lastSchemaLog();
+
         // Recover Berlin's list, but give its cluster a LAN in a VDC outside the observed inventory.
         publishMariaDbCluster($dir, 'de-fra', $frankfurt, SECOND_VDC, 'Frankfurt orders', '198.51.100.41', null, null);
         publishMariaDbCluster($dir, 'de-txl', $berlin, '7afdef3c-c2b7-40d0-bdf6-17658128cc0e', 'Berlin remote LAN', '192.0.2.41');
@@ -206,6 +220,8 @@ function verifyMariaDbImport(string $dir, string $vdc, int $cloud, int $otherClo
         verify((int) $schemaOf($identity[$frankfurt][1], 'orders_live')->GetKey() === $frankfurtSchema
             && (int) $schemaOf($identity[$berlin][1], 'erp')->GetKey() === $berlinSchema,
             'Omitting the initial database must preserve both existing schemas.');
+        verify($lastSchemaLog() === $lastObservedSchemaLog,
+            'When all clusters omit their database names, the existing schema source must stay idle.');
         setEndpoint($dir, $berlinV1, []);
         setEndpoint($dir, 'mariadb.de-txl.localhost:8443/v2/clusters', []);
         runCollector($dir, true);

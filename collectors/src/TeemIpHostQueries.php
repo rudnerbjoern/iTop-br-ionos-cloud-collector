@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Scope host and subnet lookups to the configured organization and Cloud address space.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -8,10 +15,23 @@ use RuntimeException;
 
 require_once __DIR__ . '/IpFacts.php';
 
-/** Scope host and subnet lookups to the configured organization and Cloud address space. */
+/**
+ * Scope host and subnet lookups to the configured organization and Cloud address space.
+ *
+ * Responsibilities:
+ *  - Build address and subnet lookup conditions for the configured network context.
+ *
+ * Notes:
+ *  - Private subnet candidates must belong to address space linked to the Cloud.
+ */
 final class TeemIpHostQueries
 {
-    /** Return the native address field and its comparable value for a validated host. */
+    /**
+     * Return the native address field and its comparable value for a validated host.
+     *
+     * @param array{family:int,address:string} $host Validated IPv4 or IPv6 host observation.
+     * @return array{string,string} TeemIP field and comparison literal, expanded for IPv6.
+     */
     public static function fieldAndValue(array $host): array
     {
         if ($host['family'] === 6) {
@@ -20,7 +40,17 @@ final class TeemIpHostQueries
         return ['ip', $host['address']];
     }
 
-    /** @return array{string,string} Queries for an exact host and for its eligible containing subnets. */
+    /**
+     * Build the OQL lookups used to place one observed IP address.
+     *
+     * @param int $org iTop organization ID owning the address.
+     * @param int $cloudId Cloud ID used to restrict a private address to its VDC.
+     * @param string $ip IPv4 or IPv6 host literal without a prefix length.
+     * @param bool $private Restrict the lookup to the Cloud address space when true.
+     * @param bool $requireMissingHost Exclude candidate subnets if a matching host already exists.
+     * @return array{string,string} Queries for an exact host and for its eligible containing subnets.
+     * @throws RuntimeException If the organization, required Cloud or host literal is invalid.
+     */
     public static function forHost(int $org, int $cloudId, string $ip, bool $private, bool $requireMissingHost = false): array
     {
         $host = IpFacts::parse($ip);
@@ -58,7 +88,16 @@ final class TeemIpHostQueries
         return ["SELECT $address AS a$hostJoins WHERE $where", $subnetQuery];
     }
 
-    /** Restrict private subnets to the Cloud's explicitly linked subnet or parent block. */
+    /**
+     * Restrict private subnets to the Cloud's explicitly linked subnet or parent block.
+     *
+     * @param int $org iTop organization ID owning the subnets.
+     * @param int $cloudId Cloud ID whose linked address space scopes private subnet candidates.
+     * @param bool $private Use only organization scope for public addresses, or also require a Cloud link for private addresses.
+     * @param string $subnet OQL alias of the candidate subnet.
+     * @param string $suffix Optional suffix keeping nested OQL aliases unique.
+     * @return string OQL predicate restricting the candidate subnet.
+     */
     public static function subnetScope(int $org, int $cloudId, bool $private, string $subnet, string $suffix = ''): string
     {
         $scope = "$subnet.org_id = $org";

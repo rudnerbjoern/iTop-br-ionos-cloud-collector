@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Complete contract-level PCC inventory and optional endpoint evidence from the same API read.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -9,7 +16,16 @@ use RuntimeException;
 require_once __DIR__ . '/SourceInventory.php';
 require_once __DIR__ . '/VmInventory.php';
 
-/** Complete contract-level PCC inventory and optional endpoint evidence from the same API read. */
+/**
+ * Complete contract-level PCC inventory and optional endpoint evidence from the same API read.
+ *
+ * Responsibilities:
+ *  - Build the contract-wide inventory of private cross-connects.
+ *  - Match reported peers against the LAN membership observations.
+ *
+ * Notes:
+ *  - Only actual peers establish attachment. A potential datacenter is insufficient evidence.
+ */
 final class PrivateCrossConnectInventory
 {
     /** @var list<array<string,string|int|null>> Native CI rows, including connections with no endpoints. */
@@ -24,7 +40,14 @@ final class PrivateCrossConnectInventory
     /** Whether every observed connection returned its list of current peers. */
     private bool $allPeersKnown;
 
-    /** Require exactly one complete PCC list before allowing the native lifecycle to run. */
+    /**
+     * Require exactly one complete PCC list before allowing the native lifecycle to run.
+     *
+     * @param array $report Shared inventory containing the contract-wide /pccs collection.
+     * @param int $org iTop organization ID assigned to the projected connections.
+     * @return self Validated connection inventory and LAN membership evidence.
+     * @throws RuntimeException If the collection is missing, incomplete, repeated or contains an invalid connection or peer.
+     */
     public static function fromReport(array $report, int $org): self
     {
         $scopes = SourceInventory::compute($report, '/pccs')['scopes'];
@@ -37,7 +60,14 @@ final class PrivateCrossConnectInventory
         return new self($items, $org);
     }
 
-    /** Index only actual peers. Potential datacenters cannot establish an attachment. */
+    /**
+     * Index only actual peers. Potential datacenters cannot establish an attachment.
+     *
+     * @param list<array> $items Provider items from the complete /pccs listing.
+     * @param int $org iTop organization ID for the connection rows.
+     * @return void
+     * @throws RuntimeException If a connection has an invalid or repeated identity, invalid text or a malformed peer.
+     */
     private function __construct(array $items, int $org)
     {
         $rows = [];
@@ -70,6 +100,11 @@ final class PrivateCrossConnectInventory
     /**
      * Return the external PCC UUID, or an empty cell for a confirmed detach.
      * A peer list may corroborate membership but cannot assign a PCC on behalf of the LAN.
+     *
+     * @param string $lanKey VDC UUID and local LAN ID separated by a slash.
+     * @param array{public:bool,pcc?:?string} $attributes Observed LAN visibility and optional PCC assignment.
+     * @return string Canonical PCC UUID for an assignment, or an empty string for a confirmed detach.
+     * @throws RuntimeException If the LAN and peer evidence cannot confirm a single membership or detach.
      */
     public function membership(string $lanKey, array $attributes): string
     {

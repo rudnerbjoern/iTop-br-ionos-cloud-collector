@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Project a single compute snapshot into authoritative volume and attachment sources.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -10,13 +17,29 @@ require_once __DIR__ . '/SourceInventory.php';
 require_once __DIR__ . '/VmInventory.php';
 require_once __DIR__ . '/VmBootImages.php';
 
-/** Project a single compute snapshot into authoritative volume and attachment sources. */
+/**
+ * Project a single compute snapshot into authoritative volume and attachment sources.
+ *
+ * Responsibilities:
+ *  - Project every disk reported by the VDC, including detached volumes.
+ *  - Validate server-reported attachments before emitting volume and VM UUID pairs.
+ *
+ * Notes:
+ *  - An attachment full load requires complete server lists with consistent disk ownership.
+ */
 final class VolumeInventory
 {
     /** IONOS server-volume membership endpoint, independent of the VDC's list of disks. */
     public const ATTACHMENTS = '/datacenters/{datacenterId}/servers/{serverId}/volumes';
 
-    /** Return the attached and detached volumes of every observed virtual datacenter. */
+    /**
+     * Return the attached and detached volumes of every observed virtual datacenter.
+     *
+     * @param array $report Compute inventory with the VDC volume lists.
+     * @param list<array> $vdcs Owning Cloud rows with provider UUID and organization ID.
+     * @return list<array> One native CI row per volume, including detached volumes.
+     * @throws RuntimeException If coverage is incomplete or a disk identity or reported property is invalid.
+     */
     public static function volumes(array $report, array $vdcs): array
     {
         $paths = [];
@@ -46,7 +69,15 @@ final class VolumeInventory
         return array_values($rows);
     }
 
-    /** Return one UUID pair per attachment, only after all parent servers and lists agree. */
+    /**
+     * Return one UUID pair per attachment, only after all parent servers and lists agree.
+     *
+     * @param array $report Compute inventory with server-specific attachment lists.
+     * @param list<array> $servers Observed VM rows identifying each server and its VDC.
+     * @param list<array> $volumes Observed disk rows identifying each volume and its VDC.
+     * @return list<array> Validated native attachment rows identified by volume and server UUIDs.
+     * @throws RuntimeException If coverage is incomplete or a disk or its assignment cannot be identified uniquely.
+     */
     public static function attachments(array $report, array $servers, array $volumes): array
     {
         $cloudByVolume = array_column($volumes, 'cloud_id', 'provider_resource_id');
@@ -77,7 +108,14 @@ final class VolumeInventory
         return array_values($rows);
     }
 
-    /** Treat absent provider text as unknown and reject invalid native attribute values. */
+    /**
+     * Treat absent provider text as unknown and reject invalid native attribute values.
+     *
+     * @param mixed $value Observed volume name or storage class.
+     * @param string $id Volume UUID to include in a validation error.
+     * @return string|null Original valid text, or null for an omitted or empty value.
+     * @throws RuntimeException If a reported value cannot be represented in a native text field.
+     */
     private static function text(mixed $value, string $id): ?string
     {
         if ($value === null || $value === '') {

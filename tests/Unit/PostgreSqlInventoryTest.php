@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Exercise the regional v2 cluster list through the normal read plan and inventory mapper.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests\Unit;
@@ -80,6 +87,19 @@ final class PostgreSqlInventoryTest extends TestCase
         self::assertSame([['id' => 'erp', 'name' => 'erp']], $regional['databases']);
         self::assertSame([], $services[self::TWO]['databases']);
         self::assertSame($regional['databases'], $services[self::THREE]['databases']);
+    }
+
+    /** A selected region missing from the report cannot authorize an empty full load. */
+    public function testSelectedRegionWithoutAnyClusterList(): void
+    {
+        $report = self::report();
+        $bases = array_column($report['scopes'], 'base');
+        $report['apiBases'] = ['dbaas/psql' => $bases];
+        array_pop($report['scopes']);
+        $errors = [];
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Missing a selected regional PostgreSQL cluster inventory');
+        self::snapshot($report, $errors);
     }
 
     /** A failed page must stop collection before the native service source can run. */
