@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
 Checks the collector against a generic-only installation and IONOS installations with and without the IPv6 bridge.
+.PARAMETER SourceLifecycleOnly
+Run first-use, withdrawal and manual source deletion with the distributed launch sequence.
 .PARAMETER NfsOnly
 Run the regional NFS cluster, share reconciliation and lifecycle fixture.
 .PARAMETER AllocationOnly
@@ -50,6 +52,7 @@ Sibling provider-neutral cloud data model repository, including the optional Tee
 param(
     [Parameter(Mandatory)][string]$BasePath,
     [switch]$NfsOnly,
+    [switch]$SourceLifecycleOnly,
     [switch]$AllocationOnly,
     [switch]$LanOnly,
     [switch]$SubnetOnly,
@@ -91,6 +94,7 @@ if ($SubnetOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' 
 if ($ClassicLoadBalancerOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'ClassicLoadBalancerOnly' -and $PSBoundParameters[$_] })) { throw 'Run the Classic Load Balancer fixture separately.' }
 if ($PccOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'PccOnly' -and $PSBoundParameters[$_] })) { throw 'Run the PCC fixture separately.' }
 if ($NfsOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'NfsOnly' -and $PSBoundParameters[$_] })) { throw 'Run the NFS fixture separately.' }
+if ($SourceLifecycleOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'SourceLifecycleOnly' -and $PSBoundParameters[$_] })) { throw 'Run the source lifecycle fixture separately.' }
 $base = (Resolve-Path -LiteralPath $BasePath).Path
 $development = (Resolve-Path -LiteralPath $DevelopmentPath).Path
 $model = (Resolve-Path -LiteralPath $CloudDatamodelPath).Path
@@ -101,6 +105,7 @@ $inputs = Join-Path $cloudBundle '.dev'
 $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf", "$inputs/module"
 
 if ($NfsOnly) { [IO.File]::WriteAllText("$inputs/nfs-only", '1') }
+if ($SourceLifecycleOnly) { [IO.File]::WriteAllText("$inputs/source-lifecycle-only", '1') }
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
 if ($AlbOnly) { [IO.File]::WriteAllText("$inputs/alb-only", '1') }
 if ($SubnetOnly) { [IO.File]::WriteAllText("$inputs/subnet-only", '1') }
@@ -133,7 +138,7 @@ function Copy-RuntimeBundle([string]$Source, [string]$Destination) {
 $extensionCode = Copy-RuntimeBundle $model $cloudBundle
 Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
-Copy-Item -LiteralPath "$PSScriptRoot/nfs-import.php", "$PSScriptRoot/pcc-import.php", "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$PSScriptRoot/source-lifecycle.php", "$PSScriptRoot/nfs-import.php", "$PSScriptRoot/pcc-import.php", "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/classic-load-balancer-import.php", "$PSScriptRoot/alb-import.php", "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php", "$PSScriptRoot/reservation-import.php", "$PSScriptRoot/subnet-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse

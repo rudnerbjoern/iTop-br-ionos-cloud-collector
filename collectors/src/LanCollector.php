@@ -1,16 +1,34 @@
 <?php
 
-/** Import the LANs belonging to each IONOS virtual datacenter. */
+/**
+ * Import the LANs belonging to each IONOS virtual datacenter.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
     require_once __DIR__ . '/CloudChildCollector.php';
 
-    /** Reconcile each LAN on its parent Cloud and VDC-local LAN ID. */
+    /**
+     * Reconcile each LAN on its parent Cloud and VDC-local LAN ID.
+     *
+     * Responsibilities:
+     *  - Stage LAN rows and select the applicable private cross-connect attributes.
+     *
+     * Notes:
+     *  - The owning VDC UUID disambiguates LAN numbers reused in other VDCs.
+     */
     abstract class LanCollectorBase extends CloudChildCollector
     {
-        /** Use the VDC UUID and local LAN ID together for the replica identity. */
+        /**
+         * Use the VDC UUID and local LAN ID together for the replica identity.
+         *
+         * @param array $row Cloud LAN row with its VDC UUID and local LAN number.
+         * @return string|null VDC UUID and local LAN number, or null for invalid identity.
+         */
         protected function replicaKey(array $row): ?string
         {
             $cloud = $row['cloud_id'];
@@ -21,13 +39,24 @@ namespace BR\IonosCloud\Collector {
             return $cloud . '/' . $lan;
         }
 
-        /** Preserve uncertain LAN memberships with the native Base null marker. */
+        /**
+         * Preserve uncertain LAN memberships with the native Base null marker.
+         *
+         * @param string $sAttCode Native attribute code being written to staging.
+         * @return bool True for cross-connect membership and attributes handled by the parent.
+         */
         public function AttributeIsNullified($sAttCode): bool
         {
             return $sAttCode === 'cross_connect_id' || parent::AttributeIsNullified($sAttCode);
         }
 
-        /** A sequence without a PCC source leaves LAN membership outside its managed attributes. */
+        /**
+         * A sequence without a PCC source leaves LAN membership outside its managed attributes.
+         *
+         * @param array $aPlaceHolders Configured replacements for native source definition placeholders.
+         * @return string Source definition JSON for the active LAN synchronization attributes.
+         * @throws \JsonException If the native source definition cannot be decoded or encoded.
+         */
         public function GetSynchroDataSourceDefinition($aPlaceHolders = []): string
         {
             $json = parent::GetSynchroDataSourceDefinition($aPlaceHolders);
@@ -36,11 +65,21 @@ namespace BR\IonosCloud\Collector {
             }
             $definition = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
             $definition['attribute_list'] = array_values(array_filter($definition['attribute_list'],
+                /**
+                 * Exclude cross-connect membership from the native LAN attributes.
+                 *
+                 * @param array $attr Attribute entry in the native source definition.
+                 * @return bool True for an attribute that remains managed when PCC synchronization is disabled.
+                 */
                 static fn (array $attr): bool => $attr['attcode'] !== 'cross_connect_id'));
             return json_encode($definition, JSON_THROW_ON_ERROR);
         }
 
-        /** Locate the source template independently of the PHP namespace. */
+        /**
+         * Locate the source template independently of the PHP namespace.
+         *
+         * @return string Path to the LAN source definition.
+         */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             return dirname(__DIR__) . '/json/LanCollector.json';
@@ -49,7 +88,15 @@ namespace BR\IonosCloud\Collector {
 }
 
 namespace {
-    /** Base 1.5.1 uses get_class() literally for native CSV file names and glob patterns. */
+    /**
+     * Combodo Base entry point for Cloud LANs.
+     *
+     * Responsibilities:
+     *  - Expose the LAN synchronization implementation under the configured launch name.
+     *
+     * Notes:
+     *  - Combodo Base uses this global class name when naming CSV files.
+     */
     final class BRIonosLanCollector extends \BR\IonosCloud\Collector\LanCollectorBase
     {
     }

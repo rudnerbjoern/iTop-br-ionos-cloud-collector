@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Resolve a provider resource's owning VDC within its configured provider and organization.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -9,7 +16,15 @@ use RuntimeException;
 
 require_once __DIR__ . '/InventorySyncCollector.php';
 
-/** Resolve a provider resource's owning VDC within its configured provider and organization. */
+/**
+ * Parent Cloud resolution for VDC-scoped collectors.
+ *
+ * Responsibilities:
+ *  - Replace a child's VDC UUID with its owning Cloud reference before CSV upload.
+ *
+ * Notes:
+ *  - Parent resolution runs after the VDC source and uses the configured organization and provider.
+ */
 abstract class CloudChildCollector extends InventorySyncCollector
 {
     /** @var array<class-string,Closure(string):int> Resolve a parent VDC UUID after the Cloud source has synchronized. */
@@ -25,8 +40,10 @@ abstract class CloudChildCollector extends InventorySyncCollector
      * Accept all child rows in the selected VDCs or a configuration-only context.
      *
      * @param list<array<string,string|int|null>> $rows Source rows with the parent Cloud's IONOS UUID.
+     * @param string $sourceName Full name of the native synchronization source.
      * @param Closure(string):int $resolveCloud Look up one VDC in the configured provider and customer.
      * @param string|null $error Coverage error that blocks native execution of this source.
+     * @return void
      */
     public static function setContext(array $rows, string $sourceName, Closure $resolveCloud, ?string $error = null): void
     {
@@ -34,7 +51,11 @@ abstract class CloudChildCollector extends InventorySyncCollector
         self::$resolvers[static::class] = $resolveCloud;
     }
 
-    /** Use the native Base lookup pass after the VDC source has created or updated the parents. */
+    /**
+     * Use the native Base lookup pass after the VDC source has created or updated the parents.
+     *
+     * @return bool Always true so the Base runs parent resolution before upload.
+     */
     protected function MustProcessBeforeSynchro(): bool
     {
         return true;
@@ -45,6 +66,8 @@ abstract class CloudChildCollector extends InventorySyncCollector
      *
      * @param array $aLineData Ordered cells in the raw Base CSV chunk.
      * @param int $iLineIndex Zero for the header of each chunk.
+     * @return void
+     * @throws \RuntimeException The CSV omits the parent column or the provider UUID cannot be resolved to a Cloud.
      */
     protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
     {
@@ -61,11 +84,5 @@ abstract class CloudChildCollector extends InventorySyncCollector
             throw new RuntimeException('Invalid VDC UUID in the Cloud child import.');
         }
         $aLineData[$this->cloudColumn] = $this->clouds[$uuid] ??= (self::$resolvers[static::class])($uuid);
-    }
-
-    /** Apply native disappearance rules even when the complete child inventory is empty. */
-    protected function hasRowsToSynchronize(array $rows): bool
-    {
-        return true;
     }
 }

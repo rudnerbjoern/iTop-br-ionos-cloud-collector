@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Resolve the NIC source and its per-family host and assignment sources in dependency order.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -11,7 +18,16 @@ require_once __DIR__ . '/CheckedTargetRead.php';
 require_once __DIR__ . '/TeemIpHostQueries.php';
 require_once __DIR__ . '/VmInventory.php';
 
-/** Resolve the NIC source and its per-family host and assignment sources in dependency order. */
+/**
+ * Interface, host and assignment preparation for the VM network inventory.
+ *
+ * Responsibilities:
+ *  - Prepare interface placement and address observations for each address family.
+ *  - Build native interface-to-address link rows from the verified observations.
+ *
+ * Notes:
+ *  - Native link endpoints use MAC and IP. Their replica identity uses the NIC UUID and canonical IP.
+ */
 final class NicSync
 {
     private ?array $placed = null;
@@ -19,8 +35,16 @@ final class NicSync
     private array $linkSourceIds = [];
 
     /**
+     * Bind a single run's NIC observations, native lookup scope and enabled address families.
+     *
+     * @param CheckedTargetRead $read Validated native iTop query reader.
      * @param array|null $observations A complete NIC placement inventory, or null when it could not be established.
+     * @param string|null $inventoryError Optional diagnostic for unavailable interface observations.
+     * @param int $org Native organization ID of the customer that owns the cloud resources.
+     * @param int $provider Native organization ID of the IONOS provider.
+     * @param int $ipOrg Native organization ID that owns the TeemIP addresses.
      * @param array<int,bool> $nativeLinks Enabled TeemIP assignment sources by family.
+     * @return void
      */
     public function __construct(
         private readonly CheckedTargetRead $read,
@@ -33,12 +57,25 @@ final class NicSync
     ) {
     }
 
+    /**
+     * Record the native source that owns the family's interface-to-address replicas.
+     *
+     * @param int $family IP address family, either 4 or 6.
+     * @param int $id Native synchronization source ID for interface address links in this family.
+     * @return void
+     */
     public function setLinkSourceId(int $family, int $id): void
     {
         $this->linkSourceIds[$family] = $id;
     }
 
-    /** Verify all placements and the source's native replica bindings before staging the first NIC. */
+    /**
+     * Verify all placements and the source's native replica bindings before staging the first NIC.
+     *
+     * @param int $sourceId Native interface source ID, or zero before the source exists.
+     * @param bool $useIpam Whether addresses are managed through native TeemIP links.
+     * @return list<array>|null Verified LogicalInterface rows, or null when native placement or provider observations are incomplete.
+     */
     public function placementRows(int $sourceId, bool $useIpam = false): ?array
     {
         if ($this->observations === null) {
@@ -96,15 +133,31 @@ final class NicSync
         }
     }
 
-    /** Read this NIC source's live destination bindings without inferring the staging key from a manual interface. */
+    /**
+     * Read this NIC source's live destination bindings without inferring the staging key from a manual interface.
+     *
+     * @param int $sourceId Native interface source ID, or zero before the source exists.
+     * @return array<string,int> Native interface IDs indexed by the provider UUID recorded on the bound interface.
+     * @throws \RuntimeException If a stored replica resolves to a stale, conflicting or unverifiable interface.
+     */
     private function priorInterfaces(int $sourceId): array
     {
-        if ($this->observations === []) {
+        if ($sourceId === 0 || $this->observations === []) {
             return [];
         }
         $replicas = $this->read->objects('SynchroReplica', "SELECT SynchroReplica WHERE sync_source_id = $sourceId"
             . " AND dest_class = 'LogicalInterface' AND dest_id > 0", ['dest_id']);
-        $destinations = array_map(static fn (array $row): int => CheckedTargetRead::id($row['dest_id']), $replicas);
+        $destinations = array_map(
+            /**
+             * Validate the LogicalInterface destination recorded on a native replica.
+             *
+             * @param array<string,mixed> $row Verified replica fields from the NIC source.
+             * @return int Positive native interface ID.
+             * @throws \RuntimeException If the destination ID is invalid.
+             */
+            static fn (array $row): int => CheckedTargetRead::id($row['dest_id']),
+            $replicas
+        );
         $prior = [];
         foreach (array_chunk($destinations, 100) as $chunk) {
             $ids = implode(',', $chunk);
@@ -124,6 +177,12 @@ final class NicSync
         return $prior;
     }
 
+    /**
+     * Build the OQL query for a provider interface in the configured customer and provider.
+     *
+     * @param string $providerId IONOS UUID of the virtual interface.
+     * @return string OQL selecting LogicalInterface in the configured Cloud ownership scope.
+     */
     private function interfaceQuery(string $providerId): string
     {
         return 'SELECT LogicalInterface AS nic JOIN VirtualMachine AS vm ON nic.virtualmachine_id = vm.id'
@@ -132,7 +191,28 @@ final class NicSync
             . " AND nic.provider_resource_id = '$providerId'";
     }
 
-    /** Provide NIC hosts to the shared TeemIP source only when the entire family's preparation is known. */
+    /**
+     * Whether the enabled NIC consumer established every host placement in this family.
+     *
+     * @param int $family IP address family, either 4 or 6.
+     * @return bool True if this family is disabled or all required NIC placements are verified.
+     */
+    public function hostCoverageComplete(int $family): bool
+    {
+        if (!$this->nativeLinks[$family]) {
+            return true;
+        }
+        $addresses = $this->addresses($family);
+        return $addresses !== null && array_column($addresses, 'reason') === [];
+    }
+
+    /**
+     * Provide NIC hosts to the shared TeemIP source only when the entire family's preparation is known.
+     *
+     * @param int $family IP address family, either 4 or 6.
+     * @param array<int,string> $otherHosts Scoped host keys requested by other network sources.
+     * @return array<string,int> Native subnet IDs keyed by scope and IP. An unavailable or disabled family contributes no rows.
+     */
     public function hostRows(int $family, array $otherHosts): array
     {
         if (!$this->nativeLinks[$family]) {
@@ -182,7 +262,15 @@ final class NicSync
         }
     }
 
-    /** Recheck a shared NAT, NLB or VPN request before allowing a NIC to create the same host. */
+    /**
+     * Recheck a shared NAT, NLB or VPN request before allowing a NIC to create the same host.
+     *
+     * @param int $family IP address family, either 4 or 6.
+     * @param string $scope Public address space or the VDC UUID for a private host.
+     * @param string $ip Canonical host address from the provider observation.
+     * @return int Verified subnet ID, zero for valid subnetless IPv4, or -1 for an unresolved placement.
+     * @throws \RuntimeException If the private Cloud UUID is invalid or the required lookup cannot be verified.
+     */
     private function pendingSubnet(int $family, string $scope, string $ip): int
     {
         $private = $scope !== 'public';
@@ -198,7 +286,12 @@ final class NicSync
         return $resolved['subnet_id'] ?? -1;
     }
 
-    /** Check all observed assignments for this family before supplying any rows to an affected source. */
+    /**
+     * Check all observed assignments for this family before supplying any rows to an affected source.
+     *
+     * @param int $family IP address family, either 4 or 6.
+     * @return list<array>|null Verified assignments and unresolved placement reasons, or null when family coverage cannot be established.
+     */
     private function addresses(int $family): ?array
     {
         if (array_key_exists($family, $this->addressPlans)) {
@@ -245,6 +338,14 @@ final class NicSync
         }
     }
 
+    /**
+     * Log the failed NIC address placement together with any previous verified assignment.
+     *
+     * @param int $family IP address family, either 4 or 6.
+     * @param array<string,mixed> $row NIC UUID, canonical address and reason for withholding its assignment.
+     * @return void
+     * @throws \RuntimeException If the previous native assignment cannot be verified for the diagnostic.
+     */
     private function reportUnresolved(int $family, array $row): void
     {
         $prior = $this->priorLinks($family, $row['nic'], $row['address']);
@@ -252,7 +353,16 @@ final class NicSync
             . ($prior === [] ? 'none' : implode(', ', $prior)) . '.');
     }
 
-    /** Resolve a shared host placement. Zero denotes a verified IPv4 address without a subnet. */
+    /**
+     * Resolve a shared host placement. Zero denotes a verified IPv4 address without a subnet.
+     *
+     * @param int $family IP address family, either 4 or 6.
+     * @param int $cloud Native iTop ID of the owning Cloud.
+     * @param string $ip Canonical host address from the provider observation.
+     * @param bool $private True for the VDC's private address space, false for public addressing.
+     * @return array{host_exists:bool,subnet_id:int}|array{reason:string} Placement with host_exists and subnet_id, or a reason identifying a placement conflict.
+     * @throws \RuntimeException If the native host or subnet query result cannot be verified.
+     */
     public function resolveHost(int $family, int $cloud, string $ip, bool $private): array
     {
         [$hostQuery, $subnetQuery] = TeemIpHostQueries::forHost($this->ipOrg, $cloud, $ip, $private);
@@ -283,10 +393,21 @@ final class NicSync
         return ['host_exists' => $hosts !== [], 'subnet_id' => array_key_first($subnets) ?? 0];
     }
 
-    /** Identify previous verified pairs only through this family's native replicas. */
+    /**
+     * Identify previous verified pairs only through this family's native replicas.
+     *
+     * @param int $family IP address family, either 4 or 6.
+     * @param string $providerNicId Provider UUID of the VM interface whose existing links are inspected.
+     * @param string $ip Canonical host address from the provider observation.
+     * @return array<int,string> Descriptions of verified previous assignments indexed by native link ID.
+     * @throws \RuntimeException If a native link or its replica cannot be verified.
+     */
     private function priorLinks(int $family, string $providerNicId, string $ip): array
     {
-        $source = $this->linkSourceIds[$family];
+        $source = $this->linkSourceIds[$family] ?? 0;
+        if ($source === 0) {
+            return [];
+        }
         $links = $this->read->objects('lnkIPInterfaceToIPAddress',
             'SELECT lnkIPInterfaceToIPAddress WHERE ipinterface_id IN (' . $this->interfaceQuery($providerNicId) . ')',
             ['ipaddress_ip', 'ipaddress_id']);
@@ -318,7 +439,12 @@ final class NicSync
         return $result;
     }
 
-    /** Format a canonical host for TeemIP, which stores IPv6 friendly names in hexadecimal notation. */
+    /**
+     * Format a canonical host for TeemIP, which stores IPv6 friendly names in hexadecimal notation.
+     *
+     * @param string $address Canonical IP literal to format for iTop.
+     * @return string TeemIP host literal, with a dotted IPv4 tail in an IPv6 address converted to hexadecimal.
+     */
     public static function hostText(string $address): string
     {
         if (!str_contains($address, ':') || !str_contains($address, '.')) {
@@ -330,7 +456,12 @@ final class NicSync
         return $start . dechex($suffix['high']) . ':' . dechex($suffix['low']);
     }
 
-    /** Stage provider values. iTop reconciles both external keys with its native link source. */
+    /**
+     * Stage provider values. iTop reconciles both external keys with its native link source.
+     *
+     * @param int $family IP address family, either 4 or 6.
+     * @return list<array{primary_key:string,ipinterface_id:string,ipaddress_id:string}>|null Native MAC and IP assignment rows, or null when the family's plan or a required MAC is missing.
+     */
     public function linkRows(int $family): ?array
     {
         $addresses = $this->addressPlans[$family] ?? null;

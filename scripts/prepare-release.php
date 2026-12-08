@@ -1,12 +1,24 @@
 <?php
 
-/** Prepare a collector release and run the native checks. */
+/**
+ * Prepare a collector release and run the native checks.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/release-version.php';
 
-/** Validate a strictly increasing release version before changing the local version file. */
+/**
+ * Validate the release transition before updating the version file.
+ *
+ * @param string $current Current X.Y.Z release version.
+ * @param string $next Proposed X.Y.Z release version.
+ * @return string Validated new version.
+ * @throws RuntimeException If either version has invalid syntax or the new version is not strictly greater.
+ */
 function nextReleaseVersion(string $current, string $next): string
 {
     validateVersion($current);

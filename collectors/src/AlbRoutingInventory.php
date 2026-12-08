@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Map application listeners, ordered HTTP actions and independent target memberships from one snapshot.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -10,13 +17,28 @@ require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/SourceInventory.php';
 require_once __DIR__ . '/VmInventory.php';
 
-/** Map application listeners, ordered HTTP actions and independent target memberships from one snapshot. */
+/**
+ * Map application listeners, ordered HTTP actions and independent target memberships from one snapshot.
+ *
+ * Responsibilities:
+ *  - Project forwarding rules, ordered HTTP actions and target memberships from their observed parents.
+ *
+ * Notes:
+ *  - Rule order and mutable member settings are separate from replica identity.
+ */
 final class AlbRoutingInventory
 {
     /** Nested forwarding rule collection in the Compute API. */
     public const RULES = '/datacenters/{datacenterId}/applicationloadbalancers/{applicationLoadBalancerId}/forwardingrules';
 
-    /** Validate every balancer's rule pages before allowing native rule expiry. */
+    /**
+     * Validate every balancer's rule pages before allowing native rule expiry.
+     *
+     * @param array $report Inventory report with resource observations and per-scope coverage.
+     * @param array $balancers Application load balancers with their VDC and configured listener addresses.
+     * @return list<array> Forwarding rule rows carrying their embedded HTTP actions.
+     * @throws \RuntimeException A balancer's rule list is incomplete or a forwarding rule has an invalid or repeated identity or endpoint.
+     */
     public static function rules(array $report, array $balancers): array
     {
         $parents = [];
@@ -50,7 +72,14 @@ final class AlbRoutingInventory
         return array_values($rows);
     }
 
-    /** Return the ordered, named actions independently of their position and target assignment. */
+    /**
+     * Return the ordered, named actions independently of their position and target assignment.
+     *
+     * @param array $rules Validated forwarding rules with their nested HTTP actions.
+     * @param array $groups Target group rows with the reported member lists.
+     * @return list<array> Ordered action rows with their forwarding rule parent and optional target group.
+     * @throws \RuntimeException An HTTP action list, action identity, action-specific value or referenced group is invalid.
+     */
     public static function httpRules(array $rules, array $groups): array
     {
         $knownGroups = array_fill_keys(array_column($groups, 'provider_resource_id'), true);
@@ -98,7 +127,14 @@ final class AlbRoutingInventory
         return $rows;
     }
 
-    /** Preserve each reported match expression as a readable line and retain its typed operands. */
+    /**
+     * Preserve each reported match expression as a readable line and retain its typed operands.
+     *
+     * @param array $action Provider HTTP action containing the optional condition list.
+     * @param string $key HTTP rule replica key included in condition errors.
+     * @return string|null Newline-separated conditions, an empty string for an empty list, or null if omitted.
+     * @throws \RuntimeException The conditions are malformed or contain unsupported operands.
+     */
     private static function conditions(array $action, string $key): ?string
     {
         if (!array_key_exists('conditions', $action)) {
@@ -129,7 +165,17 @@ final class AlbRoutingInventory
         return implode("\n", $lines);
     }
 
-    /** Validate all target lists and retain the referring backend scopes needed for TeemIP placement. */
+    /**
+     * Validate all target lists and retain the referring backend scopes needed for TeemIP placement.
+     *
+     * @param array $groups Target group rows with the reported member lists.
+     * @param array $httpRules Projected HTTP actions, including their forwarding rule and target group references.
+     * @param array $balancers Validated load balancers from the compute inventory.
+     * @param bool $ipam Whether to use TeemIP address references in place of literal addresses.
+     * @param bool $ipv6 Whether the installed TeemIP profile supports IPv6 hosts.
+     * @return list<array> Member source rows with endpoint identity and placement evidence.
+     * @throws \RuntimeException Group membership is malformed, refers to an unknown balancer or repeats an endpoint.
+     */
     public static function members(array $groups, array $httpRules, array $balancers, bool $ipam, bool $ipv6): array
     {
         $networks = [];
@@ -192,7 +238,12 @@ final class AlbRoutingInventory
         return array_values($rows);
     }
 
-    /** Return deduplicated creation requests for the existing shared IPAM sources. */
+    /**
+     * Return deduplicated creation requests for the existing shared IPAM sources.
+     *
+     * @param array $members Projected target group member rows.
+     * @return list<array{scope:string,ip:string}> Unique host requests for members with a known placement scope.
+     */
     public static function memberHosts(array $members): array
     {
         $hosts = [];
@@ -207,21 +258,36 @@ final class AlbRoutingInventory
         return array_values($hosts);
     }
 
-    /** Accept host literals only and canonicalize IPv4 and IPv6 before composing replica keys. */
+    /**
+     * Accept host literals only and canonicalize IPv4 and IPv6 before composing replica keys.
+     *
+     * @param mixed $value Reported endpoint address, expected to be a host literal.
+     * @return string|null Canonical address, or null for an invalid literal or a network prefix.
+     */
     private static function host(mixed $value): ?string
     {
         $parsed = IpFacts::parse($value);
         return $parsed !== null && $parsed['prefix'] === null ? $parsed['address'] : null;
     }
 
-    /** Validate names before passing them to native iTop string and reconciliation fields. */
+    /**
+     * Validate names before passing them to native iTop string and reconciliation fields.
+     *
+     * @param mixed $value Reported name of a listener or HTTP action.
+     * @return bool True if the name can be used as a native reconciliation value.
+     */
     private static function validName(mixed $value): bool
     {
         return is_string($value) && trim($value) !== '' && $value !== '<NULL>' && mb_strlen($value) <= 255
             && !preg_match('/[\x00-\x1f\x7f]/', $value);
     }
 
-    /** Check the range of a listener or backend service port. */
+    /**
+     * Check the range of a listener or backend service port.
+     *
+     * @param mixed $value Reported TCP service port.
+     * @return bool True for an integer in the inclusive range 1 through 65535.
+     */
     private static function validPort(mixed $value): bool
     {
         return is_int($value) && $value >= 1 && $value <= 65535;

@@ -1,12 +1,27 @@
 <?php
 
+/**
+ * Project regional MongoDB v2 clusters into the shared managed-service inventory.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
 require_once __DIR__ . '/DatabaseClusterInventory.php';
 
-/** Project regional MongoDB v2 clusters into the shared managed-service inventory. */
+/**
+ * Project regional MongoDB v2 clusters into the shared managed-service inventory.
+ *
+ * Responsibilities:
+ *  - Project MongoDB service endpoints and derive instance counts from the reported topology.
+ *
+ * Notes:
+ *  - Sharded Enterprise clusters report replicas per shard.
+ */
 final class MongoDbInventory extends DatabaseClusterInventory
 {
     public const PRODUCTS = ['dbaas/mongo' => 2];
@@ -14,7 +29,15 @@ final class MongoDbInventory extends DatabaseClusterInventory
     protected const V2_MAX_INSTANCES = 45;
     protected const V2_ADDRESS = 'serviceAddress';
 
-    /** Keep the initial database name, instance topology and unambiguous endpoints. */
+    /**
+     * Keep the initial database name, instance topology and unambiguous endpoints.
+     *
+     * @param string $id Provider resource identifier from the current observation.
+     * @param array<string,mixed> $properties Observed provider resource properties.
+     * @param array<string,mixed> $metadata Observed provider resource metadata.
+     * @param int $generation API generation used to project the cluster.
+     * @return array{id:string,attributes:array,ipFacts:list<array>} Cluster ID, allowed attributes and observed instance address facts.
+     */
     public static function project(string $id, array $properties, array $metadata, int $generation): array
     {
         $count = self::totalInstances($properties);
@@ -55,7 +78,12 @@ final class MongoDbInventory extends DatabaseClusterInventory
         return $row;
     }
 
-    /** Business reports a total; sharded Enterprise reports replicas per shard. */
+    /**
+     * Business reports a total; sharded Enterprise reports replicas per shard.
+     *
+     * @param array<string,mixed> $properties Observed provider resource properties.
+     * @return int|false|null Total count, false for an invalid replica count, or null if the topology does not establish a total.
+     */
     private static function totalInstances(array $properties): int|false|null
     {
         $edition = $properties['edition'] ?? null;

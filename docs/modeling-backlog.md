@@ -11,7 +11,7 @@
 - **Gateways and load balancers.** NAT includes public addresses, LAN attachments and LAN-side addresses. Network load balancers include listener and backend LANs, address assignments, forwarding rules and weighted target endpoints. Application load balancers include HTTP and HTTPS listeners, ordered HTTP rules and reusable target groups with weighted members. IPsec and WireGuard use separate concrete classes and native sources. Both have public endpoints and LAN attachments. WireGuard also has interface addresses.
 - **TeemIP.** With the optional bridge, the network sources share IPv4 hosts and, when available, IPv6 hosts. Without the bridge, the supported gateway and load balancer address fields hold their literal values.
 
-The [synchronization entry point](../collectors/main.php), [launch sequence](../collectors/params.distrib.xml) and [target configuration](../README.md#itop-target-and-synchronization) identify the active imports. `--configure_only` prepares the shared sources. VDC-specific allocation sources are initialized when the default import observes the VDC. The wider [read plan](../collectors/resources.json) supplies the standalone inventory report. The [synchronization selection](../collectors/src/Run.php) selects only the collection paths used by the active imports.
+The [synchronization entry point](../collectors/main.php), [launch sequence](../collectors/params.distrib.xml) and [target configuration](../README.md#itop-target-and-synchronization) identify the active imports. Source creation and configuration follow [SYNC-1](#sync-1--create-synchronization-data-sources-on-first-use). The wider [read plan](../collectors/resources.json) supplies the standalone inventory report. The [synchronization selection](../collectors/src/Run.php) selects only the collection paths used by the active imports.
 
 ## Existing architecture and VM implementation
 
@@ -118,6 +118,26 @@ Run the [installed volume fixture](../tests/volume-import.php) through `tests/In
 ## Next modeling deliveries
 
 The following items describe open work. Their IDs and acceptance examples can be used in implementation issues. A read operation establishes source coverage. Check the [resource catalog](resource-catalog.md), [projected inventory attributes](../collectors/src/Inventory.php) and [iTop mapping analysis](design.md) before implementing an item.
+
+### SYNC-1 · Create synchronization data sources on first use
+
+**Implemented in the shared collector lifecycle.** Every current and future component uses the same first-use rule for CI, relationship, catalog and shared IPAM sources. Each source scoped to a parent qualifies independently. A new component inherits this rule when its collector is added to the [launch sequence](../collectors/params.distrib.xml). Use the current run's IONOS inventory and the matching source definition in iTop. Keep the existing product selection, module checks, launch order and explicit `<enable>no</enable>` exclusions. No additional feature switches or local list of previously used sources are required.
+
+| Inventory for an eligible source       | Source absent in iTop                                    | Source already exists in iTop                                                                                                                  |
+| -------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Complete, with importable rows         | Let the Base create the source and synchronize the rows. | Reuse the same source and synchronize.                                                                                                         |
+| Complete, authoritatively empty        | Skip creation.                                           | Keep the source and submit the empty full load on subsequent complete runs so its native withdrawal policy and replica expiry can take effect. |
+| Incomplete, inaccessible or unresolved | Defer creation and report the affected scope.            | Preserve the source and its replicas. Skip synchronization for that scope and continue independent imports.                                    |
+
+The collector never deletes a source. Operators may delete an empty source in iTop. Deletion removes its synchronization history and leaves its CIs in the CMDB. Subsequent empty runs leave the source absent. Fresh importable rows trigger creation again. In `--configure_only`, update existing eligible definitions through the Base and defer first creation to a regular inventory run. [Source creation decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#sync-source-first-use)
+
+**Acceptance on Bare and Bridge.**
+
+1. Check every source in the launch sequence in each applicable profile, including sources created dynamically per parent. With a complete inventory, compare the actual source names and scopes in iTop with those required by the importable rows. Repeat the run and verify the same source IDs. Extend this check whenever a new collector is registered.
+2. For each eligible source, cover first use, complete empty loads, incomplete coverage and manual source deletion. Verify the configured withdrawal policy after the full-load interval, including retention where applicable. Independent sources must continue after a partial read. After manual deletion, verify that surviving CIs remain, the source history is gone, and only fresh importable rows can recreate the source. Repeat the empty run with `--configure_only`.
+3. Exercise shared and parent-specific sources explicitly. Multiple consumers of the same address family reuse one IPAM source. Data from one parent creates only that parent's source. Verify that enabling a component alone creates no sources for unused addresses, child objects or links.
+
+The [installed lifecycle fixture](../tests/source-lifecycle.php) exercises the distributed launch sequence on Bare and Bridge. It checks the exact source set for a VDC and LAN inventory, first use of VMs and storage, independent ALB target groups, shared IPv4 addresses and manual source deletion. The [shared fixture runner](../tests/vdc-sync.php) also checks source identities across component runs and verifies that each newly created source has a native replica after a successful import.
 
 ### DB-1 · Managed database services
 

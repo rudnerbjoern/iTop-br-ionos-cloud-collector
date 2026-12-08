@@ -1,18 +1,37 @@
 <?php
 
+/**
+ * Check the complete collection of one VDC child resource for every observed parent.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
 use RuntimeException;
 
-/** Check the complete collection of one VDC child resource for every observed parent. */
+/**
+ * Check the complete collection of one VDC child resource for every observed parent.
+ *
+ * Responsibilities:
+ *  - Verify and gather the requested child collection for every observed VDC.
+ *
+ * Notes:
+ *  - An incomplete parent scope prevents that collection from being treated as a full load.
+ */
 final class VdcChildScopes
 {
     /**
+     * Index complete child resource lists by the VDC that owns each collection.
+     *
      * @param array<string,mixed> $report Synchronization inventory from the compute endpoint.
      * @param list<array> $vdcs Validated parent rows.
+     * @param string $resource Compute child collection name below the datacenter route.
      * @return array<string,list<array>> Child items keyed by their owning VDC's provider ID.
+     * @throws RuntimeException If a parent, scope, path or child list is missing, duplicated or inconsistent.
      */
     public static function items(array $report, array $vdcs, string $resource): array
     {

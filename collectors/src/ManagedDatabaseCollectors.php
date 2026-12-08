@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Project one managed service, its logical engine and its reported database.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
@@ -12,14 +19,30 @@ namespace BR\IonosCloud\Collector {
     require_once __DIR__ . '/VmInventory.php';
     require_once __DIR__ . '/NicSync.php';
 
-    /** Project one managed service, its logical engine and its reported database. */
+    /**
+     * Engine-specific source configuration for managed database inventories.
+     *
+     * Responsibilities:
+     *  - Bind each engine's observed services, hosted servers and supported database names to their sources.
+     *
+     * Notes:
+     *  - The address organization and installed bridge determine which endpoint reference can be submitted.
+     */
     abstract class ManagedDatabaseSources
     {
         protected const COLLECTORS = [];
 
         /**
+         * Bind the observed services, hosted engines and database names to this engine's enabled sources.
+         *
          * @param list<array> $services Validated cluster observations for this engine.
-         * @param array<string,string> $enabled Active launch sequence for optional network properties.
+         * @param string $scope Organization and provider scope appended to native source names.
+         * @param int $org Native organization ID of the customer that owns the cloud resources.
+         * @param int $provider Native organization ID of the IONOS provider.
+         * @param bool $ipam True when the target uses TeemIP address references, false for literal addresses.
+         * @param int $ipOrg Native organization ID that owns the TeemIP addresses.
+         * @param array<string,string> $enabled Configured launch flags indexed by collector name.
+         * @return void
          */
         public static function setContext(array $services, string $scope, int $org, int $provider, bool $ipam, int $ipOrg, array $enabled): void
         {
@@ -56,17 +79,36 @@ namespace BR\IonosCloud\Collector {
             foreach (static::COLLECTORS as $label => $class) {
                 $name = 'IONOS ' . static::ENGINE . " $label - $scope";
                 $class::configure($rows[$label], $name, $org, $provider, $ipam, $ipOrg);
+                if ($label === 'databases' && $services !== []) {
+                    // A cluster may omit its provisioned database name. Only positive schema observations are usable.
+                    $class::withholdEmptyLoad();
+                }
             }
         }
 
-        /** Report an unavailable optional reference while preserving the other observed attributes. */
+        /**
+         * Report an unavailable optional reference while preserving the other observed attributes.
+         *
+         * @param string $engine Database engine name reported for the cluster.
+         * @param string $key Replica key identifying the affected observation.
+         * @param string $reason Reason the observed reference could not be used.
+         * @return void
+         */
         public static function reportReference(string $engine, string $key, string $reason): void
         {
             SourceFailures::report("IONOS $engine $key: $reason");
         }
     }
 
-    /** Register the MariaDB sources for one customer and provider. */
+    /**
+     * Register the MariaDB sources for one customer and provider.
+     *
+     * Responsibilities:
+     *  - Bind MariaDB inventory to its service and DBServer collectors and its schema collector.
+     *
+     * Notes:
+     *  - The schema source receives the database name observed on its MariaDB cluster.
+     */
     final class MariaDbSources extends ManagedDatabaseSources
     {
         public const ENGINE = 'MariaDB';
@@ -77,7 +119,15 @@ namespace BR\IonosCloud\Collector {
         ];
     }
 
-    /** Register the PostgreSQL sources for one customer and provider. */
+    /**
+     * Register the PostgreSQL sources for one customer and provider.
+     *
+     * Responsibilities:
+     *  - Bind PostgreSQL inventory to its service and DBServer collectors and its schema collector.
+     *
+     * Notes:
+     *  - The schema source receives the database name observed on its PostgreSQL cluster.
+     */
     final class PostgreSqlSources extends ManagedDatabaseSources
     {
         public const ENGINE = 'PostgreSQL';
@@ -88,7 +138,15 @@ namespace BR\IonosCloud\Collector {
         ];
     }
 
-    /** Register the MongoDB sources for one customer and provider. */
+    /**
+     * Register the MongoDB sources for one customer and provider.
+     *
+     * Responsibilities:
+     *  - Bind MongoDB inventory to its service and DBServer collectors and its schema collector.
+     *
+     * Notes:
+     *  - The schema source receives the database name observed on its MongoDB cluster.
+     */
     final class MongoDbSources extends ManagedDatabaseSources
     {
         public const ENGINE = 'MongoDB';
@@ -99,7 +157,15 @@ namespace BR\IonosCloud\Collector {
         ];
     }
 
-    /** Register the Valkey sources for one customer and provider. */
+    /**
+     * Register the Valkey sources for one customer and provider.
+     *
+     * Responsibilities:
+     *  - Bind Valkey inventory to its service and DBServer collectors.
+     *
+     * Notes:
+     *  - Valkey uses service and server sources only.
+     */
     final class ValkeySources extends ManagedDatabaseSources
     {
         public const ENGINE = 'Valkey';
@@ -109,7 +175,15 @@ namespace BR\IonosCloud\Collector {
         ];
     }
 
-    /** Resolve composite parent references after their prerequisite native sources have run. */
+    /**
+     * Resolve composite parent references after their prerequisite native sources have run.
+     *
+     * Responsibilities:
+     *  - Select the installed source definition and resolve each row's prerequisite references.
+     *
+     * Notes:
+     *  - Composite parents can be resolved during synchronization after their own sources have run.
+     */
     abstract class ManagedDatabaseCollector extends InventorySyncCollector
     {
         protected const DEFINITION = '';
@@ -122,7 +196,17 @@ namespace BR\IonosCloud\Collector {
         /** @var array<string,int> Scoped parent IDs resolved in this synchronization pass. */
         protected array $parents = [];
 
-        /** Bind the source rows and the configured ownership of services and IP addresses. */
+        /**
+         * Bind the source rows and the configured ownership of services and IP addresses.
+         *
+         * @param list<array<string,mixed>> $rows Validated synchronization rows for this source.
+         * @param string $name Scoped native synchronization source name.
+         * @param int $org Native organization ID of the customer that owns the cloud resources.
+         * @param int $provider Native organization ID of the IONOS provider.
+         * @param bool $ipam True when the target uses TeemIP address references, false for literal addresses.
+         * @param int $ipOrg Native organization ID that owns the TeemIP addresses.
+         * @return void
+         */
         public static function configure(array $rows, string $name, int $org, int $provider, bool $ipam, int $ipOrg): void
         {
             self::$org = $org;
@@ -132,26 +216,46 @@ namespace BR\IonosCloud\Collector {
             parent::setSnapshot($rows, $name);
         }
 
-        /** Select the installed connection address representation for this source. */
+        /**
+         * Select the installed connection address representation for this source.
+         *
+         * @return string Path to the packaged native source definition.
+         */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             $variant = $this instanceof ManagedDatabaseServiceCollector && self::$ipam ? 'TeemIp' : '';
             return dirname(__DIR__) . '/json/' . static::DEFINITION . $variant . '.json';
         }
 
-        /** Only the synchronization phase can resolve parents from preceding sources. */
+        /**
+         * Only the synchronization phase can resolve parents from preceding sources.
+         *
+         * @return bool True to process CSV references before native synchronization.
+         */
         protected function MustProcessBeforeSynchro(): bool
         {
             return true;
         }
 
-        /** Discard parent IDs before processing this run's Base CSV files. */
+        /**
+         * Discard parent IDs before processing this run's Base CSV files.
+         *
+         * @return void
+         */
         protected function InitProcessBeforeSynchro(): void
         {
             $this->parents = [];
         }
 
-        /** Translate scoped references in the Base CSV and defer only the affected rows on failure. */
+        /**
+         * Translate scoped references in the Base CSV and defer only the affected rows on failure.
+         *
+         * @param list<mixed> $aLineData Ordered Base CSV header or data cells, updated in place.
+         * @param int $iLineIndex CSV row index. Zero identifies the header.
+         * @return void
+         * @throws \RuntimeException If a required service reference fails and its full load must be stopped.
+         * @throws \IgnoredRowException If a dependent engine or schema row must be deferred.
+         */
         protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
         {
             if ($iLineIndex === 0) {
@@ -174,7 +278,13 @@ namespace BR\IonosCloud\Collector {
             $aLineData = array_values($row);
         }
 
-        /** Resolve exactly one logical host in the configured customer, provider and engine. */
+        /**
+         * Resolve exactly one logical host in the configured customer, provider and engine.
+         *
+         * @param string $id Provider cluster UUID identifying the service.
+         * @return int Positive iTop ID of the managed database service.
+         * @throws \RuntimeException If the cluster UUID is invalid or the scoped service cannot be identified uniquely.
+         */
         protected function serviceId(string $id): int
         {
             if (VmInventory::uuid($id) !== $id) {
@@ -189,35 +299,59 @@ namespace BR\IonosCloud\Collector {
             );
         }
 
-        /** Resolve provider references for one validated source row. */
+        /**
+         * Resolve provider references for one validated source row.
+         *
+         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @return void
+         * @throws \RuntimeException If a required parent or location cannot be reconciled.
+         */
         abstract protected function resolve(array &$row): void;
     }
 
-    /** Import the cluster as a provider-neutral service CI. */
+    /**
+     * Shared native source implementation for managed database service CIs.
+     *
+     * Responsibilities:
+     *  - Stage the service and resolve its location, LAN and endpoint when available.
+     *
+     * Notes:
+     *  - The cluster UUID is its stable replica key. Omitted optional properties preserve earlier observations.
+     */
     abstract class ManagedDatabaseServiceCollector extends ManagedDatabaseCollector
     {
         protected const DEFINITION = 'ManagedDatabaseServiceCollector';
 
-        /** Let the Base execute the native source even when a successful query returns no services. */
-        protected function hasRowsToSynchronize(array $rows): bool
-        {
-            return true;
-        }
-
-        /** Use the immutable cluster UUID in this organization's provider source. */
+        /**
+         * Use the immutable cluster UUID in this organization's provider source.
+         *
+         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @return string|null Canonical cluster UUID, or null for an invalid provider ID.
+         */
         protected function replicaKey(array $row): ?string
         {
             return VmInventory::uuid($row['provider_resource_id']);
         }
 
-        /** Preserve previously observed service properties when the provider omits them. */
+        /**
+         * Preserve previously observed service properties when the provider omits them.
+         *
+         * @param string $sAttCode Native synchronization attribute code to inspect.
+         * @return bool Whether Base should emit its null marker for this attribute.
+         */
         public function AttributeIsNullified($sAttCode): bool
         {
             return in_array($sAttCode, ['dns_name', 'cloud_lan_id', 'address', 'ipaddress_id', 'ionos_database_version', 'ionos_instance_count'], true)
                 || parent::AttributeIsNullified($sAttCode);
         }
 
-        /** Resolve the provider location and the independently observed service network properties. */
+        /**
+         * Resolve the provider location and the independently observed service network properties.
+         *
+         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @return void
+         * @throws \RuntimeException If the provider location code is invalid or fails to resolve uniquely.
+         */
         protected function resolve(array &$row): void
         {
             $code = $row['location_id'];
@@ -231,7 +365,12 @@ namespace BR\IonosCloud\Collector {
             $this->resolveConnection($row);
         }
 
-        /** Keep an unresolved optional LAN or IP from blocking the service and its other attributes. */
+        /**
+         * Keep an unresolved optional LAN or IP from blocking the service and its other attributes.
+         *
+         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @return void
+         */
         private function resolveConnection(array &$row): void
         {
             $reference = $row['cloud_lan_id'];
@@ -280,24 +419,48 @@ namespace BR\IonosCloud\Collector {
         }
     }
 
-    /** Import a single native DBServer hosted by each managed service. */
+    /**
+     * Shared native source implementation for hosted database engines.
+     *
+     * Responsibilities:
+     *  - Stage one hosted DBServer and resolve its service and version-qualified software product.
+     *
+     * Notes:
+     *  - A cluster rename or scaling event keeps the logical server identity.
+     */
     abstract class ManagedDatabaseServerCollector extends ManagedDatabaseCollector
     {
         protected const DEFINITION = 'ManagedDatabaseServerCollector';
 
-        /** The logical engine follows its cluster across renames and scaling. */
+        /**
+         * The logical engine follows its cluster across renames and scaling.
+         *
+         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @return string|null Canonical cluster UUID, or null for an invalid hosting service identifier.
+         */
         protected function replicaKey(array $row): ?string
         {
             return VmInventory::uuid($row['system_id']);
         }
 
-        /** An unknown database version preserves the server's previously assigned product. */
+        /**
+         * An unknown database version preserves the server's previously assigned product.
+         *
+         * @param string $sAttCode Native synchronization attribute code to inspect.
+         * @return bool Whether Base should emit its null marker for this attribute.
+         */
         public function AttributeIsNullified($sAttCode): bool
         {
             return $sAttCode === 'software_id' || parent::AttributeIsNullified($sAttCode);
         }
 
-        /** Resolve the service and its version-qualified software product after their native imports. */
+        /**
+         * Resolve the service and its version-qualified software product after their native imports.
+         *
+         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @return void
+         * @throws \RuntimeException If the required hosting service cannot be resolved.
+         */
         protected function resolve(array &$row): void
         {
             $row['system_id'] = $this->serviceId($row['system_id']);
@@ -314,10 +477,23 @@ namespace BR\IonosCloud\Collector {
         }
     }
 
-    /** Import observed database schemas under their scoped native database server. */
+    /**
+     * Shared native source implementation for cluster-scoped database schemas.
+     *
+     * Responsibilities:
+     *  - Resolve the hosted DBServer and stage each observed schema under that server.
+     *
+     * Notes:
+     *  - The cluster is part of schema identity so names can recur on different servers.
+     */
     abstract class ManagedDatabaseSchemaCollector extends ManagedDatabaseCollector
     {
-        /** The digest of the database identity identifies its replica within the observed cluster. */
+        /**
+         * The digest of the database identity identifies its replica within the observed cluster.
+         *
+         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @return string|null Cluster UUID and schema digest, or null when the row's parent or digest is invalid.
+         */
         protected function replicaKey(array $row): ?string
         {
             $cluster = VmInventory::uuid($row['dbserver_id']);
@@ -326,7 +502,13 @@ namespace BR\IonosCloud\Collector {
                 ? $row['primary_key'] : null;
         }
 
-        /** Resolve the required DBServer by the same customer and host used by the engine source. */
+        /**
+         * Resolve the required DBServer by the same customer and host used by the engine source.
+         *
+         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @return void
+         * @throws \RuntimeException If the service or hosted DBServer cannot be resolved uniquely.
+         */
         protected function resolve(array &$row): void
         {
             $service = $this->serviceId($row['dbserver_id']);
@@ -349,19 +531,36 @@ namespace {
     use BR\IonosCloud\Collector\MongoDbSources;
     use BR\IonosCloud\Collector\ValkeySources;
 
-    /** Import the native database software catalog shared by all observed database services. */
+    /**
+     * Import the native database software catalog shared by all observed database services.
+     *
+     * Responsibilities:
+     *  - Build a shared catalog of database software products from the selected engine inventories.
+     *
+     * Notes:
+     *  - First use of the shared source requires complete coverage of the selected engines.
+     */
     final class BRIonosDatabaseSoftwareCollector extends InventorySyncCollector
     {
         /** @var array<string,string> Configured vendor of each selected database engine. */
         private static array $vendors = [];
+        /** Whether the selected engines all supplied their cluster inventories. */
+        private static bool $complete = true;
 
         /**
+         * Prepare distinct versioned database products for the native Software catalog.
+         *
          * @param list<array> $services Validated cluster observations from the selected database engines.
          * @param callable(string):?string $mapVendor Native Base mapping from engine name to catalog vendor.
+         * @param string $sourceName Scoped native synchronization source name.
+         * @param bool $complete Whether the selected engines all returned a complete cluster inventory.
+         * @return void
+         * @throws \RuntimeException If a configured vendor is invalid for the native Software catalog.
          */
-        public static function setContext(array $services, callable $mapVendor, string $sourceName): void
+        public static function setContext(array $services, callable $mapVendor, string $sourceName, bool $complete = true): void
         {
             self::$vendors = [];
+            self::$complete = $complete;
             foreach (array_unique(array_column($services, 'engine')) as $engine) {
                 $vendor = $mapVendor($engine);
                 if ($vendor === null) {
@@ -385,15 +584,40 @@ namespace {
                 $rows[$key] = ['primary_key' => $key, 'name' => $name, 'version' => $version, 'vendor' => $vendor, 'type' => 'DBServer'];
             }
             parent::setSnapshot(array_values($rows), $sourceName);
+            if (!$complete || $services !== []) {
+                // A failed region, unknown version or unmapped vendor cannot confirm an empty software catalog.
+                self::withholdEmptyLoad();
+            }
         }
 
-        /** Whether the engine has a matching vendor rule for catalog synchronization. */
+        /**
+         * Keep an incomplete shared inventory from creating its first catalog source.
+         *
+         * @return bool True when all selected engine inventories were complete.
+         */
+        protected function canCreateSource(): bool
+        {
+            return self::$complete;
+        }
+
+        /**
+         * Whether the engine has a matching vendor rule for catalog synchronization.
+         *
+         * @param string $engine Database engine name reported for the cluster.
+         * @return bool True if the engine has a configured, validated vendor mapping.
+         */
         public static function hasVendor(string $engine): bool
         {
             return isset(self::$vendors[$engine]);
         }
 
-        /** Return the scoped parent lookup for a specific observed product and configured vendor. */
+        /**
+         * Return the scoped parent lookup for a specific observed product and configured vendor.
+         *
+         * @param string $engine Database engine name reported for the cluster.
+         * @param string $version Observed database software version.
+         * @return string OQL matching the DBServer software product by name, version and vendor.
+         */
         public static function parentQuery(string $engine, string $version): string
         {
             $vendor = addslashes(self::$vendors[$engine]);
@@ -402,89 +626,193 @@ namespace {
             return "SELECT Software WHERE type = 'DBServer' AND name = '$name' AND version = '$version' AND vendor = '$vendor'";
         }
 
-        /** Keep the case-insensitive catalog identity bounded even with long vendor and version strings. */
+        /**
+         * Keep the case-insensitive catalog identity bounded even with long vendor and version strings.
+         *
+         * @param string $name Software product name for the database engine.
+         * @param string $version Observed database software version.
+         * @param string $vendor Mapped software catalog vendor.
+         * @return string SHA-256 digest of the normalized name, version and vendor.
+         */
         private static function productKey(string $name, string $version, string $vendor): string
         {
             return hash('sha256', mb_strtolower($name . "\0" . $version . "\0" . $vendor));
         }
 
-        /** The fixed product type restricts this source to native DBServer products. */
+        /**
+         * The fixed product type restricts this source to native DBServer products.
+         *
+         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @return string|null Product digest for DBServer software, or null for any other type.
+         */
         protected function replicaKey(array $row): ?string
         {
             return $row['type'] === 'DBServer' ? self::productKey($row['name'], $row['version'], $row['vendor']) : null;
         }
 
-        /** Return the native software source definition distributed with the collector. */
+        /**
+         * Return the native software source definition distributed with the collector.
+         *
+         * @return string Path to the packaged native source definition.
+         */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             return dirname(__DIR__) . '/json/DatabaseSoftwareCollector.json';
         }
     }
 
-    /** Synchronize the MariaDB service source. */
+    /**
+     * Synchronize the MariaDB service source.
+     *
+     * Responsibilities:
+     *  - Stage each MariaDB cluster as a CloudDatabaseService.
+     *
+     * Notes:
+     *  - The cluster UUID identifies the service across renames and scaling.
+     */
     final class BRIonosMariaDbServiceCollector extends ManagedDatabaseServiceCollector
     {
         protected const ENGINE = MariaDbSources::ENGINE;
     }
 
-    /** Synchronize the MariaDB database server source. */
+    /**
+     * Synchronize the MariaDB database server source.
+     *
+     * Responsibilities:
+     *  - Stage the native DBServer hosted by each MariaDB service.
+     *
+     * Notes:
+     *  - The hosting cluster scopes the engine. A version-qualified software reference is resolved when available.
+     */
     final class BRIonosMariaDbServerCollector extends ManagedDatabaseServerCollector
     {
         protected const ENGINE = MariaDbSources::ENGINE;
     }
 
-    /** Import the observed initial MariaDB database under its native database server. */
+    /**
+     * Import the observed initial MariaDB database under its native database server.
+     *
+     * Responsibilities:
+     *  - Stage the database name reported for each MariaDB cluster.
+     *
+     * Notes:
+     *  - The hosting DBServer scopes the schema so other clusters can use the same name.
+     */
     final class BRIonosMariaDbSchemaCollector extends ManagedDatabaseSchemaCollector
     {
         protected const ENGINE = MariaDbSources::ENGINE;
         protected const DEFINITION = 'MariaDbSchemaCollector';
     }
 
-    /** Synchronize the PostgreSQL service source. */
+    /**
+     * Synchronize the PostgreSQL service source.
+     *
+     * Responsibilities:
+     *  - Stage each PostgreSQL cluster as a CloudDatabaseService.
+     *
+     * Notes:
+     *  - The cluster UUID identifies the service across renames and scaling.
+     */
     final class BRIonosPostgreSqlServiceCollector extends ManagedDatabaseServiceCollector
     {
         protected const ENGINE = PostgreSqlSources::ENGINE;
     }
 
-    /** Synchronize the PostgreSQL database server source. */
+    /**
+     * Synchronize the PostgreSQL database server source.
+     *
+     * Responsibilities:
+     *  - Stage the native DBServer hosted by each PostgreSQL service.
+     *
+     * Notes:
+     *  - The hosting cluster scopes the engine. A version-qualified software reference is resolved when available.
+     */
     final class BRIonosPostgreSqlServerCollector extends ManagedDatabaseServerCollector
     {
         protected const ENGINE = PostgreSqlSources::ENGINE;
     }
 
-    /** Import the PostgreSQL database named in the current cluster credentials under its native server. */
+    /**
+     * Import the PostgreSQL database named in the current cluster credentials under its native server.
+     *
+     * Responsibilities:
+     *  - Stage the database name reported for each PostgreSQL cluster.
+     *
+     * Notes:
+     *  - The hosting DBServer scopes the schema so other clusters can use the same name.
+     */
     final class BRIonosPostgreSqlSchemaCollector extends ManagedDatabaseSchemaCollector
     {
         protected const ENGINE = PostgreSqlSources::ENGINE;
         protected const DEFINITION = 'PostgreSqlSchemaCollector';
     }
 
-    /** Synchronize the MongoDB service source. */
+    /**
+     * Synchronize the MongoDB service source.
+     *
+     * Responsibilities:
+     *  - Stage each MongoDB cluster as a CloudDatabaseService.
+     *
+     * Notes:
+     *  - The cluster UUID identifies the service across renames and scaling.
+     */
     final class BRIonosMongoDbServiceCollector extends ManagedDatabaseServiceCollector
     {
         protected const ENGINE = MongoDbSources::ENGINE;
     }
 
-    /** Synchronize the MongoDB database server source. */
+    /**
+     * Synchronize the MongoDB database server source.
+     *
+     * Responsibilities:
+     *  - Stage the native DBServer hosted by each MongoDB service.
+     *
+     * Notes:
+     *  - The hosting cluster scopes the engine. A version-qualified software reference is resolved when available.
+     */
     final class BRIonosMongoDbServerCollector extends ManagedDatabaseServerCollector
     {
         protected const ENGINE = MongoDbSources::ENGINE;
     }
 
-    /** Import the MongoDB database named in the current cluster credentials under its native server. */
+    /**
+     * Import the MongoDB database named in the current cluster credentials under its native server.
+     *
+     * Responsibilities:
+     *  - Stage the database name reported for each MongoDB cluster.
+     *
+     * Notes:
+     *  - The hosting DBServer scopes the schema so other clusters can use the same name.
+     */
     final class BRIonosMongoDbSchemaCollector extends ManagedDatabaseSchemaCollector
     {
         protected const ENGINE = MongoDbSources::ENGINE;
         protected const DEFINITION = 'MongoDbSchemaCollector';
     }
 
-    /** Synchronize the Valkey service source. */
+    /**
+     * Synchronize the Valkey service source.
+     *
+     * Responsibilities:
+     *  - Stage each Valkey cluster as a CloudDatabaseService.
+     *
+     * Notes:
+     *  - The cluster UUID identifies the service across renames and scaling.
+     */
     final class BRIonosValkeyServiceCollector extends ManagedDatabaseServiceCollector
     {
         protected const ENGINE = ValkeySources::ENGINE;
     }
 
-    /** Synchronize the Valkey database server source. */
+    /**
+     * Synchronize the Valkey database server source.
+     *
+     * Responsibilities:
+     *  - Stage the native DBServer hosted by each Valkey service.
+     *
+     * Notes:
+     *  - The hosting cluster scopes the engine. A version-qualified software reference is resolved when available.
+     */
     final class BRIonosValkeyServerCollector extends ManagedDatabaseServerCollector
     {
         protected const ENGINE = ValkeySources::ENGINE;

@@ -1,5 +1,12 @@
 <?php
-/** Exercise native NAT synchronization through the real Base CLI on an installed iTop. */
+
+/**
+ * Exercise native NAT synchronization through the real Base CLI on an installed iTop.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;
@@ -85,12 +92,6 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
         verify(!MetaModel::IsValidAttCode($class, 'ionos_source_key'), "Native NAT ownership belongs on the replica for $class.");
     }
     $parent = MetaModel::GetObject('Cloud', $cloud);
-    foreach ([4, 6] as $family) {
-        $hostSource = new DBObjectSet(DBObjectSearch::FromOQL('SELECT SynchroDataSource WHERE name = :name'), [], [
-            'name' => "IONOS NAT IPv$family addresses - org $org - provider ".$parent->Get('provider_id'),
-        ]);
-        verify($hostSource->Count() === (int) $bridge, 'Native TeemIP host sources must follow the installed modules.');
-    }
     $other = one('SELECT Cloud WHERE provider_resource_id = :vdc AND org_id = :org AND provider_id = :provider',
         ['vdc' => SECOND_VDC, 'org' => $org, 'provider' => $parent->Get('provider_id')]);
     setEndpoint($dir, '/datacenters/'.SECOND_VDC.'/natgateways', [['id' => $natUuid, 'type' => 'natgateway',
@@ -101,6 +102,12 @@ function verifyNatImport(string $dir, string $uuid, int $cloud, int $lan, int $o
     verifyGatewayFieldLocks(MetaModel::GetObject('CloudNatGateway', $reserved), $lockedFields, false);
     $publish($properties);
     runCollector($dir, true);
+    foreach ([4, 6] as $family) {
+        $hostSource = new DBObjectSet(DBObjectSearch::FromOQL('SELECT SynchroDataSource WHERE name = :name'), [], [
+            'name' => "IONOS NAT IPv$family addresses - org $org - provider ".$parent->Get('provider_id'),
+        ]);
+        verify($hostSource->Count() === (int) $bridge, 'Native TeemIP host sources must follow the installed modules.');
+    }
     $gateway = one($gatewayLookup, ['cloud'=>$cloud, 'resource'=>$natUuid]);
     $gid = (int) $gateway->GetKey();
     verifyGatewayFieldLocks($gateway, $lockedFields, true);

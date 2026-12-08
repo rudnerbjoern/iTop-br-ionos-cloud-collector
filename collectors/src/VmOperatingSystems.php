@@ -1,18 +1,35 @@
 <?php
 
+/**
+ * Prepare VM rows and the two native OS catalogs from the same boot-image observations.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-/** Prepare VM rows and the two native OS catalogs from the same boot-image observations. */
+/**
+ * Prepare VM rows and the two native OS catalogs from the same boot-image observations.
+ *
+ * Responsibilities:
+ *  - Build VM OS attributes and distinct family and version rows from boot-image observations.
+ *
+ * Notes:
+ *  - Ambiguous classifications are withheld from the OS catalogs.
+ */
 final class VmOperatingSystems
 {
     /**
+     * Map boot-image observations to VM attributes and deduplicated native OS family and version rows.
+     *
      * @param list<array> $servers Validated provider VM rows, with their original VDC and VM UUIDs.
      * @param array $images Boot-image or boot-volume licence evidence indexed by VDC and VM UUID.
      * @param callable(string):?string $mapFamily Configured Base OS family mapping.
      * @param callable(string):?string $mapVersion Configured Base OS version mapping.
-     * @return array{servers:list<array>,families:list<array>,versions:list<array>}
+     * @return array{servers:list<array>,families:list<array>,versions:list<array>} Enriched VM rows and the two native OS catalogs.
      */
     public static function prepare(array $servers, array $images, callable $mapFamily, callable $mapVersion): array
     {
@@ -48,7 +65,11 @@ final class VmOperatingSystems
 
     /**
      * Return a single classification. A general alias may accompany an explicit server image.
+     *
+     * @param list<string> $values Observed boot-image names, licence types or aliases to classify.
+     * @param callable(string):?string $map Configured mapping from a provider string to an iTop catalog name.
      * @param array<string,string> $specificFamilies Native catalog pairs with a distinct server family.
+     * @return string|null Single unambiguous catalog name, or null when no unique mapping remains.
      */
     private static function uniqueMapping(array $values, callable $map, array $specificFamilies = []): ?string
     {

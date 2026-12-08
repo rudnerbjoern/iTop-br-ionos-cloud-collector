@@ -2,8 +2,13 @@
 
 /**
  * Exercise Combodo's real CLI against a private HTTPS endpoint in the isolated Docker fixture.
- * See base-integration.md for the read-only inputs and writable memory filesystem.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
  */
+
+// See base-integration.md for the read-only inputs and writable memory filesystem.
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;

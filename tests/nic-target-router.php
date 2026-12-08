@@ -1,6 +1,12 @@
 <?php
 
-/** Inject selected read-only target replies in the isolated installed NIC fixture. */
+/**
+ * Inject selected read-only target replies in the isolated installed NIC fixture.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 $fixture = getenv('IONOS_NIC_FIXTURE_DIRECTORY');

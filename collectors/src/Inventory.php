@@ -1,6 +1,11 @@
 <?php
 
-/** Collect projected resources and explicit per-scope completeness evidence. */
+/**
+ * Collect projected resources and explicit per-scope completeness evidence.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
@@ -15,11 +20,25 @@ require_once __DIR__ . '/MongoDbInventory.php';
 require_once __DIR__ . '/ValkeyInventory.php';
 require_once __DIR__ . '/Ipv4Reservations.php';
 
-/** Traverse configured inventory lists, retaining status and parent context for every scope. */
+/**
+ * Traverse configured inventory lists, retaining status and parent context for every scope.
+ *
+ * Responsibilities:
+ *  - Follow pagination and record each collection with its parent context.
+ *  - Keep per-scope coverage alongside the projected resource rows.
+ *
+ * Notes:
+ *  - Observations from successful pages survive a later page failure with the scope marked incomplete.
+ */
 final class Inventory
 {
     /**
-     * @param Closure(string,string,array):array $get Fetch one page, or throw InventoryError.
+     * Configure page retrieval and traversal limits for this inventory run.
+     *
+     * @param Closure(string,string,array):array $get Fetches one page from the selected base and path with the supplied query parameters.
+     * @param int $pageSize Maximum number of items to request per page.
+     * @param int $maxPages Maximum pages to read per collection before reporting incomplete coverage.
+     * @return void
      * @throws InventoryError For invalid request bounds.
      */
     public function __construct(
@@ -33,9 +52,12 @@ final class Inventory
     }
 
     /**
-     * @param array<string,array{bases:list<string>,resources:array<string,array>}> $products
-     * @return array{format:int,finishedAt:string,complete:bool,scopes:list<array>}
-     * The complete flag covers every requested parent and child at every selected origin.
+     * Traverse the resource plan at each selected API origin and record per-scope coverage.
+     *
+     * @param array<string,array{bases:list<string>,resources:array<string,array>}> $products Resource definitions and API bases indexed by selected product.
+     * @return array{format:int,finishedAt:string,complete:bool,scopes:list<array>} Inventory with per-scope observations.
+     *     The complete flag covers every requested parent and child at every selected origin.
+     * @throws InventoryError The selected plan is empty or requests a child before its parent collection.
      */
     public function collect(array $products): array
     {
@@ -102,8 +124,11 @@ final class Inventory
 
     /**
      * A failed later page retains observed rows with complete=false.
+     *
+     * @param string $base Approved IONOS API base URL.
+     * @param string $path Concrete resource collection path relative to the selected base.
      * @param array<string,mixed> $options Collection and pagination contract from the resource plan.
-     * @return array{status:string,complete:bool,pages:int,items:list<array>,http?:int}
+     * @return array{status:string,complete:bool,pages:int,items:list<array>,http?:int} Scope status, pages read and retained observations, including any partial result.
      */
     private function readCollection(string $base, string $path, array $options): array
     {
@@ -223,7 +248,16 @@ final class Inventory
         }
     }
 
-    /** Follow only an explicit continuation for the same resource and consecutive offset. */
+    /**
+     * Follow only an explicit continuation for the same resource and consecutive offset.
+     *
+     * @param mixed $link Continuation link reported by the provider.
+     * @param string $expected URL of the collection that issued the continuation.
+     * @param int $offset Expected starting offset of the next page.
+     * @param int $pageSize Maximum number of items to request per page.
+     * @return int Validated next-page size capped at the requested page size.
+     * @throws InventoryError The continuation targets another collection or specifies an invalid offset or limit.
+     */
     private static function advertisedLimit(mixed $link, string $expected, int $offset, int $pageSize): int
     {
         $href = is_array($link) ? ($link['href'] ?? null) : $link;
@@ -249,7 +283,15 @@ final class Inventory
         return min($limit, $pageSize);
     }
 
-    /** Recognize the exact linear next-page link generated even for empty regional lists. */
+    /**
+     * Recognize the exact linear next-page link generated even for empty regional lists.
+     *
+     * @param mixed $link Continuation link reported by the provider.
+     * @param string $expected URL of the collection that issued the continuation.
+     * @param int $offset Offset of the current page.
+     * @param int $limit Current page limit.
+     * @return bool True when the link is the provider's synthetic linear continuation for this page.
+     */
     private static function isSyntheticNext(mixed $link, string $expected, int $offset, int $limit): bool
     {
         $link = is_array($link) ? ($link['href'] ?? null) : $link;
@@ -272,7 +314,16 @@ final class Inventory
             && ($args['limit'] ?? (string) $limit) === (string) $limit;
     }
 
-    /** Read only the named query token from a same-resource navigation link. */
+    /**
+     * Read only the named query token from a same-resource navigation link.
+     *
+     * @param mixed $link Continuation link reported by the provider.
+     * @param string $base Approved IONOS API base URL.
+     * @param string $path Collection path that the cursor link must reference.
+     * @param string $key Query parameter name containing the continuation token.
+     * @return string Decoded continuation token for the same collection.
+     * @throws InventoryError The continuation is malformed, has another origin or omits the required cursor token.
+     */
     private static function nextCursor(mixed $link, string $base, string $path, string $key): string
     {
         $link = is_array($link) ? ($link['href'] ?? null) : $link;
@@ -293,20 +344,40 @@ final class Inventory
         throw new InventoryError('missing_cursor_token');
     }
 
-    /** Project only documented child fields, retaining invalid rows for source-specific validation. */
+    /**
+     * Project only documented child fields, retaining invalid rows for source-specific validation.
+     *
+     * @param mixed $value Provider value expected to be a list of child objects.
+     * @param array $fields Attribute names to include in the projection.
+     * @return list<array|null>|null Projected child rows with null for invalid entries, or null if the input is not a list.
+     */
     private static function projectList(mixed $value, array $fields): ?array
     {
         if (!is_array($value) || !array_is_list($value)) {
             return null;
         }
         $allowed = array_flip($fields);
-        return array_map(static fn ($row) => is_array($row) ? array_intersect_key($row, $allowed) : null, $value);
+        return array_map(
+            /**
+             * Select the allowed fields from one child resource.
+             *
+             * @param mixed $row One child element from the provider list.
+             * @return array|null Selected child fields, or null for a malformed child.
+             */
+            static fn ($row) => is_array($row) ? array_intersect_key($row, $allowed) : null,
+            $value
+        );
     }
 
     /**
      * Project inventory attributes by allowlist; DNS payloads, keys and configuration secrets are excluded.
+     *
+     * @param string $id Provider resource identifier.
      * @param array<string,mixed> $item One resource returned by its list operation.
-     * @return array{id:string,attributes:array<string,mixed>,ipFacts:list<array>}
+     * @param string $path Concrete collection path used to select the resource projection.
+     * @param array $options Collection and pagination settings for this route.
+     * @return array{id:string,attributes:array<string,mixed>,ipFacts:list<array>} Only the inventory attributes and address facts used by downstream collectors.
+     * @throws InventoryError Provider data required by this resource projection is malformed.
      */
     private static function project(string $id, array $item, string $path, array $options): array
     {
@@ -343,22 +414,48 @@ final class Inventory
             $targets = $properties['targets'] ?? null;
             // Keep an explicit empty list authoritative. Invalid entries must reach target validation.
             if (is_array($targets) && array_is_list($targets)) {
-                $attrs['targets'] = array_map(static fn ($target) => is_array($target)
-                    ? array_intersect_key($target, ['ip' => true, 'port' => true, 'weight' => true]) : null, $targets);
+                $attrs['targets'] = array_map(
+                    /**
+                     * Project the endpoint fields of an NLB forwarding target.
+                     *
+                     * @param mixed $target Raw NLB target entry.
+                     * @return array|null Selected endpoint IP, port and weight, or null for a malformed target.
+                     */
+                    static fn ($target) => is_array($target)
+                        ? array_intersect_key($target, ['ip' => true, 'port' => true, 'weight' => true]) : null,
+                    $targets
+                );
             }
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
         }
         if ($options['natRuleSync'] ?? false) {
             $keys = ['name', 'type', 'protocol', 'sourceSubnet', 'targetSubnet', 'publicIp'];
             $attrs = array_intersect_key($properties, array_flip($keys));
-            $attrs = array_map(static fn ($value) => is_string($value) || $value === null ? $value : false, $attrs);
+            $attrs = array_map(
+                /**
+                 * Check the expected type of a NAT rule text property.
+                 *
+                 * @param mixed $value One reported NAT rule string property.
+                 * @return string|false|null Original string or null, or false for another type.
+                 */
+                static fn ($value) => is_string($value) || $value === null ? $value : false,
+                $attrs
+            );
             $range = $properties['targetPortRange'] ?? null;
             if ($range !== null) {
                 if (!is_array($range) || ($range !== [] && array_is_list($range))) {
                     throw new InventoryError('invalid_nat_port_range');
                 }
-                $attrs['targetPortRange'] = array_map(static fn ($value) => is_int($value) || $value === null ? $value : false,
-                    array_intersect_key($range, ['start' => true, 'end' => true]));
+                $attrs['targetPortRange'] = array_map(
+                    /**
+                     * Check the expected type of a destination port bound.
+                     *
+                     * @param mixed $value One reported bound of the destination port range.
+                     * @return int|false|null Original integer or null, or false for another type.
+                     */
+                    static fn ($value) => is_int($value) || $value === null ? $value : false,
+                    array_intersect_key($range, ['start' => true, 'end' => true])
+                );
             }
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
         }
@@ -410,13 +507,30 @@ final class Inventory
             $attrs = array_intersect_key($properties, array_flip($keys));
             if (isset($attrs['connections']) && is_array($attrs['connections'])) {
                 $allowed = array_flip(['datacenterId','lanId','ipv4CIDR','ipv6CIDR']);
-                $attrs['connections'] = array_map(static function ($connection) use ($allowed): ?array {
-                    if (!is_array($connection)) {
-                        return null;
-                    }
-                    return array_map(static fn ($value) => is_scalar($value) || $value === null ? $value : false,
-                        array_intersect_key($connection, $allowed));
-                }, $attrs['connections']);
+                $attrs['connections'] = array_map(
+                    /**
+                     * Project the network identifiers and prefixes of one VPN connection.
+                     *
+                     * @param mixed $connection Raw VPN gateway connection entry.
+                     * @return array|null Allowed connection fields with type markers, or null for a malformed entry.
+                     */
+                    static function ($connection) use ($allowed): ?array {
+                        if (!is_array($connection)) {
+                            return null;
+                        }
+                        return array_map(
+                            /**
+                             * Preserve scalar VPN connection values and flag malformed fields.
+                             *
+                             * @param mixed $value One allowlisted VPN connection property.
+                             * @return scalar|null Original scalar or null, or false for a nested value.
+                             */
+                            static fn ($value) => is_scalar($value) || $value === null ? $value : false,
+                            array_intersect_key($connection, $allowed)
+                        );
+                    },
+                    $attrs['connections']
+                );
             } elseif (array_key_exists('connections', $attrs)) {
                 $attrs['connections'] = null;
             }
@@ -450,7 +564,16 @@ final class Inventory
         }
         if ($options['serverSync'] ?? false) {
             $attrs += array_intersect_key($properties, array_flip(['name', 'type', 'cores', 'ram']));
-            $attrs = array_map(static fn ($value) => is_scalar($value) || $value === null ? $value : false, $attrs);
+            $attrs = array_map(
+                /**
+                 * Preserve scalar VM attributes and flag malformed fields.
+                 *
+                 * @param mixed $value One allowlisted VM property.
+                 * @return scalar|null Original scalar or null, or false for a nested value.
+                 */
+                static fn ($value) => is_scalar($value) || $value === null ? $value : false,
+                $attrs
+            );
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
         }
         $isNatGateway = str_ends_with($path, '/natgateways');
@@ -559,7 +682,10 @@ final class Inventory
 
     /**
      * Preserve explicit empty lists and prevent malformed attachment entries from disappearing.
-     * @return list<array{id:int|string,gatewayIps?:list<string>}>
+     *
+     * @param mixed $lans Raw attachment list from the NAT gateway properties.
+     * @return list<array{id:int|string,gatewayIps?:list<string>}> Normalized LAN identifiers and their reported gateway addresses.
+     * @throws InventoryError The returned LAN attachments, identifiers or gateway address lists have an invalid shape.
      */
     private static function projectNatLans(mixed $lans): array
     {

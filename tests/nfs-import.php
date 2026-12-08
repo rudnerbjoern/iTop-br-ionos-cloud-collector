@@ -1,5 +1,12 @@
 <?php
-/** Verify regional NFS inventory through the normal Base CLI and native iTop synchronization. */
+
+/**
+ * Verify regional NFS inventory through the normal Base CLI and native iTop synchronization.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;
@@ -52,10 +59,32 @@ function verifyNfsImport(string $dir, string $vdc, bool $bridge): void
     $clusterPath = "$base/clusters";
     $pathA = "$clusterPath/$clusters[0]/shares";
     $pathB = "$clusterPath/$clusters[1]/shares";
-    setEndpoint($dir, $clusterPath, $inventory);
-    setEndpoint($dir, $pathA, [$exports[0]]);
-    setEndpoint($dir, $pathB, [$exports[1]]);
+    $scope = 'org ' . $config->ionos_org_id . ' - provider ' . $config->ionos_provider_id;
+    $source = static fn (string $name) => new \DBObjectSet(
+        \DBObjectSearch::FromOQL('SELECT SynchroDataSource WHERE name = :name'), [], ['name' => "$name - $scope"]
+    );
+    $clusterSource = 'IONOS NFS clusters';
+    $shareSourceA = "IONOS NFS shares - $clusters[0]";
+    $shareSourceB = "IONOS NFS shares - $clusters[1]";
+    setEndpoint($dir, $clusterPath, []);
     runCollector($dir, true, '--configure_only');
+    runCollector($dir, true);
+    verify($source($clusterSource)->Count() === 0, 'Unused NFS must create no cluster source.');
+
+    setEndpoint($dir, $clusterPath, $inventory);
+    setEndpoint($dir, $pathA, []);
+    setEndpoint($dir, $pathB, [$exports[1]]);
+    runCollector($dir, true);
+    verify($source($clusterSource)->Count() === 1 && $source($shareSourceA)->Count() === 0
+        && $source($shareSourceB)->Count() === 1, 'Only the cluster with an export needs a share source.');
+    $existingSource = $source($shareSourceB)->Fetch();
+    $existingSource->Set('full_load_periodicity', 172800);
+    $existingSource->DBUpdate();
+    runCollector($dir, true, '--configure_only');
+    verify((int) $source($shareSourceB)->Fetch()->Get('full_load_periodicity') === 604800
+        && $source($shareSourceA)->Count() === 0, 'Configuration must refresh only existing per-cluster sources.');
+
+    setEndpoint($dir, $pathA, [$exports[0]]);
     runCollector($dir, true);
 
     $nas = static fn (int $i) => one('SELECT CloudNAS WHERE provider_resource_id = :uuid', ['uuid' => $clusters[$i]]);
@@ -117,5 +146,16 @@ function verifyNfsImport(string $dir, string $vdc, bool $bridge): void
     runCollector($dir, true);
     verify(MetaModel::GetObject('NASFileSystem', $shareIds[0], false) === null && (int) $share(1)->GetKey() === $shareIds[1]
         && (int) $nas(0)->GetKey() === $nasIds[0], 'An authoritative empty share list must expire only its own withdrawn share.');
+    verify($source($shareSourceA)->Count() === 1, 'The collector must retain the empty share source.');
+    $source($shareSourceA)->Fetch()->DBDelete();
+    runCollector($dir, true, '--configure_only');
+    runCollector($dir, true);
+    verify($source($shareSourceA)->Count() === 0 && $source($shareSourceB)->Count() === 1,
+        'A manually removed empty source must stay absent while its sibling continues.');
+    setEndpoint($dir, $pathA, [$exports[0]]);
+    runCollector($dir, true);
+    verify($source($shareSourceA)->Count() === 1 && $share(0)->Get('nas_id') == $nasIds[0],
+        'A new export must automatically restore its missing per-cluster source.');
+
     echo "NFS cluster and share synchronization, incomplete reads, withdrawal and reactivation passed.\n";
 }

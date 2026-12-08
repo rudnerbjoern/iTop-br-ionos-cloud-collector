@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Validate the data and references within one complete regional gateway list.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -9,7 +16,15 @@ use RuntimeException;
 require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/VmInventory.php';
 
-/** Validate the data and references within one complete regional gateway list. */
+/**
+ * Regional inventory of IPsec and WireGuard gateways.
+ *
+ * Responsibilities:
+ *  - Validate regional IPsec and WireGuard lists and extract gateway and address observations.
+ *
+ * Notes:
+ *  - Ambiguous gateway identities are rejected before rows are staged.
+ */
 final class VpnInventory
 {
     public const PROTOCOLS = ['/ipsecgateways' => 'ipsec', '/wireguardgateways' => 'wireguard'];
@@ -18,16 +33,20 @@ final class VpnInventory
     /**
      * Validate each regional service list and reject ambiguous gateway identities before staging.
      *
-     * @param callable(string):void $reportError Records a failure without discarding other regions or protocols.
+     * @param array $report Shared inventory with its regional VPN collection results.
      * @param array $vdcRows Rows from the complete, validated Compute VDC inventory.
+     * @param list<array> $lanRows Cloud LAN rows carrying a VDC UUID and its local LAN ID.
+     * @param callable(string):void $reportError Records a failure without discarding other regions or protocols.
      * @param callable(string):void $reportWarning Reports a gateway whose only VDC is outside that inventory.
      * @param list<string> $protocols Protocols with an enabled native gateway source.
+     * @param array<string,true> $incompleteProtocols Output identifying protocols with gaps in provider coverage.
      * @return list<array> Gateway observations from the accepted provider scopes.
      */
     public static function snapshot(
         array $report, array $vdcRows, array $lanRows, callable $reportError,
-        callable $reportWarning, array $protocols = ['ipsec', 'wireguard']
+        callable $reportWarning, array $protocols = ['ipsec', 'wireguard'], array &$incompleteProtocols = []
     ): array {
+        $incompleteProtocols = $seen = [];
         $vdcs = $lans = $groups = [];
         foreach ($vdcRows as $row) {
             $vdcs[strtolower($row['provider_resource_id'])] = true;
@@ -45,9 +64,11 @@ final class VpnInventory
                 continue;
             }
             if (!is_string($host) || !preg_match('/^vpn\.([a-z]{2}-[a-z]{3})\./D', $host, $match) || $protocol === null) {
+                $incompleteProtocols += array_fill_keys($protocol === null ? $protocols : [$protocol], true);
                 $reportError('Unknown IONOS VPN region or gateway collection.');
                 continue;
             }
+            $seen[$protocol] = true;
             $region = $match[1];
             $collection = "$region/$protocol";
             try {
@@ -62,6 +83,7 @@ final class VpnInventory
                     $groups[$collection][] = $gateway + ['scope' => $collection];
                 }
             } catch (RuntimeException $error) {
+                $incompleteProtocols[$protocol] = true;
                 $groups[$collection] = [];
                 $reportError("IONOS VPN $region/$protocol: " . $error->getMessage());
             }
@@ -79,6 +101,8 @@ final class VpnInventory
             }
         }
         foreach ($conflicts as $collection => $key) {
+            [, $protocol] = explode('/', $collection, 2);
+            $incompleteProtocols[$protocol] = true;
             unset($groups[$collection]);
             $reportError("IONOS VPN $collection: Duplicate VPN gateway identity $key in regional collections.");
         }
@@ -93,10 +117,22 @@ final class VpnInventory
                 $visible[] = $gateway;
             }
         }
+        foreach (array_diff($protocols, array_keys($seen)) as $protocol) {
+            $incompleteProtocols[$protocol] = true;
+            $reportError("Missing IONOS VPN $protocol inventory.");
+        }
         return $visible;
     }
 
-    /** @return list<array> Gateways with normalized endpoint, LAN and interface hosts. */
+    /**
+     * Validate and normalize gateway observations from one regional protocol collection.
+     *
+     * @param array $scope Observed regional VPN scope containing the protocol path and gateway items.
+     * @param array<string,true> $vdcs Visible VDC UUIDs from the compute inventory.
+     * @param array<string,array<int|string,true>> $lans Visible LAN identifiers indexed by VDC UUID.
+     * @return list<array> Gateways with normalized endpoint, LAN and interface hosts.
+     * @throws RuntimeException If a gateway identity, property, endpoint or LAN connection is invalid or ambiguous.
+     */
     public static function gateways(array $scope, array $vdcs, array $lans): array
     {
         $protocol = self::PROTOCOLS[$scope['path']];
@@ -165,7 +201,16 @@ final class VpnInventory
         return array_values($gateways);
     }
 
-    /** @return list<string> Canonical host addresses. */
+    /**
+     * Extract optional IPv4 and IPv6 host literals from the provider CIDR fields.
+     *
+     * @param array $data Gateway or connection attributes containing the optional CIDRs.
+     * @param string $v4 IPv4 attribute name to read.
+     * @param string $v6 IPv6 attribute name to read.
+     * @param string $id Gateway provider ID used in validation errors.
+     * @return list<string> Canonical host addresses.
+     * @throws RuntimeException If a present CIDR is malformed, lacks a prefix or belongs to the wrong family.
+     */
     private static function hosts(array $data, string $v4, string $v6, string $id): array
     {
         $hosts = [];

@@ -1,8 +1,14 @@
 <?php
 
+/**
+ * Run the repository's PHPUnit suite from the existing CLI and release entry point.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
-/** Run the repository's PHPUnit suite from the existing CLI and release entry point. */
 $root = dirname(__DIR__);
 $phpunit = $root . '/vendor/bin/phpunit';
 if (!is_file($phpunit)) {

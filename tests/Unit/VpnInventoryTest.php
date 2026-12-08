@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Verify regional IPsec and WireGuard gateway inventory and completeness checks.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests\Unit;
@@ -46,6 +53,40 @@ final class VpnInventoryTest extends TestCase
         return (new Inventory(static fn (string $base, string $path) =>
             ['totalCount' => 1, 'items' => [$path === '/ipsecgateways' ? self::ipsec() : self::wireGuard()]]))
             ->collect(self::plan('/ipsecgateways', '/wireguardgateways'));
+    }
+
+    /** A complete empty protocol and a failed protocol produce the same rows but different source coverage. */
+    public function testEmptyAndFailedProtocolsRemainDistinct(): void
+    {
+        $report = self::gatewayReport();
+        foreach ($report['scopes'] as &$scope) {
+            $scope['items'] = [];
+            $scope['status'] = 'empty';
+        }
+        unset($scope);
+        $report['scopes'][0]['complete'] = false;
+        $report['scopes'][0]['status'] = 'forbidden';
+        $errors = [];
+        $incomplete = [];
+        $rows = VpnInventory::snapshot($report, [], [], static function (string $message) use (&$errors): void {
+            $errors[] = $message;
+        }, self::fail(...), ['ipsec', 'wireguard'], $incomplete);
+        self::assertSame([], $rows);
+        self::assertSame(['ipsec' => true], $incomplete);
+        self::assertCount(1, $errors);
+
+        $report['scopes'][0]['complete'] = true;
+        $report['scopes'][0]['status'] = 'empty';
+        self::assertSame([], VpnInventory::snapshot($report, [], [], self::fail(...), self::fail(...), ['ipsec', 'wireguard'], $incomplete));
+        self::assertSame([], $incomplete);
+
+        array_pop($report['scopes']);
+        $errors = [];
+        VpnInventory::snapshot($report, [], [], static function (string $message) use (&$errors): void {
+            $errors[] = $message;
+        }, self::fail(...), ['ipsec', 'wireguard'], $incomplete);
+        self::assertSame(['wireguard' => true], $incomplete);
+        self::assertSame(['Missing IONOS VPN wireguard inventory.'], $errors);
     }
 
     /** Losing sight of one VDC must not suppress a peer gateway from the same regional list. */

@@ -1,6 +1,11 @@
 <?php
 
-/** Run the installed IONOS collector against the local iTop acceptance instance. */
+/**
+ * Run the installed IONOS collector against the local iTop acceptance instance.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
@@ -9,7 +14,12 @@ namespace BR\IonosCloud\Collector;
 use Parameters;
 use RuntimeException;
 
-/** Read literal dotenv values, including quoted secrets, without shell expansion. */
+/**
+ * Read literal environment assignments for the local preview. Matching outer quotes are stripped.
+ *
+ * @param string $file Path to a readable dotenv file.
+ * @return array<string,string> Values keyed by variable name. Later assignments replace earlier ones.
+ */
 function readPreviewSettings(string $file): array
 {
     $settings = [];
@@ -26,7 +36,15 @@ function readPreviewSettings(string $file): array
     return $settings;
 }
 
-/** Copy the checkout's runtime files into the preview installation before Base starts. */
+/**
+ * Recursively copy the checkout's runtime files into the preview installation.
+ *
+ * @param string $source Readable source directory.
+ * @param string $destination Destination directory, created if needed.
+ * @return void
+ * @throws RuntimeException If a destination directory cannot be created or a file cannot be copied.
+ * @throws \UnexpectedValueException If a source directory cannot be opened.
+ */
 function copyPreviewDirectory(string $source, string $destination): void
 {
     if (!is_dir($destination) && !mkdir($destination) && !is_dir($destination)) {
@@ -101,7 +119,14 @@ try {
     if ($config === false) {
         throw new RuntimeException('Cannot create temporary Base parameters.');
     }
-    register_shutdown_function(static function () use ($config): void { unlink($config); });
+    register_shutdown_function(
+        /**
+         * Remove the temporary Base parameter file when the preview process exits.
+         *
+         * @return void
+         */
+        static function () use ($config): void { unlink($config); }
+    );
     if (dirname($config) !== $private || file_put_contents($config, $parameters->Dump()) === false) {
         throw new RuntimeException('Cannot write the temporary parameters under .tmp.');
     }

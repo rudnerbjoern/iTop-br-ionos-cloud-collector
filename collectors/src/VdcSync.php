@@ -1,6 +1,11 @@
 <?php
 
-/** Map an authoritative IONOS VDC list to the Cloud class of one iTop installation. */
+/**
+ * Map an authoritative IONOS VDC list to the Cloud class of one iTop installation.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
@@ -11,17 +16,38 @@ use Throwable;
 
 require_once __DIR__ . '/VdcResolver.php';
 
-/** Target-specific decisions shared by source configuration and row generation. */
+/**
+ * Target capability detection and VDC synchronization mapping.
+ *
+ * Responsibilities:
+ *  - Read the installed target modules and select the supported address model.
+ *  - Prepare Cloud rows and VDC IPv6 allocations for native synchronization.
+ *
+ * Notes:
+ *  - A failed module lookup cannot establish that a bridge is absent.
+ */
 final class VdcSync
 {
-    /** Read the latest iTop installation record as the Base does, distinguishing REST failure from absence. */
+    /**
+     * Read the latest iTop installation record as the Base does, distinguishing REST failure from absence.
+     *
+     * @param callable $get RestClient::Get-compatible callable for module installation metadata.
+     * @return bool True when both the Cloud IP bridge and IPv6 management module are present.
+     * @throws RuntimeException If the installation metadata or a required module cannot be validated.
+     */
     public static function canSyncIpv6Links(callable $get): bool
     {
         $caps = self::targetCapabilities($get);
         return $caps['ipam'] && $caps['ipv6'];
     }
 
-    /** @return array{ipam:bool,ipv6:bool,storage:bool,storageBridge:bool} Optional capabilities on the current, validated target installation. */
+    /**
+     * Read the current module installation and determine which Cloud integration profiles are available.
+     *
+     * @param callable $get RestClient::Get-compatible callable for module installation metadata.
+     * @return array{ipam:bool,ipv6:bool,storage:bool,storageBridge:bool} Optional capabilities on the current, validated target installation.
+     * @throws RuntimeException If metadata is unreadable, inconsistent, incomplete or reports an incompatible module.
+     */
     public static function targetCapabilities(callable $get): array
     {
         $base = 'br-cloud-datamodel';
@@ -66,8 +92,13 @@ final class VdcSync
 
     /**
      * Read installation metadata without allowing a failed request to downgrade the bridge variant.
+     *
+     * @param callable $get RestClient::Get-compatible callable that reads ModuleInstallation records.
      * @param array<string,string>|string $key REST search key or OQL.
+     * @param string $fields Comma-separated installation fields to return.
+     * @param int $limit Maximum number of matching records, or zero for no limit.
      * @return array<string,array> Validated installation records.
+     * @throws RuntimeException If the read fails or its records do not describe successful module installations.
      */
     private static function modules(callable $get, array|string $key, string $fields, int $limit = 0): array
     {
@@ -89,8 +120,13 @@ final class VdcSync
 
     /**
      * Resolve every row before the Base configures a source or uploads any batch.
+     *
      * @param array<string,mixed> $report Fresh inventory starting with the compute /datacenters endpoint.
+     * @param VdcResolver $resolver Target resolver for provider-owned Location records.
+     * @param int $org iTop organization ID owning the resulting Cloud rows.
+     * @param int $provider iTop provider organization ID.
      * @return list<array<string,int|string|null>> CSV rows with the fields present on this target.
+     * @throws RuntimeException If VDC coverage, identifying properties, protection flags or a required location cannot be verified.
      */
     public static function rows(array $report, VdcResolver $resolver, int $org, int $provider): array
     {
@@ -126,12 +162,29 @@ final class VdcSync
         return $rows;
     }
 
-    /** Read the seen count from a complete native allocation import and execution summary. */
+    /**
+     * Read the seen count from a complete native allocation import and execution summary.
+     *
+     * @param string $response Native HTML or text summary from the combined import and execution endpoint.
+     * @param int $sourceId Expected native synchronization source ID.
+     * @param int $expectedRows Expected number of submitted CSV data rows.
+     * @return int Replica count reported as touched since the last synchronization.
+     * @throws RuntimeException If the summary is incomplete, contains errors or describes another source or row count.
+     */
     public static function fullLoadRowsSeen(string $response, int $sourceId, int $expectedRows): int
     {
         // iTop's CLI-like web page wraps its statistics in HTML and indents individual lines.
         $lines = preg_split('~<br\s*/?>|\R~i', $response);
-        $summary = implode("\n", array_map(static fn (string $line): string => trim(strip_tags($line)), $lines));
+        $summary = implode("\n", array_map(
+            /**
+             * Normalize one line of the native synchronization summary before matching statistics.
+             *
+             * @param string $line Line from the HTML or plain-text synchronization response.
+             * @return string Trimmed statistics line without HTML tags.
+             */
+            static fn (string $line): string => trim(strip_tags($line)),
+            $lines
+        ));
         if (!preg_match('/^#Data Source: ' . $sourceId . '$/m', $summary)
             || !preg_match('/^#Data Lines: ' . $expectedRows . '$/m', $summary)
             || !preg_match('/^#Replica disappeared, no action taken: \d+$/m', $summary)
@@ -144,8 +197,10 @@ final class VdcSync
 
     /**
      * Validate the observed allocations without depending on existing iTop blocks.
+     *
      * @param list<array> $items Items from the complete VDC scope validated by rows().
      * @return array<string,?string> VDC UUID to canonical IPv6 /56, or null for an explicit release.
+     * @throws RuntimeException If the allocation property is omitted or a reported prefix is invalid.
      */
     public static function ipv6Allocations(array $items): array
     {

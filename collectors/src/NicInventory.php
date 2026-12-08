@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Establish the authority of the server NIC inventory and of each NIC's two host arrays.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -9,7 +16,15 @@ use RuntimeException;
 require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/VmInventory.php';
 
-/** Establish the authority of the server NIC inventory and of each NIC's two host arrays. */
+/**
+ * Establish the authority of the server NIC inventory and of each NIC's two host arrays.
+ *
+ * Responsibilities:
+ *  - Verify NIC coverage for each observed server and normalize each interface's addresses.
+ *
+ * Notes:
+ *  - Missing host observations and confirmed empty address lists carry different meanings.
+ */
 final class NicInventory
 {
     public const TEMPLATE = '/datacenters/{datacenterId}/servers/{serverId}/nics';
@@ -17,6 +32,12 @@ final class NicInventory
     /**
      * Read exactly one complete NIC scope per reported server in every selected VDC.
      * A null host set indicates that the provider did not establish the family's inventory.
+     *
+     * @param array<string,mixed> $report Shared provider inventory with per-collection coverage and resources.
+     * @param list<array> $vdcs Validated VDC rows from the same provider inventory.
+     * @param list<array> $lans Validated LAN rows with their VDC and public network flag.
+     * @return array<string,array> NIC observations indexed by provider NIC UUID, including LAN placement and host lists by family.
+     * @throws \RuntimeException If parent coverage, NIC identity, LAN placement, name or MAC validation fails.
      */
     public static function observations(array $report, array $vdcs, array $lans): array
     {
@@ -90,7 +111,13 @@ final class NicInventory
         return $observations;
     }
 
-    /** Deduplicate canonical hosts while retaining any consistent reported prefix length. */
+    /**
+     * Deduplicate canonical hosts while retaining any consistent reported prefix length.
+     *
+     * @param mixed $raw Address observations supplied for this interface and family.
+     * @param int $family IP address family, either 4 or 6.
+     * @return array<string,int|null>|null Canonical hosts mapped to prefix lengths, or null for missing or inconsistent observations.
+     */
     private static function hosts(mixed $raw, int $family): ?array
     {
         if (!is_array($raw) || !array_is_list($raw)) {

@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Select and order enabled IONOS collectors and their dependencies.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
@@ -8,7 +15,15 @@ use CollectionPlan;
 use Orchestrator;
 use RuntimeException;
 
-/** Use the Base sequence sorter and enforce the dependencies of each enabled IONOS phase. */
+/**
+ * Dependency and capability checks for the IONOS launch sequence.
+ *
+ * Responsibilities:
+ *  - Select collectors using configuration, target capabilities and their declared prerequisites.
+ *
+ * Notes:
+ *  - Combodo Base orders the selected collectors using the launch sequence.
+ */
 final class IonosCollectionPlan extends CollectionPlan
 {
     /** Whether the target model represents network addresses with TeemIP references. */
@@ -46,7 +61,12 @@ final class IonosCollectionPlan extends CollectionPlan
     /** Whether the active plan includes any VPN source. */
     public bool $hasVpnSources = false;
 
-    /** Register each enabled collector at its requested position after its dependencies. */
+    /**
+     * Register each enabled collector at its requested position after its dependencies.
+     *
+     * @return bool True once the selected collectors and their dependencies have been registered.
+     * @throws \RuntimeException An enabled collector has an invalid configuration, a duplicate entry or an unsatisfied dependency.
+     */
     public function AddCollectorsToOrchestrator(): bool
     {
         $classes = [
@@ -201,7 +221,16 @@ final class IonosCollectionPlan extends CollectionPlan
                 $dependencies['BRIonosValkeyServiceCollector'][] = $source;
             }
         }
-        $vpnRoots = array_filter(VpnSources::GATEWAY_COLLECTORS, static fn ($name) => ($enabled[$name] ?? 'no') === 'yes');
+        $vpnRoots = array_filter(
+            VpnSources::GATEWAY_COLLECTORS,
+            /**
+             * Select the enabled VPN gateway collectors for LAN source dependencies.
+             *
+             * @param string $name Configured name of a VPN gateway collector.
+             * @return bool True for an explicitly enabled gateway collector.
+             */
+            static fn ($name) => ($enabled[$name] ?? 'no') === 'yes'
+        );
         $dependencies['BRIonosVpnLanCollector'] = $vpnRoots ?: VpnSources::GATEWAY_COLLECTORS;
         if (self::$useIpam) {
             if (($enabled['BRIonosNicCollector'] ?? 'no') === 'yes') {

@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Exercise the real MongoDB v2 sources with paginated cluster responses and native replica expiry.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;

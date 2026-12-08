@@ -1,6 +1,11 @@
 <?php
 
-/** Resolve non-secret settings and persist an inventory report outside the repository index. */
+/**
+ * Configure and run a shared IONOS inventory for collection and synchronization.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
@@ -18,14 +23,27 @@ require_once __DIR__ . '/AlbInventory.php';
 require_once __DIR__ . '/AlbRoutingInventory.php';
 require_once __DIR__ . '/NlbForwardingInventory.php';
 
-/** Shared inventory entry point for the standalone PHP CLI and the Combodo collector. */
+/**
+ * Inventory entry point shared by the standalone CLI and Combodo Base.
+ *
+ * Responsibilities:
+ *  - Select the products and endpoints required for the run.
+ *  - Collect the shared inventory and persist its coverage report.
+ *
+ * Notes:
+ *  - The synchronization path can restrict reads to the endpoints needed by enabled collectors.
+ */
 final class Run
 {
     /**
+     * Collect the selected product inventory and write its local coverage and JSON reports.
+     *
      * @param string $root Private installation or checkout containing local configuration and output.
      * @param array<string,mixed> $config Non-secret settings from the collector parameter files.
      * @return bool True only when all selected scopes were read completely.
      * @throws InventoryError On invalid configuration or persistence failure.
+     * @throws \JsonException If the resource catalog cannot be decoded or the report cannot be encoded.
+     * @throws \Random\RandomException If the random report directory suffix cannot be generated.
      */
     public static function execute(string $root, array $config): bool
     {
@@ -33,7 +51,14 @@ final class Run
         return self::save($root, $report);
     }
 
-    /** Return the resource plans whose products and API bases match the operator configuration. */
+    /**
+     * Return the resource plans whose products and API bases match the operator configuration.
+     *
+     * @param array<string,mixed> $config Collector settings selecting products and API bases, with "all" as the default for either.
+     * @return array<string,array> Resource plans keyed by product with only the selected bases.
+     * @throws InventoryError If a requested product or API base is unknown.
+     * @throws \JsonException If the packaged resource catalog contains invalid JSON.
+     */
     public static function selectedProducts(array $config): array
     {
         $all = json_decode(file_get_contents(__DIR__ . '/../resources.json'), true, flags: JSON_THROW_ON_ERROR);
@@ -67,27 +92,32 @@ final class Run
 
     /**
      * Collect inventory, optionally narrowing it to the endpoints used for synchronization.
+     *
+     * @param string $root Collector root containing the local .env token fallback.
      * @param array<string,mixed> $config Inventory configuration shared by both entry points.
-     * @param bool $includeAlbs Read application load balancer network configuration.
-     * @param bool $includeAlbRules Include listeners and ordered HTTP actions.
-     * @param bool $includeTargetGroups Read contract-wide groups and their observed members.
-     * @param bool $includeClassicBalancers Read classic load balancers for the CI source.
-     * @param bool $includeClassicMemberships Read balanced NICs for each classic balancer.
+     * @param bool $syncOnly Restrict API reads to enabled synchronization inputs when true, or use the full selection when false.
      * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
+     * @param array|null $selectedProducts Plans previously selected from the packaged resource catalog.
      * @param bool $includeReservations Read contract IPv4 reservations for TeemIP synchronization.
-     * @param bool $includeNfs Read managed NFS clusters on the selected regional API bases.
-     * @param bool $includeNfsShares Read the share lists of those clusters.
      * @param bool $includeVolumes Read attached and detached volumes for their own CI source.
      * @param bool $includeAttachments Read the volume memberships of every observed server.
      * @param bool $includeMariaDb Read the selected regional MariaDB cluster lists.
+     * @param bool $includePostgreSql Read selected PostgreSQL cluster lists.
      * @param bool $includeMongoDb Read selected MongoDB v2 cluster lists.
+     * @param bool $includeValkey Read selected Valkey v2 cluster lists.
+     * @param bool $includeNatRules Read the rule list of each observed NAT gateway.
      * @param bool $includeCrossConnects Read private cross connects for the CI and LAN memberships.
      * @param bool $includeNlbRules Read the forwarding rules and embedded targets of observed balancers.
-     * @param bool $includeNatRules Read the rule list of each observed NAT gateway.
-     * @param bool $includeValkey Read selected Valkey v2 cluster lists.
-     * @param bool $includePostgreSql Read selected PostgreSQL cluster lists.
-     * @param array|null $selectedProducts Plans previously selected from the packaged resource catalog.
+     * @param bool $includeClassicBalancers Read classic load balancers for the CI source.
+     * @param bool $includeClassicMemberships Read balanced NICs for each classic balancer.
+     * @param bool $includeAlbs Read application load balancer network configuration.
+     * @param bool $includeAlbRules Include listeners and ordered HTTP actions.
+     * @param bool $includeTargetGroups Read contract-wide groups and their observed members.
+     * @param bool $includeNfs Read managed NFS clusters on the selected regional API bases.
+     * @param bool $includeNfsShares Read the share lists of those clusters.
      * @return array<string,mixed> Snapshot including selection and completeness evidence.
+     * @throws InventoryError If product selection, timeout, credentials or collection configuration are invalid.
+     * @throws \JsonException If the packaged resource catalog cannot be decoded.
      */
     public static function read(
         string $root,
@@ -133,13 +163,46 @@ final class Run
         $report = $inventory->collect($products);
         $report['startedAt'] = $started;
         $report['products'] = array_keys($products);
-        $report['apiBases'] = array_map(static fn (array $plan): array => $plan['bases'], $products);
+        $report['apiBases'] = array_map(
+            /**
+             * Record the API bases selected for one inventory product.
+             *
+             * @param array{bases:list<string>} $plan Selected product resource plan.
+             * @return list<string> API bases included in the inventory report.
+             */
+            static fn (array $plan): array => $plan['bases'],
+            $products
+        );
         $report['cloudApiContract'] = $contract === '' ? null : $contract;
         $report['planSha256'] = hash_file('sha256', __DIR__ . '/../resources.json');
         return $report;
     }
 
-    /** Select the provider endpoints used by an enabled synchronization phase. */
+    /**
+     * Select the provider endpoints used by an enabled synchronization phase.
+     *
+     * @param array<string,array> $products Selected product resource plans keyed by product name.
+     * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
+     * @param bool $includeReservations Read contract IPv4 reservations for TeemIP synchronization.
+     * @param bool $includeVolumes Read attached and detached volumes for their own CI source.
+     * @param bool $includeAttachments Read the volume memberships of every observed server.
+     * @param bool $includeMariaDb Read the selected regional MariaDB cluster lists.
+     * @param bool $includePostgreSql Read selected PostgreSQL cluster lists.
+     * @param bool $includeMongoDb Read selected MongoDB v2 cluster lists.
+     * @param bool $includeValkey Read selected Valkey v2 cluster lists.
+     * @param bool $includeNatRules Read the rule list of each observed NAT gateway.
+     * @param bool $includeCrossConnects Read private cross connects for the CI and LAN memberships.
+     * @param bool $includeNlbRules Read the forwarding rules and embedded targets of observed balancers.
+     * @param bool $includeClassicBalancers Read classic load balancers for the CI source.
+     * @param bool $includeClassicMemberships Read balanced NICs for each classic balancer.
+     * @param bool $includeAlbs Read application load balancer network configuration.
+     * @param bool $includeAlbRules Include listeners and ordered HTTP actions.
+     * @param bool $includeTargetGroups Read contract-wide groups and their observed members.
+     * @param bool $includeNfs Read managed NFS clusters on the selected regional API bases.
+     * @param bool $includeNfsShares Read the share lists of those clusters.
+     * @return array<string,array> Product plans narrowed to the requested sources and their prerequisites.
+     * @throws InventoryError If the compute selection lacks a required route or has other than one API base.
+     */
     public static function syncProducts(array $products, bool $includeOs, bool $includeReservations = false,
         bool $includeVolumes = false, bool $includeAttachments = false, bool $includeMariaDb = false,
         bool $includePostgreSql = false, bool $includeMongoDb = false, bool $includeValkey = false,
@@ -236,7 +299,16 @@ final class Run
         return $products;
     }
 
-    /** Persist a private snapshot and report whether all its scopes were read. */
+    /**
+     * Persist a private snapshot and report whether all its scopes were read.
+     *
+     * @param string $root Collector root under which the private .tmp/inventory report directory is created.
+     * @param array<string,mixed> $report Collected inventory, scope statuses and timing metadata.
+     * @return bool True for a complete inventory, false when any selected scope was incomplete.
+     * @throws InventoryError If the output directory or either report cannot be written.
+     * @throws \JsonException If the report or scope counts cannot be encoded.
+     * @throws \Random\RandomException If the random report directory suffix cannot be generated.
+     */
     private static function save(string $root, array $report): bool
     {
         $directory = $root . '/.tmp/inventory/' . gmdate('Ymd\THis\Z') . '-' . bin2hex(random_bytes(5));

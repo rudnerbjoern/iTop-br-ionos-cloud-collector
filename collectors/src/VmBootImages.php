@@ -1,12 +1,27 @@
 <?php
 
+/**
+ * Resolve the original boot image of each server using the current compute snapshot.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
 require_once __DIR__ . '/VmInventory.php';
 
-/** Resolve the original boot image of each server using the current compute snapshot. */
+/**
+ * Boot image discovery for the VM operating system catalogs.
+ *
+ * Responsibilities:
+ *  - Match each server's original boot volume to its image within the collected VDC inventory.
+ *
+ * Notes:
+ *  - A missing image mapping leaves OS classification unknown.
+ */
 final class VmBootImages
 {
     /** Compute collection of visible images. */
@@ -16,6 +31,42 @@ final class VmBootImages
     public const VOLUMES = '/datacenters/{datacenterId}/volumes';
 
     /**
+     * A failed list cannot establish first use of a shared OS catalog. An unmapped image is optional data.
+     *
+     * @param array $report Shared compute inventory with the server, image and volume scope results.
+     * @return array{complete:bool,noServers:bool} Whether all required inputs were available and all server lists were empty.
+     */
+    public static function catalogCoverage(array $report): array
+    {
+        $required = ['/datacenters' => [], VmInventory::TEMPLATE => [], self::VOLUMES => [], self::IMAGES => []];
+        $emptyServers = true;
+        foreach ($report['scopes'] as $scope) {
+            $template = $scope['template'];
+            if ($scope['product'] !== 'compute' || !isset($required[$template])) {
+                continue;
+            }
+            $required[$template][] = $scope['complete'];
+            if ($template === VmInventory::TEMPLATE && $scope['items'] !== []) {
+                $emptyServers = false;
+            }
+        }
+        $complete = array_map(
+            /**
+             * Check that a prerequisite route supplied at least one scope and every scope completed.
+             *
+             * @param list<bool> $coverage Per-scope completeness flags for one required route.
+             * @return bool True if the route has complete coverage.
+             */
+            static fn (array $coverage): bool => $coverage !== [] && !in_array(false, $coverage, true),
+            $required
+        );
+        $noServers = $complete['/datacenters'] && $complete[VmInventory::TEMPLATE] && $emptyServers;
+        return ['complete' => $noServers || !in_array(false, $complete, true), 'noServers' => $noServers];
+    }
+
+    /**
+     * Resolve boot-image provenance per VM, falling back to the boot-volume licence when applicable.
+     *
      * @param array<string,mixed> $report Inventory from a single compute API base.
      * @return array<string,array<string,array{name?:string,imageAliases?:list<string>,licenceType?:string,bootVolumeLicenceType?:string}>> OS evidence by VDC and VM UUID.
      */
@@ -82,8 +133,9 @@ final class VmBootImages
 
     /**
      * Index a single complete listing. Ambiguous IDs supply no provenance.
+     *
      * @param list<array> $scopes Listings for the same concrete collection path.
-     * @return array<string,array|null>|null Attributes by UUID, with null for a duplicate UUID or an incomplete listing.
+     * @return array<string,array|null>|null Attributes by UUID, with null entries for duplicate IDs. A missing, repeated or incomplete listing returns null.
      */
     private static function items(array $scopes): ?array
     {

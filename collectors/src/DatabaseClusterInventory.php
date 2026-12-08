@@ -1,6 +1,11 @@
 <?php
 
-/** Project database cluster observations and select one service per provider resource. */
+/**
+ * Project database cluster observations and select one service per provider resource.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
 
 declare(strict_types=1);
 
@@ -9,7 +14,15 @@ namespace BR\IonosCloud\Collector;
 require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/VmInventory.php';
 
-/** Shared fields and reconciliation rules for the two generations of managed cluster APIs. */
+/**
+ * Shared inventory projection for managed database clusters.
+ *
+ * Responsibilities:
+ *  - Project the allowed cluster fields and select service rows from the observed regional lists.
+ *
+ * Notes:
+ *  - Only the observed database name is needed from credentials. Authentication data stays out of the inventory.
+ */
 abstract class DatabaseClusterInventory
 {
     public const CLUSTERS = '/clusters';
@@ -20,7 +33,12 @@ abstract class DatabaseClusterInventory
 
     /**
      * Allowlist provider fields before persistence. In particular, never retain authentication data.
-     * @return array{id:string,attributes:array,ipFacts:list<array>}
+     *
+     * @param string $id Provider resource identifier.
+     * @param array $properties Properties object from the provider response.
+     * @param array $metadata Provider metadata alongside the resource properties.
+     * @param int $generation API generation used to interpret cluster fields.
+     * @return array{id:string,attributes:array,ipFacts:list<array>} Projected cluster ID, allowed attributes and observed IP facts.
      */
     public static function project(string $id, array $properties, array $metadata, int $generation): array
     {
@@ -68,13 +86,24 @@ abstract class DatabaseClusterInventory
         return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => $facts];
     }
 
-    /** Include the provider HTTP status when an inventory request reached the endpoint. */
+    /**
+     * Include the provider HTTP status when an inventory request reached the endpoint.
+     *
+     * @param array $scope Regional collection result containing its status and optional HTTP response code.
+     * @return string Coverage status with the HTTP status when the failed scope includes one.
+     */
     protected static function failureReason(array $scope): string
     {
         return empty($scope['http']) ? $scope['status'] : "HTTP {$scope['http']}, {$scope['status']}";
     }
 
-    /** Check whether the same MariaDB region supplied a complete v2 list. */
+    /**
+     * Check whether the same MariaDB region supplied a complete v2 list.
+     *
+     * @param array $scopes Inventory scopes with per-collection coverage and origin.
+     * @param string $v1Base Regional MariaDB API origin of the earlier cluster list.
+     * @return bool True when at least one matching regional v2 scope exists and all such scopes are complete.
+     */
     private static function hasCompleteV2Coverage(array $scopes, string $v1Base): bool
     {
         $found = false;
@@ -91,20 +120,37 @@ abstract class DatabaseClusterInventory
         return $found;
     }
 
-    /** Retain malformed nested values as an invalid marker without exporting their contents. */
+    /**
+     * Retain malformed nested values as an invalid marker without exporting their contents.
+     *
+     * @param array $object Provider object whose allowed fields are projected.
+     * @param array $fields Allowed provider property names.
+     * @return array<string,mixed> Allowed fields with scalar or null values and false for malformed nested values.
+     */
     private static function scalars(array $object, array $fields): array
     {
-        return array_map(static fn ($value) => $value === null || is_scalar($value) ? $value : false,
-            array_intersect_key($object, array_flip($fields)));
+        return array_map(
+            /**
+             * Keep scalar cluster properties and flag malformed nested values.
+             *
+             * @param mixed $value Raw value of an allowed database cluster property.
+             * @return scalar|null The original scalar or null, or false for an unexpected nested value.
+             */
+            static fn ($value) => $value === null || is_scalar($value) ? $value : false,
+            array_intersect_key($object, array_flip($fields))
+        );
     }
 
     /**
      * Prefer v2 mutable data when a complete v1 and v2 observation share the regional cluster UUID.
+     *
+     * @param array $report Inventory report with resource observations and per-scope coverage.
      * @param callable(string):void $reportError Report incomplete or ambiguous evidence without losing other clusters.
      * @param callable(string):void $reportWarning Report unavailable legacy endpoints covered by v2.
-     * @param callable(string):void|null $missingService Report gaps that invalidate the engine's full service inventory.
      * @param list<array>|null $lans Observed Compute LAN rows, when the LAN source is enabled.
-     * @return list<array{provider_resource_id:string,name:string,engine:string,location:string,version:?string,instances:?int,dns_name:?string,connection:?array{cloud_id:?string,lan_id:?string,address:?string},databases:list<array{id:string,name:string}>}>
+     * @param callable(string):void|null $missingService Handles coverage gaps. Defaults to the error reporter.
+     * @return list<array{provider_resource_id:string,name:string,engine:string,location:string,version:?string,instances:?int,dns_name:?string,connection:?array{cloud_id:?string,lan_id:?string,address:?string},databases:list<array{id:string,name:string}>}> Validated service rows across the selected regions.
+     * @throws \RuntimeException Required regional cluster coverage is missing or incomplete.
      */
     public static function snapshot(array $report, callable $reportError, callable $reportWarning, ?array $lans = null,
         ?callable $missingService = null): array
@@ -120,11 +166,13 @@ abstract class DatabaseClusterInventory
         }
         $observations = [];
         $conflicts = [];
+        $clusterLists = [];
         foreach ($report['scopes'] as $scope) {
             $generation = static::PRODUCTS[$scope['product']] ?? null;
             if ($generation === null || $scope['template'] !== self::CLUSTERS) {
                 continue;
             }
+            $clusterLists[$scope['product']][$scope['base']] = true;
             $host = parse_url($scope['base'], PHP_URL_HOST);
             $productHost = static::API_HOST_PREFIX ?? strtolower($engine);
             if (!is_string($host) || !preg_match("/^$productHost\\.([a-z]{2})-([a-z]{3})\\.(?:ionos\\.com|localhost)$/D", $host, $region)) {
@@ -158,6 +206,14 @@ abstract class DatabaseClusterInventory
                 }
                 $observations[$id]['location'] = $location;
                 $observations[$id]['versions'][$generation] = $item['attributes'];
+            }
+        }
+        if ($clusterLists === []) {
+            throw new \RuntimeException("Missing $engine cluster inventory.");
+        }
+        foreach (array_intersect_key($report['apiBases'] ?? [], static::PRODUCTS) as $product => $bases) {
+            if (array_diff($bases, array_keys($clusterLists[$product] ?? []))) {
+                throw new \RuntimeException("Missing a selected regional $engine cluster inventory.");
             }
         }
         $services = [];
@@ -203,7 +259,13 @@ abstract class DatabaseClusterInventory
 
     /**
      * A direct service endpoint requires an unambiguous observation for each property.
-     * @return array{cloud_id:?string,lan_id:?string,address:?string}|null
+     *
+     * @param string $id Provider resource identifier.
+     * @param array $attrs Projected database cluster attributes.
+     * @param bool $v2 Whether the attributes use the v2 connection format.
+     * @param callable $reportError Receives a diagnostic for an observation that could not be reconciled.
+     * @param array|null $knownLans VDC and LAN identity pairs from the compute inventory, or null to skip the membership check.
+     * @return array{cloud_id:?string,lan_id:?string,address:?string}|null Unambiguous service connection or null when it cannot be selected.
      */
     private static function connection(string $id, array $attrs, bool $v2, callable $reportError, ?array $knownLans): ?array
     {

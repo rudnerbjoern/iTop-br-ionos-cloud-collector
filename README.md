@@ -146,7 +146,7 @@ The shared architecture defines the [native synchronization interface](https://g
 Fill in the iTop credentials and organization IDs in the private parameters.
 The IONOS product and endpoint selection must include the Compute Cloud API v6.
 
-- `php exec.php --configure_only` detects target modules and creates or updates the shared synchronization sources. Each VDC-specific IPv6 allocation source is initialized when the default import observes its VDC.
+- `php exec.php --configure_only` detects target modules and refreshes existing eligible sources. On a fresh installation the first regular import creates the sources its inventory needs. Keep unused collectors enabled to discover a feature when the account begins using it. See [source creation on first use](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#sync-source-first-use).
 - `php exec.php` reads the VDC list, each VDC's block volumes, servers, VM volume attachments, NICs, LANs, NAT gateways, network load balancers, classic load balancers and their balanced NICs, and the selected VPN gateway lists. Native sources synchronize Clouds, LANs, VMs, NICs, block volumes, gateways, load balancers and their individual attachments and addresses. The network sources share TeemIP hosts when the bridge is installed.
 
 The Cloud source matches the IONOS provider and VDC UUID
@@ -254,7 +254,7 @@ TeemIP retains its IP objects and applies its native status on detachment.
 
 ### Managed file storage
 
-With the optional cloud storage module installed, include `nfs` alongside `compute` in the selected products. The default `all` includes both. Open the **Cloud NAS** on its Cloud or LAN to see the service address, provisioned GiB and exported file systems. The TeemIP storage bridge links the address to IPAM. The first inventory run creates a native share source for each observed cluster. Configuration-only runs do not contact IONOS. Keep the regional selection stable for a given cluster source: removing a region from its configuration can make that region's clusters eligible for retirement. Export paths and quotas are available on the individual file systems. [NFS identity and retirement](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#managed-file-storage)
+With the optional cloud storage module installed, include `nfs` alongside `compute` in the selected products. The default `all` includes both. Open the **Cloud NAS** on its Cloud or LAN to see the service address, provisioned GiB and exported file systems. The TeemIP storage bridge links the address to IPAM. The first importable share creates its cluster's native share source. Configuration-only runs do not contact IONOS. Keep the regional selection stable for a given cluster source: removing a region from its configuration can make that region's clusters eligible for retirement. Export paths and quotas are available on the individual file systems. [NFS identity and retirement](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#managed-file-storage)
 
 ### Block volumes and VM attachments
 

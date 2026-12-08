@@ -1,5 +1,12 @@
 <?php
-/** Synchronize virtual datacenters and their LANs against an isolated iTop and a loopback IONOS fixture. */
+
+/**
+ * Synchronize virtual datacenters and their LANs against an isolated iTop and a loopback IONOS fixture.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;
@@ -128,9 +135,24 @@ function startService(array $command)
     return $process;
 }
 
-/** Execute the real Base CLI and compare the result to the expected success or failure. */
+/** Read exact native source identities for the disposable installation. */
+function fixtureSourceIds(): array
+{
+    $sources = new DBObjectSet(DBObjectSearch::FromOQL("SELECT SynchroDataSource WHERE name LIKE 'IONOS %'"));
+    $ids = [];
+    while ($source = $sources->Fetch()) {
+        $name = $source->Get('name');
+        verify(!isset($ids[$name]), "Duplicate source: $name");
+        $ids[$name] = (int) $source->GetKey();
+    }
+    ksort($ids);
+    return $ids;
+}
+
+/** Execute the Base CLI and check source identity and first use for every component fixture. */
 function runCollector(string $directory, bool $expectSuccess, string ...$flags): string
 {
+    $before = fixtureSourceIds();
     $command = [PHP_BINARY, '-d', "curl.cainfo=$directory/cert.pem", "$directory/exec.php", ...$flags];
     $process = proc_open($command, [0=>['file','/dev/null','r'], 1=>['pipe','w'], 2=>['redirect',1]], $pipes, $directory);
     $output = stream_get_contents($pipes[1]);
@@ -138,6 +160,21 @@ function runCollector(string $directory, bool $expectSuccess, string ...$flags):
     $status = proc_close($process);
     $output = str_replace([getenv('ITOP_TEST_ADMIN_PASSWORD'), getenv('IONOS_TOKEN'), getenv('ITOP_TEST_DB_PASSWORD')], '[redacted]', $output);
     verify(($status === 0) === $expectSuccess, "Unexpected Base exit $status. ".substr($output, -3000));
+    // The historical upgrade fixture first runs a pinned collector that predates first-use sources.
+    if (is_dir(__DIR__.'/nat-upgrade-inputs') && !is_file("$directory/collectors/src/SourceDefinitions.php")) {
+        return $output;
+    }
+    $after = fixtureSourceIds();
+    verify(array_diff_assoc($before, $after) === [], 'The collector removed or replaced an existing synchronization source.');
+    $created = array_diff_key($after, $before);
+    if (in_array('--configure_only', $flags, true)) {
+        verify($created === [], 'Configuration created a synchronization source.');
+    } elseif ($status === 0) {
+        foreach ($created as $name => $id) {
+            $replicas = new DBObjectSet(DBObjectSearch::FromOQL('SELECT SynchroReplica WHERE sync_source_id = :source'), [], ['source' => $id]);
+            verify($replicas->Count() > 0, "New source $name has no replicas after its first successful import.");
+        }
+    }
     return $output;
 }
 
@@ -399,7 +436,7 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
         '/datacenters/{datacenterId}/servers'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/volumes'=>$listOptions]]];
-if (is_file("$inputs/nfs-only")) {
+if (is_file("$inputs/nfs-only") || is_file("$inputs/source-lifecycle-only")) {
     $fixturePlan['nfs'] = ['bases' => ['https://nfs.de-fra.localhost:8443'], 'resources' => [
         '/clusters' => ['offset' => true, 'syntheticNext' => true],
         '/clusters/{clusterId}/shares' => ['offset' => true, 'syntheticNext' => true],
@@ -514,6 +551,11 @@ try {
         $created = new DBObjectSet(DBObjectSearch::FromOQL($lookup), [], ['uuid' => $uuid, 'provider' => $provider->GetKey()]);
         verify($created->Count() === 0, 'The collector imported a Cloud on a generic-only target.');
         echo "Generic-only target rejected before synchronization.\n";
+        return;
+    }
+    if (is_file("$inputs/source-lifecycle-only")) {
+        require_once __DIR__.'/source-lifecycle.php';
+        verifySourceLifecycle($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
         return;
     }
     if (is_file("$inputs/nfs-only")) {

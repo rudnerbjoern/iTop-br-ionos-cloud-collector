@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Stage VPN gateways and their LAN, LAN address and WireGuard interface address collections.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
@@ -15,7 +22,15 @@ namespace BR\IonosCloud\Collector {
     require_once __DIR__ . '/VpnInventory.php';
     require_once __DIR__ . '/VpnTargetScopes.php';
 
-    /** Stage VPN gateways and their LAN, LAN address and WireGuard interface address collections. */
+    /**
+     * Source configuration for VPN gateways and their network assignments.
+     *
+     * Responsibilities:
+     *  - Prepare protocol-specific gateway snapshots and the dependent LAN and address sources.
+     *
+     * Notes:
+     *  - IPsec and WireGuard have separate gateway source definitions.
+     */
     final class VpnSources
     {
         /** Concrete gateway collectors by IONOS API protocol. */
@@ -24,7 +39,16 @@ namespace BR\IonosCloud\Collector {
             'wireguard' => BRIonosVpnWireGuardGatewayCollector::class,
         ];
 
-        /** @param list<array> $gateways Validated observations from the regional service lists. */
+        /**
+         * Bind VPN gateways, LAN attachments and addresses to their scoped native sources.
+         *
+         * @param list<array> $gateways Validated observations from the regional service lists.
+         * @param string $scope Customer and provider scope appended to source names.
+         * @param int $org iTop organization ID owning the network inventory.
+         * @param int $provider iTop organization ID of the Cloud provider.
+         * @param bool $ipam Use TeemIP references when true, or literal addresses when false.
+         * @return void
+         */
         public static function setContext(array $gateways, string $scope, int $org, int $provider, bool $ipam): void
         {
             $rows = ['ipsec' => [], 'wireguard' => []];
@@ -59,13 +83,26 @@ namespace BR\IonosCloud\Collector {
         }
     }
 
-    /** Resolve parent gateways by their Cloud and provider resource ID. */
+    /**
+     * Resolve parent gateways by their Cloud and provider resource ID.
+     *
+     * Responsibilities:
+     *  - Resolve gateway and network references and select the endpoint representation for the target model.
+     *
+     * Notes:
+     *  - An existing source can accept verified rows even when another region is rejected.
+     */
     abstract class VpnCollector extends NetworkInventoryCollector
     {
         protected const GATEWAY_CLASS = 'CloudVpnGateway';
+        protected const PROTOCOL = null;
         private int $keyColumn;
 
-        /** The optional TeemIP bridge also replaces the public endpoint on the root CI. */
+        /**
+         * The optional TeemIP bridge also replaces the public endpoint on the root CI.
+         *
+         * @return string Path to the source definition matching the installed endpoint representation.
+         */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             if (static::PARENT === 'cloud_id' && self::$ipam) {
@@ -74,9 +111,27 @@ namespace BR\IonosCloud\Collector {
             return parent::GetSynchroDataSourceDefinitionFile();
         }
 
-        /** Avoid triggering pending replicas when every scope contributing to this source was rejected. */
+        /**
+         * Require complete protocol coverage for first use of this source.
+         *
+         * @return bool True if every contributing collection for this source has verified coverage.
+         */
+        protected function canCreateSource(): bool
+        {
+            return VpnTargetScopes::complete(static::PROTOCOL);
+        }
+
+        /**
+         * Existing sources can import verified rows independently of a rejected region.
+         *
+         * @param list<array> $rows Candidate VPN rows for this source.
+         * @return bool True for verified empty coverage or when at least one row comes from an accepted collection.
+         */
         protected function hasRowsToSynchronize(array $rows): bool
         {
+            if ($rows === []) {
+                return VpnTargetScopes::complete(static::PROTOCOL);
+            }
             foreach ($rows as $row) {
                 if (VpnTargetScopes::acceptsRow($row['primary_key'])) {
                     return true;
@@ -85,7 +140,15 @@ namespace BR\IonosCloud\Collector {
             return false;
         }
 
-        /** Skip a rejected scope before attempting any parent or host lookups for the row. */
+        /**
+         * Skip a rejected scope before attempting any parent or host lookups for the row.
+         *
+         * @param array $aLineData CSV header or data cells for the Base to preprocess in place.
+         * @param int $iLineIndex Zero for the header, otherwise the data row index.
+         * @return void
+         * @throws IgnoredRowException If the row belongs to a rejected VPN collection.
+         * @throws \RuntimeException If the gateway key is unknown or required references cannot be resolved.
+         */
         protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
         {
             if ($iLineIndex === 0) {
@@ -99,7 +162,15 @@ namespace BR\IonosCloud\Collector {
             parent::ProcessLineBeforeSynchro($aLineData, $iLineIndex);
         }
 
-        /** Resolve each assignment's gateway, LAN and TeemIP address within its hosting VDC. */
+        /**
+         * Resolve each assignment's gateway, LAN and TeemIP address within its hosting VDC.
+         *
+         * @param array $row Source row whose parent and host references are resolved in place.
+         * @param int $cloud Native iTop Cloud ID for the gateway.
+         * @param list<string> $path Provider identity components of the parent path, starting with the VDC UUID.
+         * @return void
+         * @throws \RuntimeException If a required gateway, LAN, attachment or host cannot be resolved uniquely.
+         */
         protected function resolveReferences(array &$row, int $cloud, array $path): void
         {
             if (static::PARENT === 'cloud_id') {
@@ -131,29 +202,60 @@ namespace BR\IonosCloud\Collector {
 namespace {
     use BR\IonosCloud\Collector\VpnCollector;
 
-    /** Native gateway source for IONOS IPsec VPNs. */
+    /**
+     * Native gateway source for IONOS IPsec VPNs.
+     *
+     * Responsibilities:
+     *  - Stage IPsec gateway CIs under their owning Clouds.
+     *
+     * Notes:
+     *  - The source is restricted to the IPsec inventory and keys rows by Cloud and provider resource ID.
+     */
     final class BRIonosVpnIpsecGatewayCollector extends VpnCollector
     {
+        protected const PROTOCOL = 'ipsec';
         protected const DEFINITION = 'VpnIpsecGatewayCollector';
         protected const PARENT = 'cloud_id';
         protected const IDENTITY = 'provider_resource_id';
     }
 
-    /** Native gateway source for IONOS WireGuard VPNs. */
+    /**
+     * Native gateway source for IONOS WireGuard VPNs.
+     *
+     * Responsibilities:
+     *  - Stage WireGuard gateway CIs and their optional listening ports.
+     *
+     * Notes:
+     *  - An omitted listening port uses the Base null marker.
+     */
     final class BRIonosVpnWireGuardGatewayCollector extends VpnCollector
     {
+        protected const PROTOCOL = 'wireguard';
         protected const DEFINITION = 'VpnWireGuardGatewayCollector';
         protected const PARENT = 'cloud_id';
         protected const IDENTITY = 'provider_resource_id';
 
-        /** The SQL integer column requires a null marker when IONOS supplies no listening port. */
+        /**
+         * The SQL integer column requires a null marker when IONOS supplies no listening port.
+         *
+         * @param string $sAttCode Native WireGuard gateway attribute code being staged.
+         * @return bool True for the listening port or any attribute nullified by the Base.
+         */
         public function AttributeIsNullified($sAttCode): bool
         {
             return $sAttCode === 'listen_port' || parent::AttributeIsNullified($sAttCode);
         }
     }
 
-    /** Native gateway-to-LAN attachment source. */
+    /**
+     * Native gateway-to-LAN attachment source.
+     *
+     * Responsibilities:
+     *  - Stage a VPN gateway's attachments to Cloud LANs.
+     *
+     * Notes:
+     *  - Gateway and LAN identify each attachment.
+     */
     final class BRIonosVpnLanCollector extends VpnCollector
     {
         protected const DEFINITION = 'VpnLanCollector';
@@ -161,7 +263,15 @@ namespace {
         protected const IDENTITY = 'cloud_lan_id';
     }
 
-    /** Native VPN LAN address source. */
+    /**
+     * Native VPN LAN address source.
+     *
+     * Responsibilities:
+     *  - Stage host addresses assigned to a VPN LAN attachment.
+     *
+     * Notes:
+     *  - Each address belongs to its specific attachment.
+     */
     final class BRIonosVpnLanAddressCollector extends VpnCollector
     {
         protected const DEFINITION = 'VpnLanAddressCollector';
@@ -169,9 +279,18 @@ namespace {
         protected const IDENTITY = 'address';
     }
 
-    /** Native WireGuard interface address source. */
+    /**
+     * Native WireGuard interface address source.
+     *
+     * Responsibilities:
+     *  - Stage interface addresses reported on WireGuard gateways.
+     *
+     * Notes:
+     *  - The WireGuard gateway and address identify the assignment.
+     */
     final class BRIonosVpnInterfaceAddressCollector extends VpnCollector
     {
+        protected const PROTOCOL = 'wireguard';
         protected const DEFINITION = 'VpnInterfaceAddressCollector';
         protected const GATEWAY_CLASS = 'CloudWireGuardGateway';
         protected const PARENT = 'vpn_gateway_id';
