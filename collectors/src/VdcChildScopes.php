@@ -34,7 +34,8 @@ final class VdcChildScopes
         foreach (array_slice($report['scopes'], 1) as $scope) {
             if (($scope['complete'] ?? null) !== true || ($scope['product'] ?? null) !== 'compute'
                 || !in_array($scope['template'] ?? null, ['/datacenters/{datacenterId}/lans',
-                    '/datacenters/{datacenterId}/natgateways', '/datacenters/{datacenterId}/networkloadbalancers'], true)) {
+                    '/datacenters/{datacenterId}/natgateways', '/datacenters/{datacenterId}/networkloadbalancers',
+                    '/datacenters/{datacenterId}/applicationloadbalancers'], true)) {
                 throw new RuntimeException('Unexpected or incomplete VDC child collection.');
             }
             if ($scope['template'] !== $template) {

@@ -92,6 +92,13 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosValkeyServiceCollector' => 44, 'BRIonosValkeyServerCollector' => 45,
                 'BRIonosNlbForwardingRuleCollector' => 46, 'BRIonosNlbRuleTargetCollector' => 47,
                 'BRIonosClassicLoadBalancerCollector' => 48, 'BRIonosClassicLoadBalancerNicCollector' => 49,
+                'BRIonosAlbCollector' => 50,
+                'BRIonosAlbListenerAddressCollector' => 51,
+                'BRIonosAlbBackendAddressCollector' => 52,
+                'BRIonosAlbTargetGroupCollector' => 53,
+                'BRIonosAlbForwardingRuleCollector' => 54,
+                'BRIonosAlbHttpRuleCollector' => 55,
+                'BRIonosAlbTargetGroupMemberCollector' => 56,
             ], $ranks);
             $settings[$path] = array_keys((array) $template);
             foreach (['itop_login', 'itop_password', 'itop_token'] as $key) {

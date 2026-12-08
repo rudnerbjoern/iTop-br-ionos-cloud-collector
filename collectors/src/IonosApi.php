@@ -165,6 +165,36 @@ final class IonosApi
                         }
                     }
                 }
+                if (str_ends_with($path, '/applicationloadbalancers')) {
+                    foreach ($envelope->items ?? [] as $index => $item) {
+                        foreach (['ips', 'lbPrivateIps'] as $field) {
+                            if (is_object($item->properties ?? null) && property_exists($item->properties, $field)
+                                && !is_array($item->properties->$field)) {
+                                $json['items'][$index]['properties'][$field] = null;
+                            }
+                        }
+                    }
+                }
+                $albRules = str_contains($path, '/applicationloadbalancers/') && str_ends_with($path, '/forwardingrules');
+                if ($albRules || $path === '/targetgroups') {
+                    $field = $albRules ? 'httpRules' : 'targets';
+                    foreach ($envelope->items ?? [] as $index => $item) {
+                        $properties = $item->properties ?? null;
+                        if (!is_object($properties)) {
+                            throw new InventoryError('invalid_load_balancer_properties');
+                        }
+                        $list = $properties->$field ?? null;
+                        if (property_exists($properties, $field) && !is_array($list)) {
+                            $json['items'][$index]['properties'][$field] = null;
+                        } elseif ($albRules && is_array($list)) {
+                            foreach ($list as $position => $action) {
+                                if (is_object($action) && property_exists($action, 'conditions') && !is_array($action->conditions)) {
+                                    $json['items'][$index]['properties'][$field][$position]['conditions'] = null;
+                                }
+                            }
+                        }
+                    }
+                }
                 $ipBlock = $path === '/ipblocks';
                 if ($ipBlock || str_ends_with($path, '/nics')) {
                     $listFields = $ipBlock ? ['ips', 'ipConsumers'] : ['ips', 'ipv6Ips'];

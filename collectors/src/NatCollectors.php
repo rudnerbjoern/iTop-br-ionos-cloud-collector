@@ -120,6 +120,13 @@ namespace {
         protected const DEFINITION = 'NatGatewayRuleCollector';
         protected const PARENT = 'nat_gateway_id';
         protected const IDENTITY = 'provider_resource_id';
+
+        /** Emit the native null marker for each port bound omitted by IONOS. */
+        public function AttributeIsNullified($sAttCode): bool
+        {
+            return in_array($sAttCode, ['destination_port_start', 'destination_port_end'], true)
+                || parent::AttributeIsNullified($sAttCode);
+        }
     }
 
     /** Stage the gateway's public addresses. */

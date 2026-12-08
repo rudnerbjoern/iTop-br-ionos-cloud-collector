@@ -326,5 +326,40 @@
             <enable>yes</enable>
             <rank>49</rank>
         </collector>
+        <collector>
+            <name>BRIonosAlbCollector</name>
+            <enable>yes</enable>
+            <rank>50</rank>
+        </collector>
+        <collector>
+            <name>BRIonosAlbListenerAddressCollector</name>
+            <enable>yes</enable>
+            <rank>51</rank>
+        </collector>
+        <collector>
+            <name>BRIonosAlbBackendAddressCollector</name>
+            <enable>yes</enable>
+            <rank>52</rank>
+        </collector>
+        <collector>
+            <name>BRIonosAlbTargetGroupCollector</name>
+            <enable>yes</enable>
+            <rank>53</rank>
+        </collector>
+        <collector>
+            <name>BRIonosAlbForwardingRuleCollector</name>
+            <enable>yes</enable>
+            <rank>54</rank>
+        </collector>
+        <collector>
+            <name>BRIonosAlbHttpRuleCollector</name>
+            <enable>yes</enable>
+            <rank>55</rank>
+        </collector>
+        <collector>
+            <name>BRIonosAlbTargetGroupMemberCollector</name>
+            <enable>yes</enable>
+            <rank>56</rank>
+        </collector>
     </collectors_launch_sequence>
 </parameters>

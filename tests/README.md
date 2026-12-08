@@ -57,6 +57,8 @@ with MariaDB. Two clusters report the same database name. The native Base
 run checks independent schema and parent IDs, replay, service LANs and host addresses and
 preservation of existing schemas when a cluster omits or changes the name.
 
+Use `-Variant Both -AlbOnly` to check application load balancers, listener and HTTP rule order, reusable target groups, address ownership and expiry against the native synchronization interface. The fixture injects interrupted pages and an ambiguous private backend on TeemIP.
+
 Use `-Variant Both -ClassicLoadBalancerOnly` to check Classic Load Balancer IP and DHCP fields, a NIC moving between balancers, retention after a failed second page, and retirement and reactivation in both installation profiles.
 
 Use `-Variant Both -PccOnly` to check two private LANs with the same local ID in different VDCs, partial evidence, confirmed detaches and native cross-connect retirement and reactivation.

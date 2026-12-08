@@ -115,9 +115,9 @@ final class Ipv4Reservations
      * @param array|null $balancers Validated load balancers, or null when their inventory failed.
      * @return array Reservations with true (in use), false (reserved only) or null (unknown) per member.
      */
-    public static function withNetworkUsage(array $blocks, ?array $nics, ?array $gateways, ?array $balancers, array $scopes): array
+    public static function withNetworkUsage(array $blocks, ?array $nics, ?array $gateways, ?array $balancers, array $scopes, ?array $albs = []): array
     {
-        $complete = $nics !== null && $gateways !== null && $balancers !== null;
+        $complete = $nics !== null && $gateways !== null && $balancers !== null && $albs !== null;
         $used = [];
         foreach ($nics ?? [] as $nic) {
             if (!$nic['public']) {
@@ -137,8 +137,11 @@ final class Ipv4Reservations
                 $used[$ip] = true;
             }
         }
-        foreach ($balancers ?? [] as $balancer) {
+        foreach (array_merge($balancers ?? [], $albs ?? []) as $balancer) {
             if ($balancer['listener_public']) {
+                if (isset($balancer['address_errors']['listener_ips'])) {
+                    $complete = false;
+                }
                 foreach ($balancer['listener_ips'] as $ip) {
                     $used[$ip] = true;
                 }

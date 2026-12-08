@@ -124,6 +124,7 @@
       },
       "/datacenters/{datacenterId}/applicationloadbalancers/{applicationLoadBalancerId}/forwardingrules": {
         "offset": false,
+        "nextOffset": true,
         "depth": 1
       },
       "/datacenters/{datacenterId}/applicationloadbalancers/{applicationLoadBalancerId}/flowlogs": {

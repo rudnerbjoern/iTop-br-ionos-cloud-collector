@@ -78,6 +78,13 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNlbRuleTargetCollector' => \BRIonosNlbRuleTargetCollector::class,
             'BRIonosClassicLoadBalancerCollector' => \BRIonosClassicLoadBalancerCollector::class,
             'BRIonosClassicLoadBalancerNicCollector' => \BRIonosClassicLoadBalancerNicCollector::class,
+            'BRIonosAlbCollector' => \BRIonosAlbCollector::class,
+            'BRIonosAlbListenerAddressCollector' => \BRIonosAlbListenerAddressCollector::class,
+            'BRIonosAlbBackendAddressCollector' => \BRIonosAlbBackendAddressCollector::class,
+            'BRIonosAlbTargetGroupCollector' => \BRIonosAlbTargetGroupCollector::class,
+            'BRIonosAlbForwardingRuleCollector' => \BRIonosAlbForwardingRuleCollector::class,
+            'BRIonosAlbHttpRuleCollector' => \BRIonosAlbHttpRuleCollector::class,
+            'BRIonosAlbTargetGroupMemberCollector' => \BRIonosAlbTargetGroupMemberCollector::class,
             'BRIonosNlbCollector' => \BRIonosNlbCollector::class,
             'BRIonosNlbListenerAddressCollector' => \BRIonosNlbListenerAddressCollector::class,
             'BRIonosNlbBackendAddressCollector' => \BRIonosNlbBackendAddressCollector::class,
@@ -128,6 +135,13 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNlbRuleTargetCollector' => ['BRIonosNlbForwardingRuleCollector'],
             'BRIonosClassicLoadBalancerCollector' => ['BRIonosVdcCollector'],
             'BRIonosClassicLoadBalancerNicCollector' => ['BRIonosClassicLoadBalancerCollector', 'BRIonosNicCollector'],
+            'BRIonosAlbCollector' => ['BRIonosLanCollector'],
+            'BRIonosAlbListenerAddressCollector' => ['BRIonosAlbCollector'],
+            'BRIonosAlbBackendAddressCollector' => ['BRIonosAlbCollector'],
+            'BRIonosAlbTargetGroupCollector' => [],
+            'BRIonosAlbForwardingRuleCollector' => ['BRIonosAlbListenerAddressCollector'],
+            'BRIonosAlbHttpRuleCollector' => ['BRIonosAlbForwardingRuleCollector', 'BRIonosAlbTargetGroupCollector'],
+            'BRIonosAlbTargetGroupMemberCollector' => ['BRIonosAlbTargetGroupCollector'],
             'BRIonosNlbCollector' => ['BRIonosLanCollector'],
             'BRIonosNlbListenerAddressCollector' => ['BRIonosNlbCollector'],
             'BRIonosNlbBackendAddressCollector' => ['BRIonosNlbCollector'],
@@ -202,6 +216,9 @@ final class IonosCollectionPlan extends CollectionPlan
                     $dependencies['BRIonosReservedIpv4StatusCollector'][] = $source;
                 }
             }
+            $dependencies['BRIonosAlbTargetGroupMemberCollector'][] = 'BRIonosAlbHttpRuleCollector';
+            array_push($addressCollectors, 'BRIonosAlbListenerAddressCollector',
+                'BRIonosAlbBackendAddressCollector', 'BRIonosAlbTargetGroupMemberCollector');
             $addressCollectors[] = 'BRIonosNlbRuleTargetCollector';
             foreach ($addressCollectors as $name) {
                 $dependencies[$name][] = 'BRIonosNatIpv4Collector';
