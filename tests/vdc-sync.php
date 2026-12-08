@@ -646,13 +646,13 @@ try {
         && ($unrelated->GetAttributeFlags('provider_resource_id') & (OPT_ATT_SLAVE | OPT_ATT_READONLY)) === 0,
         'A manually entered provider resource ID must remain editable on an unmanaged Cloud.');
     verify($unrelated->GetKey() == $foreignCloud->GetKey() && $unrelated->Get('name') === 'Other provider same ID'
-        && $unrelated->Get('cloud_lans_list')->Count() === 0, 'The collector modified a Cloud owned by another provider.');
+        && $unrelated->Get('cloud_network_resources_list')->Count() === 0, 'The collector modified a Cloud owned by another provider.');
     verify($lan->GetKey() != $otherLan->GetKey() && $lan->Get('name') === 'Internal LAN'
         && $otherLan->Get('name') === 'LAN 1', 'Scoped LAN IDs and fallback names must survive the first synchronization.');
     foreach ([[$cloud, $lan], [$otherCloud, $otherLan]] as [$parentCloud, $expectedLan]) {
-        $linked = $parentCloud->Get('cloud_lans_list');
-        verify($linked->Count() === 1 && $linked->Fetch()->GetKey() == $expectedLan->GetKey(),
-            'The Cloud LAN list must show only its own LAN.');
+        $linked = $parentCloud->Get('cloud_network_resources_list')->GetColumnAsArray('finalclass');
+        verify($linked == [$expectedLan->GetKey() => 'CloudLan'],
+            'The initial Cloud network resource list must show exactly its own imported LAN.');
     }
     verify((int) $lan->Get('org_id') === (int) $cloud->Get('org_id')
         && (int) $otherLan->Get('org_id') === (int) $otherCloud->Get('org_id'),

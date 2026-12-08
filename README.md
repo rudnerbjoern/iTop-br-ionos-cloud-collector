@@ -416,11 +416,11 @@ to the TeemIP host imported by the IPv4 or IPv6 source. The IPv4 host and its ga
 
 ### Classic load balancer inventory
 
-Under the Cloud, open **Classic load balancers** and select a balancer. Its member list opens the existing VM interfaces. The balancer remains in production when its last member leaves. A partial member list retains the last confirmed assignments. [LB-1 model and synchronization](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-classic-load-balancer)
+Under the Cloud, open **Network resources** and select a classic load balancer. Its member list opens the existing VM interfaces. The balancer remains in production when its last member leaves. A partial member list retains the last confirmed assignments. [LB-1 model and synchronization](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-classic-load-balancer)
 
 ### Network load balancer inventory
 
-Open **Network load balancers** on the Cloud. The load balancer shows its
+Open **Network resources** on the Cloud and select the network load balancer. It shows its
 listener and backend LANs and the host addresses on each LAN. Each of the three sources updates a unique existing match and keeps the
 same CI across imports. Missing balancers and assignments stay in the CMDB.
 

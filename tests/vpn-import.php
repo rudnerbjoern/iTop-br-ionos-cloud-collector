@@ -201,9 +201,14 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
         'A query on the abstract class must return both concrete gateway types.');
     $berlinCloud = MetaModel::GetObject('Cloud', $ipsecRow->Get('cloud_id'));
     $frankfurtCloud = MetaModel::GetObject('Cloud', $gateway($frankfurtResource, $otherCloud)->Get('cloud_id'));
-    verify($berlinCloud->Get('cloud_vpn_gateways_list')->Count() === 2
-        && $frankfurtCloud->Get('cloud_vpn_gateways_list')->Count() === 2
-        && MetaModel::GetObject('Location', $berlinCloud->Get('location_id'))->Get('name') === 'de/txl'
+    foreach ([[$berlinCloud, $ipsecId, $wireguardId],
+        [$frankfurtCloud, $frankfurtId, (int) $gateway($frankfurtWireGuardResource, $otherCloud)->GetKey()]] as [$owner, $ipsecCi, $wireGuardCi]) {
+        $resources = $owner->Get('cloud_network_resources_list')->GetColumnAsArray('finalclass');
+        $vpnResources = array_filter($resources, static fn (string $class): bool => is_subclass_of($class, 'CloudVpnGateway'));
+        verify($vpnResources == [$ipsecCi => 'CloudIpsecGateway', $wireGuardCi => 'CloudWireGuardGateway']
+            && in_array('CloudLan', $resources, true), 'Each Cloud must list its own LANs and both concrete VPN gateways together.');
+    }
+    verify(MetaModel::GetObject('Location', $berlinCloud->Get('location_id'))->Get('name') === 'de/txl'
         && MetaModel::GetObject('Location', $frankfurtCloud->Get('location_id'))->Get('name') === 'de/fra/2',
         'Each VPN gateway must expose its site through its owning VDC and share that site with the connected LAN.');
     verify((string) $ipsecRow->Get($endpoint) === (string) $key('203.0.113.10')
