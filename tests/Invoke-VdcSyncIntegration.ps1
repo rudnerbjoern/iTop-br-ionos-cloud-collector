@@ -29,6 +29,8 @@ Run the NIC fixture after provisioning its Cloud, LAN and VM dependencies.
 Run the public IPv4 reservation fixture. Combine with NicOnly to verify the existing NIC link scenarios in the same installation.
 .PARAMETER NatOnly
 Run only the NAT source fixture after provisioning its Cloud and LAN dependencies.
+.PARAMETER AlbOnly
+Run the native application load balancer, forwarding rules, HTTP actions and target group import fixture.
 .PARAMETER NlbOnly
 Run the load balancer fixture after provisioning its Cloud and LAN dependencies. Combine with NatOnly to exercise both network imports.
 .PARAMETER VpnOnly
@@ -60,6 +62,7 @@ param(
     [switch]$ReservationOnly,
     [switch]$NatOnly,
     [switch]$NlbOnly,
+    [switch]$AlbOnly,
     [switch]$VpnOnly,
     [string]$DevelopmentPath = "$PSScriptRoot/../../itop-development-3-3",
     [string]$DatamodelPath = "$PSScriptRoot/../../iTop-br-ionos-cloud-datamodel",
@@ -80,6 +83,7 @@ if ($AllocationOnly -and ($VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) { thr
 if (($NicOnly -or $ReservationOnly) -and ($AllocationOnly -or $LanOnly -or $VmOnly -or $NatOnly -or $NlbOnly -or $VpnOnly)) {
     throw 'Run the NIC and reservation fixtures separately from other suites.'
 }
+if ($AlbOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'AlbOnly' -and $PSBoundParameters[$_] })) { throw 'Run the ALB fixture separately.' }
 if ($SubnetOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'SubnetOnly' -and $PSBoundParameters[$_] })) { throw 'Run the subnet fixture separately.' }
 if ($ClassicLoadBalancerOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'ClassicLoadBalancerOnly' -and $PSBoundParameters[$_] })) { throw 'Run the Classic Load Balancer fixture separately.' }
 if ($PccOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'PccOnly' -and $PSBoundParameters[$_] })) { throw 'Run the PCC fixture separately.' }
@@ -93,6 +97,7 @@ $inputs = Join-Path $cloudBundle '.dev'
 $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf", "$inputs/module"
 
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
+if ($AlbOnly) { [IO.File]::WriteAllText("$inputs/alb-only", '1') }
 if ($SubnetOnly) { [IO.File]::WriteAllText("$inputs/subnet-only", '1') }
 if ($ClassicLoadBalancerOnly) { [IO.File]::WriteAllText("$inputs/classic-load-balancer-only", '1') }
 if ($PccOnly) { [IO.File]::WriteAllText("$inputs/pcc-only", '1') }
@@ -124,7 +129,7 @@ $extensionCode = Copy-RuntimeBundle $model $cloudBundle
 Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
 Copy-Item -LiteralPath "$PSScriptRoot/pcc-import.php", "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php" -Destination "$inputs/tests"
-Copy-Item -LiteralPath "$PSScriptRoot/classic-load-balancer-import.php", "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$PSScriptRoot/classic-load-balancer-import.php", "$PSScriptRoot/alb-import.php", "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php", "$PSScriptRoot/reservation-import.php", "$PSScriptRoot/subnet-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse
 Copy-Item -LiteralPath "$base/conf/params.distrib.xml" -Destination "$inputs/base/conf"

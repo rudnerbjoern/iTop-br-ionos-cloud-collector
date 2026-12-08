@@ -57,7 +57,7 @@ bases only. It records those bases alongside the product keys.
 
 The template includes the native [Combodo Base parameters](https://github.com/Combodo/itop-data-collector-base/blob/1.5.1/conf/params.distrib.xml).
 The standalone inventory requires only the IONOS settings. The default Base
-command imports virtual datacenters, their LANs and Private Cross Connects, NAT and VPN gateways, network load balancers with their addresses, forwarding rules and targets, and classic load balancers with their member NICs.
+command imports virtual datacenters, their LANs and Private Cross Connects, NAT and VPN gateways, network load balancers with their addresses, forwarding rules and targets, classic load balancers with their member NICs, and application load balancers with HTTP routing and target groups.
 
 - `ionos_org_id` — Existing iTop customer organization ID for all VDCs visible to this configuration. Use one configuration and a matching source contract or token per customer.
 - `ionos_ip_org_id` — Optional iTop organization ID for TeemIP IPv4 and IPv6 addresses. An empty value uses `ionos_org_id`. Select an existing organization and grant the synchronization account access to both organizations. Choose the owner before the first import. Existing hosts and assignments are not migrated when this value changes.
@@ -70,7 +70,7 @@ command imports virtual datacenters, their LANs and Private Cross Connects, NAT 
   TeemIP LAN IPv4 subnets (9), IPv4 and IPv6 hosts (10 and 11), NIC IPv4 and IPv6 links (12 and 13),
   block volumes (14), VM volume attachments (15), LAN links to IPv4 and IPv6 subnets (16 and 17), NAT gateways (18), NAT LAN attachments (19), public NAT addresses (20),
   NAT rules (21), NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
-  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), Valkey services and engines (44 and 45), NLB forwarding rules (46), their targets (47), classic load balancers (48) and their NIC memberships (49).
+  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), Valkey services and engines (44 and 45), NLB forwarding rules (46), their targets (47), classic load balancers (48) and their NIC memberships (49). Ranks 50–56 synchronize application load balancers, listener and backend address assignments, target groups, forwarding rules, HTTP actions and target memberships.
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
 - `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
@@ -403,7 +403,7 @@ supplies no logical database names. Snapshots remain available in inventory repo
 Open a Private Cross Connect to see each connected private LAN and its VDC. The connection remains in production when its last LAN detaches. [Private Cross Connect lifecycle](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-private-cross-connect)
 
 Open a NAT gateway to see its NAT rules, public addresses and private LAN attachments.
-Each attachment lists the gateway’s private host addresses. The **NAT rules** tab lists source and destination CIDRs, protocol, destination ports and the gateway address that translates the source. Empty port fields match any port. A change to ICMP clears the previous range. Port 0 remains a distinct value.
+Each attachment lists the gateway’s private host addresses. The **NAT rules** tab lists source and destination CIDRs, protocol, destination ports and the gateway address that translates the source. A new rule with both port fields empty matches any port. Port 0 remains a distinct value. [Synchronization of omitted NAT port bounds](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/08_concepts.adoc#synchro-nullable-values).
 The rule source reads each gateway's rules after discovering the gateways and synchronizes them after their public address assignments.
 An external filter creates no IPAM allocation. Flow log settings remain in the inventory report. This import uses the existing customer, provider and contract settings.
 
@@ -413,6 +413,10 @@ existing record and a repeat import updates the same CI. Missing NAT rows are re
 
 Without TeemIP, address assignments store the host IP. With the bridge, they link
 to the TeemIP host imported by the IPv4 or IPv6 source. The IPv4 host and its gateway assignment can be created before a subnet exists. For IPv4 parent blocks, follow [the per-datacenter setup instructions](#prepare-ipv4-blocks-for-each-virtual-datacenter). For LAN-side subnet placement, the subnet or its parent block must be linked to the VDC. New IPv6 hosts require a unique eligible subnet. [NAT reconciliation](docs/design.md#nat-gateway-reconciliation)
+
+### Application load balancer inventory
+
+Open the application load balancer under the Cloud's **Network resources**. Its forwarding rules show the listener, protocol and port. Each HTTP action displays its evaluation order. Follow a forward action to its target group to see the endpoint addresses, ports, weights and maintenance settings. The collector also imports unused groups. [ALB routing and membership decisions](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-alb-http-routing)
 
 ### Classic load balancer inventory
 

@@ -14,6 +14,8 @@ require_once __DIR__ . '/NicInventory.php';
 require_once __DIR__ . '/VolumeInventory.php';
 require_once __DIR__ . '/ClassicLoadBalancerInventory.php';
 require_once __DIR__ . '/NatInventory.php';
+require_once __DIR__ . '/AlbInventory.php';
+require_once __DIR__ . '/AlbRoutingInventory.php';
 require_once __DIR__ . '/NlbForwardingInventory.php';
 
 /** Shared inventory entry point for the standalone PHP CLI and the Combodo collector. */
@@ -66,6 +68,9 @@ final class Run
     /**
      * Collect inventory, optionally narrowing it to the endpoints used for synchronization.
      * @param array<string,mixed> $config Inventory configuration shared by both entry points.
+     * @param bool $includeAlbs Read application load balancer network configuration.
+     * @param bool $includeAlbRules Include listeners and ordered HTTP actions.
+     * @param bool $includeTargetGroups Read contract-wide groups and their observed members.
      * @param bool $includeClassicBalancers Read classic load balancers for the CI source.
      * @param bool $includeClassicMemberships Read balanced NICs for each classic balancer.
      * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
@@ -100,12 +105,15 @@ final class Run
         bool $includeNlbRules = false,
         bool $includeClassicBalancers = false,
         bool $includeClassicMemberships = false,
+        bool $includeAlbs = false,
+        bool $includeAlbRules = false,
+        bool $includeTargetGroups = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
             $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
                 $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects, $includeNlbRules,
-                $includeClassicBalancers, $includeClassicMemberships);
+                $includeClassicBalancers, $includeClassicMemberships, $includeAlbs, $includeAlbRules, $includeTargetGroups);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -131,11 +139,21 @@ final class Run
         bool $includeVolumes = false, bool $includeAttachments = false, bool $includeMariaDb = false,
         bool $includePostgreSql = false, bool $includeMongoDb = false, bool $includeValkey = false,
         bool $includeNatRules = false, bool $includeCrossConnects = false, bool $includeNlbRules = false,
-        bool $includeClassicBalancers = false, bool $includeClassicMemberships = false): array
+        bool $includeClassicBalancers = false, bool $includeClassicMemberships = false,
+        bool $includeAlbs = false, bool $includeAlbRules = false, bool $includeTargetGroups = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
             '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE, NicInventory::TEMPLATE];
+        if ($includeAlbs || $includeAlbRules || $includeReservations) {
+            $paths[] = AlbInventory::BALANCERS;
+        }
+        if ($includeAlbRules) {
+            $paths[] = AlbRoutingInventory::RULES;
+        }
+        if ($includeTargetGroups) {
+            $paths[] = AlbInventory::GROUPS;
+        }
         if ($includeClassicBalancers || $includeClassicMemberships || $includeReservations) {
             $paths[] = ClassicLoadBalancerInventory::BALANCERS;
         }
@@ -176,6 +194,12 @@ final class Run
         }
         if ($includeNlbRules) {
             $compute['resources'][NlbForwardingInventory::RULES]['nlbRuleSync'] = true;
+        }
+        if ($includeAlbRules) {
+            $compute['resources'][AlbRoutingInventory::RULES]['albRuleSync'] = true;
+        }
+        if ($includeTargetGroups) {
+            $compute['resources'][AlbInventory::GROUPS]['targetGroupSync'] = true;
         }
         $databases = $includeMariaDb ? array_intersect_key($products, MariaDbInventory::PRODUCTS) : [];
         if ($includePostgreSql) {

@@ -43,6 +43,19 @@ final class Ipv4ReservationsTest extends TestCase
         self::assertSame(['198.51.100.40' => false], $blocks[self::SECOND]['members']);
     }
 
+    /** A public ALB listener occupies a reservation even if the provider omits it from the consumer list. */
+    public function testAlbListenersContributeOnlyVerifiedOccupancy(): void
+    {
+        $blocks = [self::FIRST => ['members' => [self::USED => false, self::UNUSED => false]]];
+        $albs = [['listener_public' => true, 'listener_ips' => [self::USED]]];
+        $complete = Ipv4Reservations::withNetworkUsage($blocks, [], [], [], [], $albs);
+        self::assertSame([self::USED => true, self::UNUSED => false], $complete[self::FIRST]['members']);
+
+        $albs[] = ['listener_public' => true, 'listener_ips' => [], 'address_errors' => ['listener_ips' => 'missing']];
+        $partial = Ipv4Reservations::withNetworkUsage($blocks, [], [], [], [], $albs);
+        self::assertSame([self::USED => true, self::UNUSED => null], $partial[self::FIRST]['members']);
+    }
+
     /** Losing a page may preserve consumption but can never prove a member is unused. */
     public function testIncompleteTraversalRetainsOnlyPositiveUsage(): void
     {

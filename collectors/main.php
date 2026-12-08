@@ -91,6 +91,8 @@ require_once __DIR__ . '/src/NatCollectors.php';
 require_once __DIR__ . '/src/NetworkIpSources.php';
 require_once __DIR__ . '/src/NlbInventory.php';
 require_once __DIR__ . '/src/NlbCollectors.php';
+require_once __DIR__ . '/src/AlbCollectors.php';
+require_once __DIR__ . '/src/AlbRoutingCollectors.php';
 require_once __DIR__ . '/src/VpnCollectors.php';
 require_once __DIR__ . '/src/VmOperatingSystems.php';
 require_once __DIR__ . '/src/OSCatalogCollectors.php';
@@ -172,6 +174,12 @@ $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') ===
 $nlbRulesEnabled = ($enabled['BRIonosNlbForwardingRuleCollector'] ?? 'no') === 'yes';
 $classicEnabled = ($enabled['BRIonosClassicLoadBalancerCollector'] ?? 'no') === 'yes';
 $classicMembersEnabled = ($enabled['BRIonosClassicLoadBalancerNicCollector'] ?? 'no') === 'yes';
+$albEnabled = ($enabled['BRIonosAlbCollector'] ?? 'no') === 'yes';
+$groupsEnabled = ($enabled['BRIonosAlbTargetGroupCollector'] ?? 'no') === 'yes';
+$albRulesEnabled = ($enabled['BRIonosAlbForwardingRuleCollector'] ?? 'no') === 'yes';
+$httpRulesEnabled = ($enabled['BRIonosAlbHttpRuleCollector'] ?? 'no') === 'yes';
+$membersEnabled = ($enabled['BRIonosAlbTargetGroupMemberCollector'] ?? 'no') === 'yes';
+$albs = $targetGroups = $albRules = $httpRules = $members = [];
 $classicBalancers = $classicMembers = [];
 $nlbRules = $nlbTargets = [];
 $subnetsEnabled = $capabilities['ipam'] && ($enabled['BRIonosLanIpv4SubnetCollector'] ?? 'no') === 'yes'
@@ -199,7 +207,8 @@ if (!$configureOnly) {
         includeVolumes: $volumesEnabled, includeAttachments: $attachmentsEnabled, includeMariaDb: $plan->hasMariaDbSources,
         includePostgreSql: $plan->hasPostgreSqlSources, includeMongoDb: $plan->hasMongoDbSources,
         includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled, includeCrossConnects: $plan->hasCrossConnects,
-        includeNlbRules: $nlbRulesEnabled, includeClassicBalancers: $classicEnabled, includeClassicMemberships: $classicMembersEnabled);
+        includeNlbRules: $nlbRulesEnabled, includeClassicBalancers: $classicEnabled, includeClassicMemberships: $classicMembersEnabled,
+        includeAlbs: $albEnabled, includeAlbRules: $albRulesEnabled, includeTargetGroups: $groupsEnabled);
     if ($plan->hasCrossConnects) {
         $crossConnects = SourceInventory::prepare(\BRIonosPrivateCrossConnectCollector::class, static fn () =>
             PrivateCrossConnectInventory::fromReport($report, $org));
@@ -254,6 +263,26 @@ if (!$configureOnly) {
                 NlbForwardingInventory::targets($nlbRules, $capabilities['ipam'], $capabilities['ipv6'])) ?? [];
         }
     }
+    if ($albEnabled || $reservationsEnabled) {
+        $albs = SourceInventory::prepare(\BRIonosAlbCollector::class, static fn () =>
+            AlbInventory::loadBalancers($report, $vdcs, $lans));
+    }
+    if ($groupsEnabled) {
+        $targetGroups = SourceInventory::prepare(\BRIonosAlbTargetGroupCollector::class, static fn () =>
+            AlbInventory::targetGroups($report, $org)) ?? [];
+    }
+    if ($albRulesEnabled) {
+        $albRules = SourceInventory::prepare(\BRIonosAlbForwardingRuleCollector::class, static fn () =>
+            AlbRoutingInventory::rules($report, $albs ?? [])) ?? [];
+    }
+    if ($httpRulesEnabled) {
+        $httpRules = SourceInventory::prepare(\BRIonosAlbHttpRuleCollector::class, static fn () =>
+            AlbRoutingInventory::httpRules($albRules, $targetGroups)) ?? [];
+    }
+    if ($membersEnabled) {
+        $members = SourceInventory::prepare(\BRIonosAlbTargetGroupMemberCollector::class, static fn () =>
+            AlbRoutingInventory::members($targetGroups, $httpRules, $albs ?? [], $capabilities['ipam'], $capabilities['ipv6'])) ?? [];
+    }
     $databaseLans = ($enabled['BRIonosLanCollector'] ?? 'no') === 'yes' ? $lans : null;
     foreach ($databaseEngines as $source => [, $inventory]) {
         // With only the shared software catalog enabled, other engines can still contribute rows.
@@ -287,6 +316,10 @@ SourceInventory::prepare(\BRIonosNatGatewayCollector::class, static fn () =>
     NatSources::setContext($gateways ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $natRules));
 SourceInventory::prepare(\BRIonosNlbCollector::class, static fn () =>
     NlbSources::setContext($balancers ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $nlbRules, $nlbTargets));
+SourceInventory::prepare(\BRIonosAlbCollector::class, static fn () =>
+    AlbSources::setContext($albs ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $capabilities['ipv6']));
+\BRIonosAlbTargetGroupCollector::setContext($targetGroups, "IONOS ALB target groups - $sourceScope");
+AlbRoutingSources::setContext($albRules, $httpRules, $members, $sourceScope, $org, $provider, $capabilities['ipam']);
 $catalogSources = [\BRIonosOSFamilyCollector::class, \BRIonosOSVersionCollector::class, \BRIonosVmCollector::class];
 $os = SourceInventory::prepare($catalogSources, static function () use ($configureOnly, $familyEnabled, $versionEnabled, $report, $servers) {
     $images = !$configureOnly && $familyEnabled ? VmBootImages::byServer($report) : [];
@@ -351,11 +384,12 @@ foreach ($databaseEngines as $source => [, , $context]) {
 if ($capabilities['ipam']) {
     if ($reservations !== []) {
         $reservations = SourceInventory::prepare(\BRIonosReservedIpv4StatusCollector::class, static fn () =>
-            Ipv4Reservations::withNetworkUsage($reservations, $nics, $gateways, $balancers, $report['scopes'])) ?? [];
+            Ipv4Reservations::withNetworkUsage($reservations, $nics, $gateways,
+                $balancers, $report['scopes'], $albs)) ?? [];
     }
     $databaseHosts = array_intersect_key($databaseServices, array_filter($enabled, static fn ($flag) => $flag === 'yes'));
     SourceInventory::prepare($ipSources, static fn () =>
         NetworkIpSources::setContext($gateways ?? [], $balancers ?? [], $sourceScope, $org, $provider, $ipOrg,
             $resolver->organizationName($ipOrg), $capabilities['ipv6'], $enabled, $vpnGateways, $nicSync, $reservations,
-            array_merge(...array_values($databaseHosts)), $nlbTargets, $classicBalancers));
+            array_merge(...array_values($databaseHosts)), $nlbTargets, $classicBalancers, $albs ?? [], AlbRoutingInventory::memberHosts($members)));
 }

@@ -136,7 +136,7 @@ final class NatInventory
         return ['name' => $name, 'rule_type' => strtolower($type), 'protocol' => strtolower($protocol),
             'source_cidr' => self::cidr($attrs['sourceSubnet'] ?? null, $key),
             'destination_cidr' => $destination === '' ? '' : self::cidr($destination, $key),
-            'destination_port_start' => $start ?? '', 'destination_port_end' => $end ?? '',
+            'destination_port_start' => $start, 'destination_port_end' => $end,
             'public_address_id' => $address['address']];
     }
 

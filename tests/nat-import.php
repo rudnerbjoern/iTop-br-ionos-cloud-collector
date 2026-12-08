@@ -227,14 +227,15 @@ function verifyNatRuleImport(string $dir, string $gatewayKey, string $otherKey, 
     $rule = $lookup($gatewayId);
     $ruleId = (int) $rule->GetKey();
     $sibling = $lookup($otherId);
-    verify($ruleId !== (int) $sibling->GetKey() && $sibling->Get('protocol') === 'all',
+    verify($ruleId !== (int) $sibling->GetKey() && $sibling->Get('protocol') === 'all'
+        && $sibling->Get('destination_port_start') === null && $sibling->Get('destination_port_end') === null,
         'A rule UUID must be scoped by its gateway; an omitted protocol defaults to all.');
     verifyNativeReplica('CloudNatGatewayRule', $ruleId, "$gatewayKey/$id");
     verifyNativeReplica('CloudNatGatewayRule', (int) $sibling->GetKey(), "$otherKey/$id");
     verifyGatewayFieldLocks($rule, ['provider_resource_id'], true);
     verify($rule->Get('rule_type') === 'snat' && $rule->Get('protocol') === 'tcp'
         && $rule->Get('source_cidr') === '192.0.2.0/25' && $rule->Get('destination_cidr') === '198.51.100.192/26'
-        && $rule->Get('destination_port_start') === '0' && $rule->Get('destination_port_end') === '443'
+        && (string) $rule->Get('destination_port_start') === '0' && (string) $rule->Get('destination_port_end') === '443'
         && (int) $rule->Get('public_address_id') === $publicId,
         'Expected the observed rule and its existing translation address assignment.');
     $rules = MetaModel::GetObject('CloudNatGateway', $gatewayId)->Get('rules_list');
@@ -248,20 +249,20 @@ function verifyNatRuleImport(string $dir, string $gatewayKey, string $otherKey, 
     verify((int) $lookup($gatewayId)->GetKey() === $ruleId, 'Replaying the same rule must preserve its identity.');
     verifyNativeReplica('CloudNatGatewayRule', $ruleId, "$gatewayKey/$id");
 
-    $item['properties']['name'] = 'ICMP egress';
-    $item['properties']['protocol'] = 'ICMP';
-    unset($item['properties']['targetSubnet'], $item['properties']['targetPortRange']);
+    $item['properties']['name'] = 'TCP egress';
+    $item['properties']['targetPortRange'] = ['start' => 80];
+    unset($item['properties']['targetSubnet']);
     setEndpoint($dir, $path($gatewayKey), [$item]);
     runCollector($dir, true);
     $renamed = $lookup($gatewayId);
-    verify((int) $renamed->GetKey() === $ruleId && $renamed->Get('name') === 'ICMP egress'
-        && $renamed->Get('protocol') === 'icmp' && (string) $renamed->Get('destination_cidr') === ''
-        && $renamed->Get('destination_port_start') === '' && $renamed->Get('destination_port_end') === '',
-        'Renaming and switching to unrestricted ICMP must update the same rule and clear its previous filters.');
+    verify((int) $renamed->GetKey() === $ruleId && $renamed->Get('name') === 'TCP egress'
+        && $renamed->Get('protocol') === 'tcp' && (string) $renamed->Get('destination_cidr') === ''
+        && (string) $renamed->Get('destination_port_start') === '80' && (string) $renamed->Get('destination_port_end') === '443',
+        'The same TCP rule must update its reported lower bound and preserve the omitted upper bound.');
 
     $item['properties']['name'] = 'Incomplete rule refresh';
     verifyNetworkSourceIsolation($dir, explode('/', $gatewayKey)[0], $path($gatewayKey), $item);
-    verify($lookup($gatewayId)->Get('name') === 'ICMP egress',
+    verify($lookup($gatewayId)->Get('name') === 'TCP egress',
         'A truncated rule response must preserve the last confirmed settings.');
     $item['properties']['publicIp'] = '203.0.113.15';
     setEndpoint($dir, $path($gatewayKey), [$item]);

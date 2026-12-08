@@ -286,6 +286,16 @@ final class Inventory
         throw new InventoryError('missing_cursor_token');
     }
 
+    /** Project only documented child fields, retaining invalid rows for source-specific validation. */
+    private static function projectList(mixed $value, array $fields): ?array
+    {
+        if (!is_array($value) || !array_is_list($value)) {
+            return null;
+        }
+        $allowed = array_flip($fields);
+        return array_map(static fn ($row) => is_array($row) ? array_intersect_key($row, $allowed) : null, $value);
+    }
+
     /**
      * Project inventory attributes by allowlist; DNS payloads, keys and configuration secrets are excluded.
      * @param array<string,mixed> $item One resource returned by its list operation.
@@ -300,6 +310,22 @@ final class Inventory
         if (isset($options['clusterMapper'])) {
             $metadata = $item['metadata'] ?? [];
             return $options['clusterMapper']::project($id, $properties, is_array($metadata) ? $metadata : [], $options['clusterGeneration']);
+        }
+        if ($options['targetGroupSync'] ?? false) {
+            $attrs = array_intersect_key($properties, array_flip(['name', 'algorithm', 'protocol', 'protocolVersion']));
+            $attrs['targets'] = self::projectList($properties['targets'] ?? null, ['ip', 'port', 'weight', 'maintenanceEnabled']);
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
+        }
+        if ($options['albRuleSync'] ?? false) {
+            $attrs = array_intersect_key($properties, array_flip(['name', 'listenerIp', 'listenerPort', 'protocol']));
+            $rules = self::projectList($properties['httpRules'] ?? null, ['name', 'type', 'targetGroup', 'location', 'statusCode', 'conditions']);
+            foreach ($rules ?? [] as $index => $rule) {
+                if (is_array($rule) && array_key_exists('conditions', $rule)) {
+                    $rules[$index]['conditions'] = self::projectList($rule['conditions'], ['type', 'condition', 'key', 'value', 'negate']);
+                }
+            }
+            $attrs['httpRules'] = $rules;
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
         }
         if ($options['nlbRuleSync'] ?? false) {
             $attrs = array_intersect_key($properties, array_flip(['name', 'protocol', 'algorithm', 'listenerIp', 'listenerPort']));
@@ -418,7 +444,8 @@ final class Inventory
         }
         $isNatGateway = str_ends_with($path, '/natgateways');
         $isVolume = str_ends_with($path, '/volumes');
-        $propertiesOnly = $isNatGateway || $isVolume || str_ends_with($path, '/networkloadbalancers');
+        $propertiesOnly = $isNatGateway || $isVolume || str_ends_with($path, '/networkloadbalancers')
+            || str_ends_with($path, '/applicationloadbalancers');
         foreach ($keys as $key) {
             // The top-level type describes the resource; CI properties carry its provider classification.
             $value = $properties[$key] ?? ($propertiesOnly ? null : ($item[$key] ?? null));

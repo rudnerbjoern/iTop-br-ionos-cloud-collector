@@ -11,6 +11,7 @@ namespace BR\IonosCloud\Collector {
     use RuntimeException;
 
     require_once __DIR__ . '/NetworkInventoryCollector.php';
+    require_once __DIR__ . '/ManagedLoadBalancerInventory.php';
 
     /** Configure the balancer, address assignments, forwarding rules and targets as native sources. */
     final class NlbSources
@@ -19,26 +20,7 @@ namespace BR\IonosCloud\Collector {
         public static function setContext(array $balancers, string $scope, int $org, int $provider, bool $ipam,
             array $rules = [], array $targets = []): void
         {
-            $rows = $listeners = $backends = [];
-            $addressField = $ipam ? 'ipaddress_id' : 'address';
-            foreach ($balancers as $balancer) {
-                $vdc = strtolower($balancer['cloud_resource_id']);
-                $uuid = $balancer['provider_resource_id'];
-                $key = "$vdc/$uuid";
-                $rows[] = ['primary_key' => $key, 'cloud_id' => $vdc, 'provider_resource_id' => $uuid,
-                    'name' => $balancer['name'], 'org_id' => $balancer['org_id'],
-                    'listener_lan_id' => $balancer['listener_lan'], 'backend_lan_id' => $balancer['backend_lan']];
-                $listenerKey = $key;
-                if ($ipam) {
-                    $listenerKey .= $balancer['listener_public'] ? '/public' : '/private';
-                }
-                foreach ($balancer['listener_ips'] as $host) {
-                    $listeners[] = ['primary_key' => "$listenerKey/$host", 'load_balancer_id' => $listenerKey, $addressField => $host];
-                }
-                foreach ($balancer['backend_ips'] as $host) {
-                    $backends[] = ['primary_key' => "$key/$host", 'load_balancer_id' => $key, $addressField => $host];
-                }
-            }
+            [$rows, $listeners, $backends] = ManagedLoadBalancerInventory::sourceRows($balancers, $ipam);
             foreach ($rules as &$rule) {
                 unset($rule['targets']);
             }

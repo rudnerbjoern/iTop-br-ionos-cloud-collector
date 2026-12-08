@@ -99,17 +99,20 @@ final class NatInventoryTest extends TestCase
         self::assertSame('snat', $row['rule_type']);
         self::assertSame('udp', $row['protocol']);
         self::assertSame('198.51.100.0/24', $row['destination_cidr']);
-        self::assertSame('0', (string) $row['destination_port_start']);
-        self::assertSame('65535', (string) $row['destination_port_end']);
+        self::assertSame(0, $row['destination_port_start']);
+        self::assertSame(65535, $row['destination_port_end']);
     }
 
-    /** An explicit empty destination and absent port range clear previously reported filters. */
+    /** An empty CIDR clears the destination and an absent port range skips both integer fields. */
     public function testExplicitAnyDestinationAndAnyPort(): void
     {
         [$row] = self::ruleRows(['targetSubnet' => '', 'targetPortRange' => null]);
         self::assertSame('', $row['destination_cidr']);
-        self::assertSame('', $row['destination_port_start']);
-        self::assertSame('', $row['destination_port_end']);
+        self::assertNull($row['destination_port_start']);
+        self::assertNull($row['destination_port_end']);
+        [$row] = self::ruleRows(['targetPortRange' => ['end' => 0]]);
+        self::assertNull($row['destination_port_start']);
+        self::assertSame(0, $row['destination_port_end']);
     }
 
     /** @return array<string,array{array}> Invalid fields which must prevent rule synchronization. */
@@ -121,6 +124,10 @@ final class NatInventoryTest extends TestCase
             'unsupported protocol' => [['protocol' => 'GRE']],
             'invalid source CIDR' => [['sourceSubnet' => '10.0.0.0/33']],
             'invalid destination CIDR' => [['targetSubnet' => 'not-a-cidr']],
+            'negative start' => [['targetPortRange' => ['start' => -1]]],
+            'text port' => [['targetPortRange' => ['start' => 'https']]],
+            'fractional port' => [['targetPortRange' => ['end' => 1.5]]],
+            'exponential text port' => [['targetPortRange' => ['start' => '1e3']]],
             'descending range' => [['targetPortRange' => ['start' => 100, 'end' => 10]]],
             'out of range' => [['targetPortRange' => ['end' => 65536]]],
             'ICMP with ports' => [['protocol' => 'ICMP']],
