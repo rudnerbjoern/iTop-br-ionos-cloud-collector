@@ -399,6 +399,12 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
         '/datacenters/{datacenterId}/servers'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/volumes'=>$listOptions]]];
+if (is_file("$inputs/nfs-only")) {
+    $fixturePlan['nfs'] = ['bases' => ['https://nfs.de-fra.localhost:8443'], 'resources' => [
+        '/clusters' => ['offset' => true, 'syntheticNext' => true],
+        '/clusters/{clusterId}/shares' => ['offset' => true, 'syntheticNext' => true],
+    ]];
+}
 $fixturePlan['vpn'] = ['bases' => ['https://vpn.de-txl.localhost:8443', 'https://vpn.de-fra.localhost:8443'], 'resources' => [
     '/ipsecgateways' => ['offset' => true], '/wireguardgateways' => ['offset' => true],
 ]];
@@ -462,7 +468,7 @@ $xml->asXML("$directory/conf/params.local.xml");
 putenv('IONOS_TOKEN='.bin2hex(random_bytes(24)));
 $cert = startService(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
     '-keyout', "$directory/key.pem", '-out', "$directory/cert.pem", '-subj', '/CN=127.0.0.1',
-    '-addext', 'subjectAltName=IP:127.0.0.1,DNS:vpn.de-txl.localhost,DNS:vpn.de-fra.localhost,DNS:mariadb.de-txl.localhost,DNS:mariadb.de-fra.localhost,DNS:postgresql.de-txl.localhost,DNS:postgresql.de-fra.localhost,DNS:mongodb.de-fra.localhost,DNS:in-memory-db.de-fra.localhost', '-days', '1']);
+    '-addext', 'subjectAltName=IP:127.0.0.1,DNS:vpn.de-txl.localhost,DNS:vpn.de-fra.localhost,DNS:mariadb.de-txl.localhost,DNS:mariadb.de-fra.localhost,DNS:postgresql.de-txl.localhost,DNS:postgresql.de-fra.localhost,DNS:mongodb.de-fra.localhost,DNS:in-memory-db.de-fra.localhost,DNS:nfs.de-fra.localhost', '-days', '1']);
 verify(proc_close($cert) === 0, 'Could not create ephemeral TLS identity.');
 putenv("IONOS_NIC_FIXTURE_DIRECTORY=$directory");
 $web = startService([PHP_BINARY, '-S', '127.0.0.1:8082', '-t', $root, __DIR__ . '/nic-target-router.php']);
@@ -508,6 +514,11 @@ try {
         $created = new DBObjectSet(DBObjectSearch::FromOQL($lookup), [], ['uuid' => $uuid, 'provider' => $provider->GetKey()]);
         verify($created->Count() === 0, 'The collector imported a Cloud on a generic-only target.');
         echo "Generic-only target rejected before synchronization.\n";
+        return;
+    }
+    if (is_file("$inputs/nfs-only")) {
+        require_once __DIR__.'/nfs-import.php';
+        verifyNfsImport($directory, $uuid, $bridge);
         return;
     }
     if (is_file("$inputs/subnet-only")) {

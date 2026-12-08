@@ -19,8 +19,10 @@ namespace BR\IonosCloud\Collector {
         private static array $vpnOnly = [];
         /** Consumer-specific hosts may fail placement without withholding other shared hosts. */
         private static array $optionalHosts = [];
-        /** @var array<string,true> IPv4 ALB requests withheld because another address space requested the same IP. */
-        private static array $ambiguousAlbHosts = [];
+        /** @var array<string,true> Scoped host requests withheld because another address space requested the same IPv4. */
+        private static array $ambiguousHosts = [];
+        /** @var array<string,true> NFS endpoints observed in the shared address inventory. */
+        private static array $nfsHosts = [];
         private static NicSync $nics;
         private static int $ipOrg;
         /** @var array<string,string> Reservation UUID indexed by its public IPv4 address. */
@@ -33,6 +35,7 @@ namespace BR\IonosCloud\Collector {
          * @param array<string,string> $enabled Configured launch flags by collector name.
          * @param int $customerOrg Owner of the Cloud used for private network placement.
          * @param int $ipOrg TeemIP address and subnet owner for both address families.
+         * @param list<array> $nfsClusters Observed NFS cluster endpoints in their Cloud address space.
          * @param list<array> $databaseServices Observed database services with a scoped host address.
          * @param list<array> $albBalancers Application load balancers with their scoped listener and backend hosts.
          * @param list<array{scope:string, ip:string}> $albMemberHosts Public or VDC-scoped ALB member hosts.
@@ -43,10 +46,10 @@ namespace BR\IonosCloud\Collector {
         public static function setContext(
             array $gateways, array $balancers, string $sourceScope, int $customerOrg, int $provider, int $ipOrg, string $ipOrgName,
             bool $ipv6, array $enabled, array $vpnGateways, NicSync $nics, array $reservations = [], array $databaseServices = [], array $nlbTargets = [],
-            array $classicBalancers = [], array $albBalancers = [], array $albMemberHosts = []
+            array $classicBalancers = [], array $albBalancers = [], array $albMemberHosts = [], array $nfsClusters = []
         ): void {
             self::$nics = $nics;
-            self::$ambiguousAlbHosts = [];
+            self::$ambiguousHosts = self::$nfsHosts = [];
             self::$ipOrg = $ipOrg;
             $hosts = [4 => [], 6 => []];
             foreach ($gateways as $gateway) {
@@ -104,6 +107,21 @@ namespace BR\IonosCloud\Collector {
                 if (!isset($hosts[$family][$key])) {
                     self::$optionalHosts[$key] = 'managed database';
                     self::add($hosts, $scope, $host, $ipOrg);
+                }
+                unset(self::$vpnOnly[$key]);
+            }
+            foreach ($nfsClusters as $cluster) {
+                $ip = $cluster['address'];
+                if ($ip === null || (str_contains($ip, ':') && !$ipv6)) {
+                    continue;
+                }
+                $scope = $cluster['cloud_id'];
+                $key = "$scope/$ip";
+                $family = str_contains($ip, ':') ? 6 : 4;
+                self::$nfsHosts[$key] = true;
+                if (!isset($hosts[$family][$key])) {
+                    self::$optionalHosts[$key] = 'managed NFS';
+                    self::add($hosts, $scope, $ip, $ipOrg);
                 }
                 unset(self::$vpnOnly[$key]);
             }
@@ -225,7 +243,7 @@ namespace BR\IonosCloud\Collector {
         public static function includeNicHosts(int $family, array &$hosts): array
         {
             $otherHosts = array_filter(array_keys($hosts), static fn (string $key): bool => self::acceptsHost($key)
-                && self::optionalHostConsumer($key) !== 'application load balancer');
+                && !in_array(self::optionalHostConsumer($key), ['application load balancer', 'managed NFS'], true));
             $subnets = self::$nics->hostRows($family, $otherHosts);
             foreach (array_keys($subnets) as $key) {
                 [$scope, $ip] = explode('/', $key, 2);
@@ -239,22 +257,27 @@ namespace BR\IonosCloud\Collector {
                     $scopes[$ip][$scope] = true;
                 }
                 foreach ($hosts as $key => $row) {
-                    if (count($scopes[$row['ip']]) > 1 && self::optionalHostConsumer($key) === 'application load balancer'
-                        && !isset($subnets[$key])) {
-                        self::$ambiguousAlbHosts[$key] = true;
-                        unset($hosts[$key]);
-                        \Utils::Log(LOG_WARNING, "Withholding ALB IPv4 host $key requested in multiple address spaces.");
+                    if (count($scopes[$row['ip']]) > 1) {
+                        $consumer = self::optionalHostConsumer($key);
+                        if (isset(self::$nfsHosts[$key])) {
+                            self::$ambiguousHosts[$key] = true;
+                        }
+                        if (in_array($consumer, ['managed NFS', 'application load balancer'], true) && !isset($subnets[$key])) {
+                            self::$ambiguousHosts[$key] = true;
+                            unset($hosts[$key]);
+                            \Utils::Log(LOG_WARNING, "Withholding $consumer IPv4 host $key requested in multiple address spaces.");
+                        }
                     }
                 }
             }
             return $subnets;
         }
 
-        /** Check for conflicting requests before an ALB can adopt an unscoped IPv4 host. */
-        public static function assertAlbHostScope(string $scope, string $ip): void
+        /** Check conflicting address spaces before assigning an existing TeemIP IPv4 host. */
+        public static function assertServiceHostScope(string $scope, string $ip): void
         {
-            if (isset(self::$ambiguousAlbHosts["$scope/$ip"])) {
-                throw new RuntimeException("ALB IPv4 host $ip was observed in multiple address spaces, including $scope.");
+            if (isset(self::$ambiguousHosts["$scope/$ip"])) {
+                throw new RuntimeException("IPv4 host $ip was observed in multiple address spaces, including $scope.");
             }
         }
 

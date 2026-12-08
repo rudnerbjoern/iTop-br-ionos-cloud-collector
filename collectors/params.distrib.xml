@@ -361,5 +361,15 @@
             <enable>yes</enable>
             <rank>56</rank>
         </collector>
+        <collector>
+            <name>BRIonosNfsClusterCollector</name>
+            <enable>yes</enable>
+            <rank>57</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNfsShareCollector</name>
+            <enable>yes</enable>
+            <rank>58</rank>
+        </collector>
     </collectors_launch_sequence>
 </parameters>

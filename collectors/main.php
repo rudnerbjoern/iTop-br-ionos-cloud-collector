@@ -79,6 +79,8 @@ require_once __DIR__ . '/src/PostgreSqlInventory.php';
 require_once __DIR__ . '/src/MongoDbInventory.php';
 require_once __DIR__ . '/src/ValkeyInventory.php';
 require_once __DIR__ . '/src/ManagedDatabaseCollectors.php';
+require_once __DIR__ . '/src/NfsCollectors.php';
+require_once __DIR__ . '/src/NfsInventory.php';
 require_once __DIR__ . '/src/LanCollector.php';
 require_once __DIR__ . '/src/LanSubnetLinkCollectors.php';
 require_once __DIR__ . '/src/PrivateCrossConnectCollector.php';
@@ -145,6 +147,8 @@ IonosCollectionPlan::$useMariaDb = isset($products['dbaas/mariadb']) || isset($p
 IonosCollectionPlan::$usePostgreSql = (bool) array_intersect_key($products, PostgreSqlInventory::PRODUCTS);
 IonosCollectionPlan::$useMongoDb = (bool) array_intersect_key($products, MongoDbInventory::PRODUCTS);
 IonosCollectionPlan::$useValkey = (bool) array_intersect_key($products, ValkeyInventory::PRODUCTS);
+IonosCollectionPlan::$useNfs = isset($products['nfs']) && $capabilities['storage'];
+IonosCollectionPlan::$useNfsBridge = $capabilities['storageBridge'];
 IonosCollectionPlan::$useIpam = $capabilities['ipam'];
 IonosCollectionPlan::$useIpv6 = $capabilities['ipv6'];
 Orchestrator::UseCollectionPlan(IonosCollectionPlan::class);
@@ -171,6 +175,9 @@ $versionEnabled = ($enabled['BRIonosOSVersionCollector'] ?? 'no') === 'yes';
 $reservationsEnabled = $capabilities['ipam'] && ($enabled['BRIonosReservedIpv4StatusCollector'] ?? 'no') === 'yes';
 $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
+$nfsEnabled = IonosCollectionPlan::$useNfs && ($enabled['BRIonosNfsClusterCollector'] ?? 'no') === 'yes';
+$sharesEnabled = $nfsEnabled && ($enabled['BRIonosNfsShareCollector'] ?? 'no') === 'yes';
+$nfsClusters = $nfsShares = [];
 $nlbRulesEnabled = ($enabled['BRIonosNlbForwardingRuleCollector'] ?? 'no') === 'yes';
 $classicEnabled = ($enabled['BRIonosClassicLoadBalancerCollector'] ?? 'no') === 'yes';
 $classicMembersEnabled = ($enabled['BRIonosClassicLoadBalancerNicCollector'] ?? 'no') === 'yes';
@@ -208,7 +215,8 @@ if (!$configureOnly) {
         includePostgreSql: $plan->hasPostgreSqlSources, includeMongoDb: $plan->hasMongoDbSources,
         includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled, includeCrossConnects: $plan->hasCrossConnects,
         includeNlbRules: $nlbRulesEnabled, includeClassicBalancers: $classicEnabled, includeClassicMemberships: $classicMembersEnabled,
-        includeAlbs: $albEnabled, includeAlbRules: $albRulesEnabled, includeTargetGroups: $groupsEnabled);
+        includeAlbs: $albEnabled, includeAlbRules: $albRulesEnabled, includeTargetGroups: $groupsEnabled,
+        includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled);
     if ($plan->hasCrossConnects) {
         $crossConnects = SourceInventory::prepare(\BRIonosPrivateCrossConnectCollector::class, static fn () =>
             PrivateCrossConnectInventory::fromReport($report, $org));
@@ -237,6 +245,20 @@ if (!$configureOnly) {
     }
     $lans = SourceInventory::prepare(\BRIonosLanCollector::class, static fn () =>
         LanSync::rows(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs, $crossConnects, SourceFailures::report(...))) ?? [];
+    if ($nfsEnabled) {
+        $nfsClusters = SourceInventory::prepare(\BRIonosNfsClusterCollector::class, static fn () =>
+            NfsInventory::clusters($report, $lans)) ?? [];
+        if ($sharesEnabled) {
+            foreach ($nfsClusters as $cluster) {
+                try {
+                    $nfsShares[$cluster['provider_resource_id']] = NfsInventory::shares($report, $cluster);
+                } catch (\Throwable $error) {
+                    // Withhold this source. An empty complete list would authorize native expiry.
+                    SourceFailures::report($error->getMessage());
+                }
+            }
+        }
+    }
     if ($subnetsEnabled) {
         $subnets = SourceInventory::prepare(\BRIonosLanIpv4SubnetCollector::class, static fn () =>
             LanIpv4Subnets::observations(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs, $lans)) ?? [];
@@ -373,6 +395,12 @@ if ($plan->hasDatabaseSources && ($enabled['BRIonosDatabaseSoftwareCollector'] ?
             "IONOS database software - $sourceScope");
     });
 }
+if ($nfsEnabled) {
+    SourceInventory::prepare(\BRIonosNfsClusterCollector::class, static fn () =>
+        NfsSources::setContext($nfsClusters, $nfsShares, $sourceScope, $org, $provider, $capabilities['storageBridge'],
+            $capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosNatIpv6Collector'] ?? 'no') === 'yes', $ipOrg,
+            $capabilities['ipam'] && ($enabled['BRIonosNatIpv4Collector'] ?? 'no') === 'yes'));
+}
 $databaseNetwork = $enabled;
 if (!$capabilities['ipv6']) {
     $databaseNetwork['BRIonosNatIpv6Collector'] = 'no';
@@ -391,5 +419,6 @@ if ($capabilities['ipam']) {
     SourceInventory::prepare($ipSources, static fn () =>
         NetworkIpSources::setContext($gateways ?? [], $balancers ?? [], $sourceScope, $org, $provider, $ipOrg,
             $resolver->organizationName($ipOrg), $capabilities['ipv6'], $enabled, $vpnGateways, $nicSync, $reservations,
-            array_merge(...array_values($databaseHosts)), $nlbTargets, $classicBalancers, $albs ?? [], AlbRoutingInventory::memberHosts($members)));
+            array_merge(...array_values($databaseHosts)), $nlbTargets, $classicBalancers, $albs ?? [], AlbRoutingInventory::memberHosts($members),
+            $capabilities['storageBridge'] && $org === $ipOrg ? $nfsClusters : []));
 }

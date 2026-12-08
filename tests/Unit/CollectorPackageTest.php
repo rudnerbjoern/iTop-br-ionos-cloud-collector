@@ -99,6 +99,7 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosAlbForwardingRuleCollector' => 54,
                 'BRIonosAlbHttpRuleCollector' => 55,
                 'BRIonosAlbTargetGroupMemberCollector' => 56,
+                'BRIonosNfsClusterCollector' => 57, 'BRIonosNfsShareCollector' => 58,
             ], $ranks);
             $settings[$path] = array_keys((array) $template);
             foreach (['itop_login', 'itop_password', 'itop_token'] as $key) {

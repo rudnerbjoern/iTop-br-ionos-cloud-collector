@@ -27,6 +27,10 @@ final class IonosCollectionPlan extends CollectionPlan
     public static bool $useMongoDb = false;
     public static bool $useValkey = false;
 
+    /** Enable NFS phases for a selected NFS product and the installed storage representation. */
+    public static bool $useNfs = false;
+    public static bool $useNfsBridge = false;
+
     /** Whether the launch sequence imports PCCs and their LAN memberships. */
     public bool $hasCrossConnects = false;
 
@@ -46,6 +50,8 @@ final class IonosCollectionPlan extends CollectionPlan
     public function AddCollectorsToOrchestrator(): bool
     {
         $classes = [
+            'BRIonosNfsClusterCollector' => \BRIonosNfsClusterCollector::class,
+            'BRIonosNfsShareCollector' => \BRIonosNfsShareCollector::class,
             'BRIonosDatabaseSoftwareCollector' => \BRIonosDatabaseSoftwareCollector::class,
             'BRIonosPostgreSqlServiceCollector' => \BRIonosPostgreSqlServiceCollector::class,
             'BRIonosPostgreSqlServerCollector' => \BRIonosPostgreSqlServerCollector::class,
@@ -103,6 +109,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNicIpv6LinkCollector' => \BRIonosNicIpv6LinkCollector::class,
         ];
         $dependencies = [
+            'BRIonosNfsClusterCollector' => ['BRIonosVdcCollector', 'BRIonosLanCollector'],
+            'BRIonosNfsShareCollector' => ['BRIonosNfsClusterCollector'],
             'BRIonosDatabaseSoftwareCollector' => [],
             'BRIonosPostgreSqlServiceCollector' => [],
             'BRIonosPostgreSqlServerCollector' => ['BRIonosPostgreSqlServiceCollector'],
@@ -184,6 +192,9 @@ final class IonosCollectionPlan extends CollectionPlan
         }
         foreach ($servicePrerequisites as $source) {
             if (($enabled[$source] ?? 'no') === 'yes') {
+                if (self::$useNfsBridge && $source !== 'BRIonosLanCollector') {
+                    $dependencies['BRIonosNfsClusterCollector'][] = $source;
+                }
                 $dependencies['BRIonosMariaDbServiceCollector'][] = $source;
                 $dependencies['BRIonosPostgreSqlServiceCollector'][] = $source;
                 $dependencies['BRIonosMongoDbServiceCollector'][] = $source;
@@ -241,6 +252,7 @@ final class IonosCollectionPlan extends CollectionPlan
             $mongoDb = str_starts_with($name, 'BRIonosMongoDb') || ($software && self::$useMongoDb);
             $valkey = str_starts_with($name, 'BRIonosValkey') || ($software && self::$useValkey);
             if ($entry['enable'] === 'no' || ($software && !$mariaDb && !$postgreSql && !$mongoDb && !$valkey) || ($vpn && !self::$useVpn) || ($mariaDb && !self::$useMariaDb)
+                || (str_starts_with($name, 'BRIonosNfs') && !self::$useNfs)
                 || ($postgreSql && !self::$usePostgreSql)
                 || ($mongoDb && !self::$useMongoDb)
                 || ($valkey && !self::$useValkey)

@@ -32,6 +32,33 @@ final class NicSharedHostsTest extends TestCase
         require_once __DIR__ . '/../../collectors/src/NetworkIpSources.php';
     }
 
+    /** A NAS host inherits its VDC address space even when its address also occurs on a public network. */
+    #[RunInSeparateProcess]
+    public function testNfsHostPlacementUsesItsConnectedVdcForBothFamilies(): void
+    {
+        self::loadRuntime();
+        $sync = new NicSync(new CheckedTargetRead(static function (): never {
+            self::fail('Collecting NAS hosts must use the provider snapshot.');
+        }), [], null, 29, 30, 29, [4 => false, 6 => false]);
+        $vdc = '6b3f113e-ddd8-468b-ab41-ab8db927bb2d';
+        $peer = '2310520d-a068-45e6-b8b5-796198dbddb3';
+        $ipv4 = '192.0.2.18';
+        $ipv6 = '2001:db8::18';
+        $cluster = ['cloud_id' => $vdc, 'address' => $ipv6];
+        $clusters = [['cloud_id' => $vdc, 'address' => $ipv4],
+            $cluster, $cluster, ['cloud_id' => $peer, 'address' => $ipv6]];
+        $blocks = ['6ed9702e-6a65-45aa-9ed5-00813e81eb2e' => ['members' => [$ipv4 => false]]];
+        NetworkIpSources::setContext([], [], 'test scope', 29, 30, 29, 'IP owner', true, [], [], $sync,
+            reservations: $blocks, nfsClusters: $clusters);
+        $hosts = (new ReflectionProperty(NetworkIpCollector::class, 'input'))->getValue(null);
+        self::assertSame([$vdc, 'public'], array_column($hosts[4], 'subnet_id'));
+        self::assertSame(["$vdc/$ipv6", "$peer/$ipv6"], array_keys($hosts[6]));
+        NetworkIpSources::includeNicHosts(4, $hosts[4]);
+        self::assertSame(["public/$ipv4"], array_keys($hosts[4]));
+        $this->expectException(\RuntimeException::class);
+        NetworkIpSources::assertServiceHostScope($vdc, $ipv4);
+    }
+
     /** A reservation initializes a host, then only known occupancy updates a successfully placed member. */
     #[RunInSeparateProcess]
     public function testReservedIpv4HostAndStatusSources(): void

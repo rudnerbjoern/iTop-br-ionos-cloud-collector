@@ -44,6 +44,20 @@ final class InventoryTest extends TestCase
         return $inventory->collect($plan)['scopes'][0];
     }
 
+    /** Read one regional cluster list and its child lists only for enabled NFS sources. */
+    public function testNfsReadPlanFollowsEnabledSources(): void
+    {
+        $base = 'https://nfs.de-fra.ionos.com';
+        $products = Run::selectedProducts(['ionos_products' => 'compute,nfs',
+            'ionos_api_bases' => "https://api.ionos.com/cloudapi/v6,$base"]);
+        self::assertArrayNotHasKey('nfs', Run::syncProducts($products, false));
+        $clusters = Run::syncProducts($products, false, includeNfs: true)['nfs'];
+        self::assertSame([$base], $clusters['bases']);
+        self::assertSame(['/clusters'], array_keys($clusters['resources']));
+        $withShares = Run::syncProducts($products, false, includeNfs: true, includeNfsShares: true)['nfs'];
+        self::assertSame(['/clusters', '/clusters/{clusterId}/shares'], array_keys($withShares['resources']));
+    }
+
     /** A short page can precede the terminal empty page. */
     public function testOffsetPaginationReadsEveryPage(): void
     {

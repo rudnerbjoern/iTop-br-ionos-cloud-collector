@@ -70,7 +70,7 @@ command imports virtual datacenters, their LANs and Private Cross Connects, NAT 
   TeemIP LAN IPv4 subnets (9), IPv4 and IPv6 hosts (10 and 11), NIC IPv4 and IPv6 links (12 and 13),
   block volumes (14), VM volume attachments (15), LAN links to IPv4 and IPv6 subnets (16 and 17), NAT gateways (18), NAT LAN attachments (19), public NAT addresses (20),
   NAT rules (21), NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
-  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), Valkey services and engines (44 and 45), NLB forwarding rules (46), their targets (47), classic load balancers (48) and their NIC memberships (49). Ranks 50–56 synchronize application load balancers, listener and backend address assignments, target groups, forwarding rules, HTTP actions and target memberships.
+  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), Valkey services and engines (44 and 45), NLB forwarding rules (46), their targets (47), classic load balancers (48) and their NIC memberships (49). Ranks 50–56 synchronize application load balancers, listener and backend address assignments, target groups, forwarding rules, HTTP actions and target memberships. Ranks 57 and 58 synchronize managed NFS clusters and their shares when the cloud storage module is installed.
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
 - `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
@@ -251,6 +251,10 @@ lookup preserves the affected address family. Native synchronization retains
 pre-existing NICs and manual links when only their replicas expire. When iTop
 deletes a source-created NIC, it also removes the NIC's dependent pairs.
 TeemIP retains its IP objects and applies its native status on detachment.
+
+### Managed file storage
+
+With the optional cloud storage module installed, include `nfs` alongside `compute` in the selected products. The default `all` includes both. Open the **Cloud NAS** on its Cloud or LAN to see the service address, provisioned GiB and exported file systems. The TeemIP storage bridge links the address to IPAM. The first inventory run creates a native share source for each observed cluster. Configuration-only runs do not contact IONOS. Keep the regional selection stable for a given cluster source: removing a region from its configuration can make that region's clusters eligible for retirement. Export paths and quotas are available on the individual file systems. [NFS identity and retirement](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#managed-file-storage)
 
 ### Block volumes and VM attachments
 
