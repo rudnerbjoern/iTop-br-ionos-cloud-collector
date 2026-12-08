@@ -45,6 +45,8 @@ final class NetworkSourceDefinitionTest extends TestCase
     public static function definitions(): array
     {
         $definitions = [
+            'classic balancer membership' => ['ClassicLoadBalancerNicCollector', 'lnkCloudClassicLoadBalancerToLogicalInterface',
+                ['load_balancer_id', 'logicalinterface_id']],
             'PCC' => ['PrivateCrossConnectCollector', 'CloudPrivateCrossConnect', ['provider_resource_id']],
             'LAN' => ['LanCollector', 'CloudLan', ['cloud_id', 'provider_resource_id']],
             'LAN IPv4 subnet' => ['LanIpv4SubnetCollector', 'IPv4Subnet', ['block_id', 'ip', 'mask']],
@@ -60,6 +62,8 @@ final class NetworkSourceDefinitionTest extends TestCase
             $definitions["IPv$family host"] = ["NatIpv{$family}Collector", "IPv{$family}Address", $family === 4 ? ['org_id', 'ip'] : ['org_id', 'subnet_id', 'ip']];
         }
         foreach (['' => 'address', 'TeemIp' => 'ipaddress_id'] as $variant => $field) {
+            $definitions["classic balancer $field"] = ['ClassicLoadBalancerCollector' . $variant,
+                'CloudClassicLoadBalancer', ['cloud_id', 'provider_resource_id']];
             $definitions["IPsec gateway $field"] = ['VpnIpsecGatewayCollector' . $variant,
                 'CloudIpsecGateway', ['cloud_id', 'provider_resource_id']];
             $definitions["WireGuard gateway $field"] = ['VpnWireGuardGatewayCollector' . $variant,
@@ -93,14 +97,18 @@ final class NetworkSourceDefinitionTest extends TestCase
         self::assertSame('create', $definition['action_on_zero']);
         self::assertSame('update', $definition['action_on_one']);
         self::assertSame('error', $definition['action_on_multiple']);
-        $retire = in_array($target, ['CloudLan', 'CloudPrivateCrossConnect'], true);
-        $withdraw = in_array($target, ['CloudNetworkLoadBalancerForwardingRule', 'CloudNetworkLoadBalancerRuleTarget', 'lnkCloudLanToIPSubnet'], true);
+        $retire = in_array($target, ['CloudLan', 'CloudPrivateCrossConnect', 'CloudClassicLoadBalancer'], true);
+        $withdraw = in_array($target, ['CloudNetworkLoadBalancerForwardingRule', 'CloudNetworkLoadBalancerRuleTarget', 'lnkCloudLanToIPSubnet',
+            'lnkCloudClassicLoadBalancerToLogicalInterface'], true);
         self::assertSame($retire ? 'update' : ($withdraw ? 'delete' : 'ignore'), $definition['delete_policy']);
         self::assertSame($retire ? 'status:obsolete' : '', $definition['delete_policy_update']);
         $fields = array_column($definition['attribute_list'], null, 'attcode');
         $reconcile = array_filter($fields, static fn (array $field): bool => $field['reconcile'] === '1');
         self::assertEqualsCanonicalizing($keys, array_keys($reconcile));
         $locked = match ($target) {
+            'CloudClassicLoadBalancer' => ['cloud_id', 'provider_resource_id', 'org_id', 'name', 'status', 'dhcp',
+                str_ends_with($file, 'TeemIp') ? 'ip_address_id' : 'ip_address'],
+            'lnkCloudClassicLoadBalancerToLogicalInterface' => ['load_balancer_id', 'logicalinterface_id'],
             'lnkCloudLanToIPSubnet' => ['cloudlan_id', 'ipsubnet_id'],
             'IPv4Subnet' => ['org_id', 'block_id', 'ip', 'mask'],
             'IPv4Address' => ['org_id', 'ip', 'ipconfig_id'],
@@ -129,6 +137,14 @@ final class NetworkSourceDefinitionTest extends TestCase
             self::assertSame('1', $fields['name']['update']);
             self::assertSame('0', $fields['name']['reconcile']);
             self::assertSame('write_if_empty', $fields['name']['update_policy']);
+        }
+        if ($target === 'lnkCloudClassicLoadBalancerToLogicalInterface') {
+            foreach (['load_balancer_id', 'logicalinterface_id'] as $field) {
+                self::assertSame('provider_resource_id', $fields[$field]['reconciliation_attcode']);
+            }
+        }
+        if ($target === 'CloudClassicLoadBalancer') {
+            self::assertCount(1, array_intersect(['ip_address', 'ip_address_id'], array_keys($fields)));
         }
         if ($target === 'CloudLan') {
             self::assertSame('provider_resource_id', $fields['cross_connect_id']['reconciliation_attcode']);

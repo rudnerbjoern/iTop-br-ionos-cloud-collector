@@ -32,6 +32,22 @@ final class ReservedIpv4UsageTest extends TestCase
         self::assertSame([true, true, true, true, false, null, true], array_values($result['pool']['members']));
     }
 
+    /** An incomplete balancer page or missing IP cannot prove that a reservation is unused. */
+    public function testClassicBalancerEndpointEvidence(): void
+    {
+        $blocks = ['pool' => ['members' => ['192.0.2.1' => false, '192.0.2.2' => false]]];
+        $scope = ['product' => 'compute', 'template' => '/datacenters/{datacenterId}/loadbalancers',
+            'complete' => true, 'items' => [['attributes' => ['ip' => '192.0.2.1']]]];
+        foreach ([[true, ['ip' => null], false], [true, ['ip' => '2001:db8::1'], null],
+            [true, [], null], [false, ['ip' => null], null]] as [$complete, $attributes, $unused]) {
+            $observed = $scope;
+            $observed['complete'] = $complete;
+            $observed['items'][] = ['attributes' => $attributes];
+            $result = Ipv4Reservations::withNetworkUsage($blocks, [], [], [], [$observed]);
+            self::assertSame(['192.0.2.1' => true, '192.0.2.2' => $unused], $result['pool']['members']);
+        }
+    }
+
     /** Incomplete supporting inventories preserve uncertainty while retaining positive evidence. */
     public function testPartialUsageEvidence(): void
     {

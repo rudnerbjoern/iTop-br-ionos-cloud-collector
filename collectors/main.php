@@ -83,6 +83,7 @@ require_once __DIR__ . '/src/LanCollector.php';
 require_once __DIR__ . '/src/LanSubnetLinkCollectors.php';
 require_once __DIR__ . '/src/PrivateCrossConnectCollector.php';
 require_once __DIR__ . '/src/VolumeCollectors.php';
+require_once __DIR__ . '/src/ClassicLoadBalancerCollectors.php';
 require_once __DIR__ . '/src/VdcIpv6BlockCollector.php';
 require_once __DIR__ . '/src/VdcIpv6AllocationCollector.php';
 require_once __DIR__ . '/src/NatInventory.php';
@@ -169,6 +170,9 @@ $reservationsEnabled = $capabilities['ipam'] && ($enabled['BRIonosReservedIpv4St
 $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $nlbRulesEnabled = ($enabled['BRIonosNlbForwardingRuleCollector'] ?? 'no') === 'yes';
+$classicEnabled = ($enabled['BRIonosClassicLoadBalancerCollector'] ?? 'no') === 'yes';
+$classicMembersEnabled = ($enabled['BRIonosClassicLoadBalancerNicCollector'] ?? 'no') === 'yes';
+$classicBalancers = $classicMembers = [];
 $nlbRules = $nlbTargets = [];
 $subnetsEnabled = $capabilities['ipam'] && ($enabled['BRIonosLanIpv4SubnetCollector'] ?? 'no') === 'yes'
     && ($enabled['BRIonosLanCollector'] ?? 'no') === 'yes';
@@ -195,7 +199,7 @@ if (!$configureOnly) {
         includeVolumes: $volumesEnabled, includeAttachments: $attachmentsEnabled, includeMariaDb: $plan->hasMariaDbSources,
         includePostgreSql: $plan->hasPostgreSqlSources, includeMongoDb: $plan->hasMongoDbSources,
         includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled, includeCrossConnects: $plan->hasCrossConnects,
-        includeNlbRules: $nlbRulesEnabled);
+        includeNlbRules: $nlbRulesEnabled, includeClassicBalancers: $classicEnabled, includeClassicMemberships: $classicMembersEnabled);
     if ($plan->hasCrossConnects) {
         $crossConnects = SourceInventory::prepare(\BRIonosPrivateCrossConnectCollector::class, static fn () =>
             PrivateCrossConnectInventory::fromReport($report, $org));
@@ -210,6 +214,10 @@ if (!$configureOnly) {
         VdcSync::rows(SourceInventory::compute($report, $datacenters), $resolver, $org, $provider)) ?? [];
     $servers = SourceInventory::prepare(\BRIonosVmCollector::class, static fn () =>
         VmInventory::rows($report, $vdcs, static fn (string $error) => SourceFailures::block(\BRIonosVmCollector::class, $error))) ?? [];
+    if ($classicEnabled) {
+        $classicBalancers = SourceInventory::prepare(\BRIonosClassicLoadBalancerCollector::class, static fn () =>
+            ClassicLoadBalancerInventory::balancers($report, $vdcs)) ?? [];
+    }
     if ($volumesEnabled) {
         $volumes = SourceInventory::prepare(\BRIonosBlockVolumeCollector::class, static fn () =>
             VolumeInventory::volumes($report, $vdcs)) ?? [];
@@ -294,6 +302,13 @@ $nics = [];
 if (!$configureOnly && ($reservationsEnabled || ($enabled['BRIonosNicCollector'] ?? 'no') === 'yes')) {
     $nics = SourceInventory::prepare(\BRIonosNicCollector::class, static fn () => NicInventory::observations($report, $vdcs, $lans));
 }
+if (!$configureOnly && $classicMembersEnabled) {
+    $classicMembers = SourceInventory::prepare(\BRIonosClassicLoadBalancerNicCollector::class, static fn () =>
+        ClassicLoadBalancerInventory::memberships($report, $classicBalancers, $nics ?? [])) ?? [];
+}
+\BRIonosClassicLoadBalancerCollector::useIpam($capabilities['ipam']);
+\BRIonosClassicLoadBalancerCollector::setContext($classicBalancers, "IONOS classic load balancers - $sourceScope", $resolveCloud);
+\BRIonosClassicLoadBalancerNicCollector::setContext($classicMembers, "IONOS classic load balancer NICs - $sourceScope");
 $nicSync = new NicSync(new CheckedTargetRead($client->Get(...)), $nics, null, $org, $provider, $ipOrg, [
     4 => $capabilities['ipam'] && ($enabled['BRIonosNicIpv4LinkCollector'] ?? 'no') === 'yes',
     6 => $capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosNicIpv6LinkCollector'] ?? 'no') === 'yes',
@@ -342,5 +357,5 @@ if ($capabilities['ipam']) {
     SourceInventory::prepare($ipSources, static fn () =>
         NetworkIpSources::setContext($gateways ?? [], $balancers ?? [], $sourceScope, $org, $provider, $ipOrg,
             $resolver->organizationName($ipOrg), $capabilities['ipv6'], $enabled, $vpnGateways, $nicSync, $reservations,
-            array_merge(...array_values($databaseHosts)), $nlbTargets));
+            array_merge(...array_values($databaseHosts)), $nlbTargets, $classicBalancers));
 }

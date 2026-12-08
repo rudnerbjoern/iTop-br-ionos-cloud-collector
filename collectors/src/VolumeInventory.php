@@ -6,6 +6,7 @@ namespace BR\IonosCloud\Collector;
 
 use RuntimeException;
 
+require_once __DIR__ . '/SourceInventory.php';
 require_once __DIR__ . '/VmInventory.php';
 require_once __DIR__ . '/VmBootImages.php';
 
@@ -23,7 +24,7 @@ final class VolumeInventory
             $paths['/datacenters/' . strtolower($vdc['provider_resource_id']) . '/volumes'] = $vdc;
         }
         $rows = [];
-        foreach (self::collections($report, VmBootImages::VOLUMES, $paths) as $path => $items) {
+        foreach (SourceInventory::collections($report, VmBootImages::VOLUMES, $paths, 'volume') as $path => $items) {
             $cloud = $paths[$path];
             foreach ($items as $item) {
                 $id = VmInventory::uuid($item['id']);
@@ -56,7 +57,7 @@ final class VolumeInventory
             $paths['/datacenters/' . $server['virtualhost_id'] . "/servers/$id/volumes"] = $server;
         }
         $rows = [];
-        foreach (self::collections($report, self::ATTACHMENTS, $paths) as $path => $items) {
+        foreach (SourceInventory::collections($report, self::ATTACHMENTS, $paths, 'volume') as $path => $items) {
             $server = $paths[$path];
             $serverId = $server['provider_resource_id'];
             if ($items !== [] && $serverCounts[$serverId] > 1) {
@@ -74,34 +75,6 @@ final class VolumeInventory
             }
         }
         return array_values($rows);
-    }
-
-    /** Require exactly one complete, possibly empty result for each path in this source's scope. */
-    private static function collections(array $report, string $template, array $expected): array
-    {
-        $collections = [];
-        foreach ($report['scopes'] as $scope) {
-            if ($scope['product'] !== 'compute' || $scope['template'] !== $template) {
-                continue;
-            }
-            $path = strtolower($scope['path']);
-            if (!$scope['complete']) {
-                throw new RuntimeException("Incomplete IONOS volume inventory at $path ({$scope['status']}).");
-            }
-            if ($scope['status'] === 'no_parents' && $scope['items'] === []) {
-                continue;
-            }
-            if (!isset($expected[$path]) || !array_is_list($scope['items'])
-                || $scope['status'] !== ($scope['items'] === [] ? 'empty' : 'present')) {
-                throw new RuntimeException("Unexpected or duplicate IONOS volume inventory at $path.");
-            }
-            unset($expected[$path]);
-            $collections[$path] = $scope['items'];
-        }
-        if ($expected !== []) {
-            throw new RuntimeException('Missing IONOS volume inventory at ' . array_key_first($expected) . '.');
-        }
-        return $collections;
     }
 
     /** Treat absent provider text as unknown and reject invalid native attribute values. */

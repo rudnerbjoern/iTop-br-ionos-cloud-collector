@@ -57,7 +57,7 @@ bases only. It records those bases alongside the product keys.
 
 The template includes the native [Combodo Base parameters](https://github.com/Combodo/itop-data-collector-base/blob/1.5.1/conf/params.distrib.xml).
 The standalone inventory requires only the IONOS settings. The default Base
-command imports virtual datacenters, their LANs and Private Cross Connects, NAT and VPN gateways, and network load balancers with their addresses, forwarding rules and targets.
+command imports virtual datacenters, their LANs and Private Cross Connects, NAT and VPN gateways, network load balancers with their addresses, forwarding rules and targets, and classic load balancers with their member NICs.
 
 - `ionos_org_id` — Existing iTop customer organization ID for all VDCs visible to this configuration. Use one configuration and a matching source contract or token per customer.
 - `ionos_ip_org_id` — Optional iTop organization ID for TeemIP IPv4 and IPv6 addresses. An empty value uses `ionos_org_id`. Select an existing organization and grant the synchronization account access to both organizations. Choose the owner before the first import. Existing hosts and assignments are not migrated when this value changes.
@@ -70,7 +70,7 @@ command imports virtual datacenters, their LANs and Private Cross Connects, NAT 
   TeemIP LAN IPv4 subnets (9), IPv4 and IPv6 hosts (10 and 11), NIC IPv4 and IPv6 links (12 and 13),
   block volumes (14), VM volume attachments (15), LAN links to IPv4 and IPv6 subnets (16 and 17), NAT gateways (18), NAT LAN attachments (19), public NAT addresses (20),
   NAT rules (21), NAT LAN addresses (22), network load balancers (23), listener addresses (24), backend addresses (25),
-  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), Valkey services and engines (44 and 45), NLB forwarding rules (46) and their targets (47).
+  IPsec gateways (26), WireGuard gateways (27), VPN LAN attachments (28), VPN LAN addresses (29), WireGuard interface addresses (30), database software catalog (31), reserved IPv4 status (32), MariaDB services and engines (33 and 34), PostgreSQL services, engines and provisioned databases (36, 37 and 39), MariaDB initial databases (40), MongoDB services, engines and provisioned databases (41, 42 and 43), Valkey services and engines (44 and 45), NLB forwarding rules (46), their targets (47), classic load balancers (48) and their NIC memberships (49).
   The bridge enables the IP phases automatically, with IPv6 hosts requiring IPv6 management. Each enabled phase requires its parents earlier in the sequence.
 - `json_placeholders/full_load_interval` — Full load interval for all native synchronization sources, in seconds (default 604800, seven days). Each source applies its own policy for missing records.
 - `synchro_user`, `contact_to_notify` — Login allowed to run synchronization and optional email of an existing iTop contact. With token authentication, specify the login explicitly to assign this user.
@@ -147,7 +147,7 @@ Fill in the iTop credentials and organization IDs in the private parameters.
 The IONOS product and endpoint selection must include the Compute Cloud API v6.
 
 - `php exec.php --configure_only` detects target modules and creates or updates the shared synchronization sources. Each VDC-specific IPv6 allocation source is initialized when the default import observes its VDC.
-- `php exec.php` reads the VDC list, each VDC's block volumes, servers, VM volume attachments, NICs, LANs, NAT gateways and network load balancers, and the selected VPN gateway lists. Native sources synchronize Clouds, LANs, VMs, NICs, block volumes, gateways, load balancers and their individual attachments and addresses. The network sources share TeemIP hosts when the bridge is installed.
+- `php exec.php` reads the VDC list, each VDC's block volumes, servers, VM volume attachments, NICs, LANs, NAT gateways, network load balancers, classic load balancers and their balanced NICs, and the selected VPN gateway lists. Native sources synchronize Clouds, LANs, VMs, NICs, block volumes, gateways, load balancers and their individual attachments and addresses. The network sources share TeemIP hosts when the bridge is installed.
 
 The Cloud source matches the IONOS provider and VDC UUID
 (`provider_id` and `provider_resource_id`). It owns the UUID, name, customer, provider, location and additional
@@ -413,6 +413,10 @@ existing record and a repeat import updates the same CI. Missing NAT rows are re
 
 Without TeemIP, address assignments store the host IP. With the bridge, they link
 to the TeemIP host imported by the IPv4 or IPv6 source. The IPv4 host and its gateway assignment can be created before a subnet exists. For IPv4 parent blocks, follow [the per-datacenter setup instructions](#prepare-ipv4-blocks-for-each-virtual-datacenter). For LAN-side subnet placement, the subnet or its parent block must be linked to the VDC. New IPv6 hosts require a unique eligible subnet. [NAT reconciliation](docs/design.md#nat-gateway-reconciliation)
+
+### Classic load balancer inventory
+
+Under the Cloud, open **Classic load balancers** and select a balancer. Its member list opens the existing VM interfaces. The balancer remains in production when its last member leaves. A partial member list retains the last confirmed assignments. [LB-1 model and synchronization](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-classic-load-balancer)
 
 ### Network load balancer inventory
 

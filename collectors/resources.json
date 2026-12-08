@@ -103,6 +103,7 @@
       },
       "/datacenters/{datacenterId}/loadbalancers/{loadbalancerId}/balancednics": {
         "offset": false,
+        "nextOffset": true,
         "depth": 1
       },
       "/datacenters/{datacenterId}/natgateways/{natGatewayId}/rules": {

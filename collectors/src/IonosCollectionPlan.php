@@ -76,6 +76,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNatGatewayRuleCollector' => \BRIonosNatGatewayRuleCollector::class,
             'BRIonosNlbForwardingRuleCollector' => \BRIonosNlbForwardingRuleCollector::class,
             'BRIonosNlbRuleTargetCollector' => \BRIonosNlbRuleTargetCollector::class,
+            'BRIonosClassicLoadBalancerCollector' => \BRIonosClassicLoadBalancerCollector::class,
+            'BRIonosClassicLoadBalancerNicCollector' => \BRIonosClassicLoadBalancerNicCollector::class,
             'BRIonosNlbCollector' => \BRIonosNlbCollector::class,
             'BRIonosNlbListenerAddressCollector' => \BRIonosNlbListenerAddressCollector::class,
             'BRIonosNlbBackendAddressCollector' => \BRIonosNlbBackendAddressCollector::class,
@@ -124,6 +126,8 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNatGatewayLanAddressCollector' => ['BRIonosNatGatewayLanCollector'],
             'BRIonosNlbForwardingRuleCollector' => ['BRIonosNlbListenerAddressCollector'],
             'BRIonosNlbRuleTargetCollector' => ['BRIonosNlbForwardingRuleCollector'],
+            'BRIonosClassicLoadBalancerCollector' => ['BRIonosVdcCollector'],
+            'BRIonosClassicLoadBalancerNicCollector' => ['BRIonosClassicLoadBalancerCollector', 'BRIonosNicCollector'],
             'BRIonosNlbCollector' => ['BRIonosLanCollector'],
             'BRIonosNlbListenerAddressCollector' => ['BRIonosNlbCollector'],
             'BRIonosNlbBackendAddressCollector' => ['BRIonosNlbCollector'],
@@ -179,6 +183,7 @@ final class IonosCollectionPlan extends CollectionPlan
                 $dependencies['BRIonosNatIpv4Collector'][] = 'BRIonosNicCollector';
                 $dependencies['BRIonosNatIpv6Collector'][] = 'BRIonosNicCollector';
             }
+            $dependencies['BRIonosClassicLoadBalancerCollector'][] = 'BRIonosNatIpv4Collector';
             $addressCollectors = ['BRIonosNatGatewayPublicAddressCollector', 'BRIonosNatGatewayLanAddressCollector',
                 'BRIonosNlbListenerAddressCollector', 'BRIonosNlbBackendAddressCollector'];
             if (self::$useVpn && $vpnRoots !== []) {

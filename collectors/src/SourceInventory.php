@@ -23,6 +23,36 @@ final class SourceInventory
         }
     }
 
+    /** Require exactly one complete, possibly empty result for each path in this source's scope. */
+    public static function collections(array $report, string $template, array $expected, string $label): array
+    {
+        $collections = [];
+        $observed = false;
+        foreach ($report['scopes'] as $scope) {
+            if ($scope['product'] !== 'compute' || $scope['template'] !== $template) {
+                continue;
+            }
+            $observed = true;
+            $path = strtolower($scope['path']);
+            if (!$scope['complete']) {
+                throw new RuntimeException("Incomplete IONOS $label inventory at $path ({$scope['status']}).");
+            }
+            if ($scope['status'] === 'no_parents' && $scope['items'] === []) {
+                continue;
+            }
+            if (!isset($expected[$path]) || !array_is_list($scope['items'])
+                || $scope['status'] !== ($scope['items'] === [] ? 'empty' : 'present')) {
+                throw new RuntimeException("Unexpected or duplicate IONOS $label inventory at $path.");
+            }
+            unset($expected[$path]);
+            $collections[$path] = $scope['items'];
+        }
+        if (!$observed || $expected !== []) {
+            throw new RuntimeException("Missing IONOS $label inventory at " . (array_key_first($expected) ?? $template) . '.');
+        }
+        return $collections;
+    }
+
     /** Select complete compute scopes and retain their provider paths for diagnostics. */
     public static function compute(array $report, string ...$templates): array
     {

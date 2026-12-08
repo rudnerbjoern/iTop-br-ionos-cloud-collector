@@ -107,14 +107,15 @@ final class Inventory
         $seen = [];
         $pages = 0;
         $total = null;
+        $nextLimit = null;
         $cursor = null;
         $cursors = [];
         try {
             while ($pages < $this->maxPages) {
                 $offset = count($rows);
                 $query = isset($options['depth']) ? ['depth'=>$options['depth']] : [];
-                if ($options['offset']) {
-                    $query += ['limit'=>$this->pageSize, 'offset'=>$offset];
+                if ($options['offset'] || $nextLimit !== null) {
+                    $query += ['limit'=>$nextLimit ?? $this->pageSize, 'offset'=>$offset];
                 } elseif (isset($options['cursor'])) {
                     $query['limit'] = $this->pageSize;
                     if ($cursor !== null) {
@@ -123,7 +124,7 @@ final class Inventory
                 }
                 $data = ($this->get)($base, $path, $query);
                 ++$pages;
-                if ($options['offset'] && isset($data['offset']) && $data['offset'] !== $offset) {
+                if (($options['offset'] || $nextLimit !== null) && isset($data['offset']) && $data['offset'] !== $offset) {
                     throw new InventoryError('offset_mismatch');
                 }
                 $items = $data[$options['items'] ?? 'items'] ?? null;
@@ -159,6 +160,13 @@ final class Inventory
                 }
                 $next = $data['_links']['next'] ?? $data['links']['next'] ?? null;
                 $hasNext = $next !== null && $next !== '' && $next !== false;
+                if (!empty($options['nextOffset']) && $hasNext) {
+                    if ($items === [] || ($total !== null && count($rows) >= $total)) {
+                        throw new InventoryError('unresolved_continuation');
+                    }
+                    $nextLimit = self::advertisedLimit($next, $base . $path, count($rows), $this->pageSize);
+                    continue;
+                }
                 if (isset($options['cursor']) && $hasNext) {
                     $cursor = self::nextCursor($next, $base, $path, $options['cursor']);
                     if (!$items || isset($cursors[$cursor])) {
@@ -206,6 +214,32 @@ final class Inventory
         } catch (InventoryError $failure) {
             return ['status'=>$failure->reason,'http'=>$failure->status,'complete'=>false,'pages'=>$pages,'items'=>$rows];
         }
+    }
+
+    /** Follow only an explicit continuation for the same resource and consecutive offset. */
+    private static function advertisedLimit(mixed $link, string $expected, int $offset, int $pageSize): int
+    {
+        $href = is_array($link) ? ($link['href'] ?? null) : $link;
+        if (!is_string($href)) {
+            throw new InventoryError('invalid_offset_link');
+        }
+        [$address, $query] = array_pad(explode('?', $href, 2), 2, '');
+        if (!in_array($address, ['', $expected, parse_url($expected, PHP_URL_PATH)], true)) {
+            throw new InventoryError('invalid_offset_origin');
+        }
+        $args = [];
+        foreach (explode('&', $query) as $pair) {
+            [$key, $value] = array_pad(explode('=', $pair, 2), 2, '');
+            if (!in_array($key, ['limit', 'offset', 'depth'], true) || isset($args[$key]) || !ctype_digit($value)) {
+                throw new InventoryError('invalid_offset_link');
+            }
+            $args[$key] = $value;
+        }
+        $limit = isset($args['limit']) ? filter_var($args['limit'], FILTER_VALIDATE_INT) : $pageSize;
+        if (($args['offset'] ?? '') !== (string) $offset || $limit === false || $limit < 1) {
+            throw new InventoryError('invalid_offset_link');
+        }
+        return min($limit, $pageSize);
     }
 
     /** Recognize the exact linear next-page link generated even for empty regional lists. */
@@ -290,6 +324,15 @@ final class Inventory
                     array_intersect_key($range, ['start' => true, 'end' => true]));
             }
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
+        }
+        if ($options['classicBalancerSync'] ?? false) {
+            $attrs = array_intersect_key($properties, array_flip(['name', 'ip', 'dhcp']));
+            foreach ($attrs as $key => $value) {
+                if ($value !== null && !($key === 'dhcp' ? is_bool($value) : is_string($value))) {
+                    throw new InventoryError('invalid_classic_load_balancer_property');
+                }
+            }
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => IpFacts::fromAttributes($attrs)];
         }
         if ($path === '/pccs') {
             $attrs = array_intersect_key($properties, ['name' => true, 'description' => true]);
