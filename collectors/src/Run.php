@@ -75,6 +75,8 @@ final class Run
      * @param bool $includeClassicMemberships Read balanced NICs for each classic balancer.
      * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
      * @param bool $includeReservations Read contract IPv4 reservations for TeemIP synchronization.
+     * @param bool $includeNfs Read managed NFS clusters on the selected regional API bases.
+     * @param bool $includeNfsShares Read the share lists of those clusters.
      * @param bool $includeVolumes Read attached and detached volumes for their own CI source.
      * @param bool $includeAttachments Read the volume memberships of every observed server.
      * @param bool $includeMariaDb Read the selected regional MariaDB cluster lists.
@@ -108,12 +110,15 @@ final class Run
         bool $includeAlbs = false,
         bool $includeAlbRules = false,
         bool $includeTargetGroups = false,
+        bool $includeNfs = false,
+        bool $includeNfsShares = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
             $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
                 $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects, $includeNlbRules,
-                $includeClassicBalancers, $includeClassicMemberships, $includeAlbs, $includeAlbRules, $includeTargetGroups);
+                $includeClassicBalancers, $includeClassicMemberships, $includeAlbs, $includeAlbRules, $includeTargetGroups,
+                $includeNfs, $includeNfsShares);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -140,7 +145,8 @@ final class Run
         bool $includePostgreSql = false, bool $includeMongoDb = false, bool $includeValkey = false,
         bool $includeNatRules = false, bool $includeCrossConnects = false, bool $includeNlbRules = false,
         bool $includeClassicBalancers = false, bool $includeClassicMemberships = false,
-        bool $includeAlbs = false, bool $includeAlbRules = false, bool $includeTargetGroups = false): array
+        bool $includeAlbs = false, bool $includeAlbRules = false, bool $includeTargetGroups = false,
+        bool $includeNfs = false, bool $includeNfsShares = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
@@ -211,11 +217,17 @@ final class Run
         if ($includeValkey) {
             $databases += array_intersect_key($products, ValkeyInventory::PRODUCTS);
         }
+        $nfs = $products['nfs'] ?? null;
         $vpn = $products['vpn'] ?? null;
         $products = ['compute' => $compute];
         if ($vpn !== null) {
             $vpn['resources'] = array_intersect_key($vpn['resources'], array_flip(['/ipsecgateways', '/wireguardgateways']));
             $products['vpn'] = $vpn;
+        }
+        if ($nfs !== null && ($includeNfs || $includeNfsShares)) {
+            $paths = $includeNfsShares ? [NfsInventory::CLUSTERS, NfsInventory::SHARES] : [NfsInventory::CLUSTERS];
+            $nfs['resources'] = array_intersect_key($nfs['resources'], array_flip($paths));
+            $products['nfs'] = $nfs;
         }
         foreach ($databases as $product => $plan) {
             $plan['resources'] = array_intersect_key($plan['resources'], [DatabaseClusterInventory::CLUSTERS => true]);

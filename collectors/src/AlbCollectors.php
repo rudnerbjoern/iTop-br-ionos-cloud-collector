@@ -49,7 +49,7 @@ namespace BR\IonosCloud\Collector {
             $row['load_balancer_id'] = $this->resource('CloudApplicationLoadBalancer', $cloud, $path[1]);
             $private = static::class === \BRIonosAlbBackendAddressCollector::class || ($path[2] ?? '') === 'private';
             if (isset($row['ipaddress_id'])) {
-                NetworkIpSources::assertAlbHostScope($private ? $path[0] : 'public', $row['ipaddress_id']);
+                NetworkIpSources::assertServiceHostScope($private ? $path[0] : 'public', $row['ipaddress_id']);
                 $this->resolveHost($row, $cloud, $private);
             }
         }

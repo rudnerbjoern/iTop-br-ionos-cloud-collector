@@ -94,6 +94,20 @@ final class BRIonosClassicLoadBalancerNicCollector extends InventorySyncCollecto
         return $balancer === null || $nic === null ? null : "$balancer/$nic";
     }
 
+    /** Give each new source a short staging table stem, scoped by its full native source name. */
+    protected function CreateSynchroDataSource($aSourceDefinition, $sComment)
+    {
+        $aSourceDefinition['database_table_name'] .= '_' . substr(hash('sha256', $aSourceDefinition['name']), 0, 16);
+        return parent::CreateSynchroDataSource($aSourceDefinition, $sComment);
+    }
+
+    /** Keep the existing staging table when Base updates a source's configuration. */
+    protected function UpdateSynchroDataSource($aSourceDefinition, $sComment)
+    {
+        unset($aSourceDefinition['database_table_name']);
+        return parent::UpdateSynchroDataSource($aSourceDefinition, $sComment);
+    }
+
     /** Locate the neutral many-to-many link source definition. */
     public function GetSynchroDataSourceDefinitionFile(): string
     {

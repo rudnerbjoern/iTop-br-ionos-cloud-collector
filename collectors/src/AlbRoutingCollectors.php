@@ -183,7 +183,7 @@ namespace {
         private function resolveMemberHost(string $scope, int $cloud, string $ip, bool $private): int
         {
             [$vdc] = explode('/', $scope, 2);
-            NetworkIpSources::assertAlbHostScope($vdc, $ip);
+            NetworkIpSources::assertServiceHostScope($vdc, $ip);
             $host = NetworkIpSources::hostId($cloud, $ip, $private);
             if (!$private) {
                 return $host;

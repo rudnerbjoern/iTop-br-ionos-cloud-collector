@@ -76,7 +76,11 @@ function verifyClassicLoadBalancerImport(string $dir, string $vdc, int $org, boo
     $replica = one('SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id',
         ['class' => CLASSIC_MEMBERSHIP, 'id' => $link]);
     $source = MetaModel::GetObject('SynchroDataSource', $replica->Get('sync_source_id'));
-    $raw = $replica->LoadExtendedDataFromTable($source->GetDataTable());
+    $table = $source->GetDataTable();
+    verify(str_ends_with($table, 'synchro_data_clb_nic_' . substr(hash('sha256', $source->Get('name')), 0, 16))
+        && strlen($table . '_bi') <= 64 && !$source->CheckDBConsistency(true, false),
+        'Classic NIC membership must use a scoped staging table with valid native triggers.');
+    $raw = $replica->LoadExtendedDataFromTable($table);
     verify($raw['primary_key'] === $a['id'].'/'.NIC_A && $raw['load_balancer_id'] === $a['id']
         && $raw['logicalinterface_id'] === NIC_A && (int) $source->Get('full_load_periodicity') === $period,
         'Expected both provider UUIDs and the configured full-load interval on the native membership source.');

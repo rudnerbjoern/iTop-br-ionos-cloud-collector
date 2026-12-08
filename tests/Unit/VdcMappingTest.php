@@ -110,6 +110,20 @@ final class VdcMappingTest extends TestCase
         self::assertSame($supported, VdcSync::canSyncIpv6Links($lookup));
     }
 
+    /** The NFS writer uses the optional storage modules installed on the current target. */
+    public function testStorageModuleSelectsTheNfsAddressRepresentation(): void
+    {
+        $modules = [self::module(self::BASE), self::module(self::IONOS)];
+        foreach ([[], [self::module('br-cloud-datamodel-storage')], [
+            self::module('br-cloud-datamodel-storage'), self::module('br-cloud-datamodel-storage-bridge-for-teemip'),
+            self::module(self::BRIDGE),
+        ]] as $optional) {
+            $caps = VdcSync::targetCapabilities(self::moduleLookup(['code' => 0, 'objects' => [...$modules, ...$optional]]));
+            self::assertSame($optional !== [], $caps['storage']);
+            self::assertSame(count($optional) === 3, $caps['storageBridge']);
+        }
+    }
+
     /** @return iterable<string,array{array}> Incomplete, ambiguous or incompatible installation results. */
     public static function invalidModuleReplies(): iterable
     {

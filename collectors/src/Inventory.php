@@ -8,6 +8,7 @@ namespace BR\IonosCloud\Collector;
 
 use Closure;
 require_once __DIR__ . '/IpFacts.php';
+require_once __DIR__ . '/NfsInventory.php';
 require_once __DIR__ . '/MariaDbInventory.php';
 require_once __DIR__ . '/PostgreSqlInventory.php';
 require_once __DIR__ . '/MongoDbInventory.php';
@@ -56,6 +57,9 @@ final class Inventory
                                 $options['clusterGeneration'] = $engine::PRODUCTS[$product];
                             }
                         }
+                    }
+                    if ($product === 'nfs' && in_array($template, [NfsInventory::CLUSTERS, NfsInventory::SHARES], true)) {
+                        $options['nfsTemplate'] = $template;
                     }
                     // Each child instance uses its parent's actual path and provider ID.
                     $scopesToRead = [$template];
@@ -128,13 +132,16 @@ final class Inventory
                     throw new InventoryError('offset_mismatch');
                 }
                 $items = $data[$options['items'] ?? 'items'] ?? null;
-                // Cluster schemas can omit an empty items array. Require pagination evidence.
+                // Database and NFS list schemas may omit an empty items array. Require pagination evidence.
                 $generation = $options['clusterGeneration'] ?? null;
                 $links = $data['_links'] ?? null;
                 $terminalDatabasePage = $generation === 2 && is_array($links) && empty($links['next']);
-                if ($generation !== null && !array_key_exists('items', $data)
-                    && ($data['offset'] ?? null) === $offset && is_int($data['limit'] ?? null)
-                    && (($data['total'] ?? null) === $offset || $terminalDatabasePage)) {
+                $nfsCollection = isset($options['nfsTemplate']) && is_array($links)
+                    && ($data['type'] ?? null) === 'collection' && VmInventory::uuid($data['id'] ?? null) !== null
+                    && in_array($data['href'] ?? null, [$path, $base . $path], true);
+                if (!array_key_exists('items', $data) && ($data['offset'] ?? null) === $offset
+                    && is_int($data['limit'] ?? null) && $data['limit'] > 0
+                    && ($nfsCollection || $terminalDatabasePage || ($generation !== null && ($data['total'] ?? null) === $offset))) {
                     $items = [];
                 }
                 if (!is_array($items) || !array_is_list($items)) {
@@ -306,6 +313,10 @@ final class Inventory
         $properties = $item['properties'] ?? [];
         if (!is_array($properties)) {
             throw new InventoryError('invalid_properties');
+        }
+        if (isset($options['nfsTemplate'])) {
+            $metadata = $item['metadata'] ?? null;
+            return NfsInventory::project($id, $properties, is_array($metadata) ? $metadata : [], $options['nfsTemplate']);
         }
         if (isset($options['clusterMapper'])) {
             $metadata = $item['metadata'] ?? [];

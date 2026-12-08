@@ -21,12 +21,14 @@ final class VdcSync
         return $caps['ipam'] && $caps['ipv6'];
     }
 
-    /** @return array{ipam:bool,ipv6:bool} Optional capabilities on the current, validated target installation. */
+    /** @return array{ipam:bool,ipv6:bool,storage:bool,storageBridge:bool} Optional capabilities on the current, validated target installation. */
     public static function targetCapabilities(callable $get): array
     {
         $base = 'br-cloud-datamodel';
         $ionos = 'br-ionos-cloud-datamodel';
         $bridge = 'br-cloud-datamodel-bridge-for-teemip';
+        $storage = 'br-cloud-datamodel-storage';
+        $storageBridge = 'br-cloud-datamodel-storage-bridge-for-teemip';
         $ipv6 = 'teemip-ipv6-mgmt';
         $installs = self::modules($get, ['name' => 'datamodel'], 'installed', 1);
         $latest = reset($installs);
@@ -34,11 +36,11 @@ final class VdcSync
         if (!is_string($date) || !preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $date)) {
             throw new RuntimeException('Cannot identify the current iTop installation.');
         }
-        $query = "SELECT ModuleInstallation WHERE installed = '$date' AND name IN ('$base', '$ionos', '$bridge', '$ipv6')";
+        $query = "SELECT ModuleInstallation WHERE installed = '$date' AND name IN ('$base', '$ionos', '$bridge', '$ipv6', '$storage', '$storageBridge')";
         $names = [];
         foreach (self::modules($get, $query, 'name,version') as $object) {
             $name = $object['fields']['name'] ?? '';
-            if (!in_array($name, [$base, $ionos, $bridge, $ipv6], true) || isset($names[$name])) {
+            if (!in_array($name, [$base, $ionos, $bridge, $ipv6, $storage, $storageBridge], true) || isset($names[$name])) {
                 throw new RuntimeException('Ambiguous IONOS module installation records.');
             }
             $version = $object['fields']['version'] ?? '';
@@ -58,7 +60,8 @@ final class VdcSync
                 throw new RuntimeException("Required iTop module $required is missing.");
             }
         }
-        return ['ipam' => isset($names[$bridge]), 'ipv6' => isset($names[$ipv6])];
+        return ['ipam' => isset($names[$bridge]), 'ipv6' => isset($names[$ipv6]),
+            'storage' => isset($names[$storage]), 'storageBridge' => isset($names[$storageBridge])];
     }
 
     /**
