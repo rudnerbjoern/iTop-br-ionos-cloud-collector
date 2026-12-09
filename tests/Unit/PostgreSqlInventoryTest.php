@@ -46,6 +46,7 @@ final class PostgreSqlInventoryTest extends TestCase
                 'connection' => ['datacenterId' => '7d9debc3-ca55-4a2d-b23f-89f0203ba513',
                     'lanId' => '7', 'primaryInstanceAddress' => '192.0.2.72/24']];
             if ($id !== self::TWO) {
+                $properties['backup'] = ['location' => 'eu-central-2', 'retentionDays' => 14];
                 $properties['credentials'] = ['database' => 'erp', 'username' => 'exclude-user', 'password' => 'exclude-secret'];
             }
             return ['items' => [['id' => $id, 'properties' => $properties, 'metadata' => ['dnsName' => 'orders.example.org']]],
@@ -84,6 +85,9 @@ final class PostgreSqlInventoryTest extends TestCase
             [$regional['name'], $regional['engine'], $regional['location'], $regional['version'], $regional['instances'], $regional['dns_name']]);
         self::assertSame('192.0.2.72', $regional['connection']['address']);
         self::assertSame('de/fra', $services[self::THREE]['location']);
+        self::assertSame('eu-central-2', $regional['backup_location']);
+        self::assertSame(14, $regional['backup_retention_days']);
+        self::assertNull($services[self::TWO]['backup_retention_days']);
         self::assertSame([['id' => 'erp', 'name' => 'erp']], $regional['databases']);
         self::assertSame([], $services[self::TWO]['databases']);
         self::assertSame($regional['databases'], $services[self::THREE]['databases']);

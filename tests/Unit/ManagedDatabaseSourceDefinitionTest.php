@@ -72,7 +72,8 @@ final class ManagedDatabaseSourceDefinitionTest extends TestCase
             if ($ipam) {
                 self::assertSame('friendlyname', $fields['ipaddress_id']['reconciliation_attcode']);
             }
-            foreach (['status', 'cloud_lan_id', $ipam ? 'ipaddress_id' : 'address', 'dns_name', 'ionos_database_version', 'ionos_instance_count'] as $field) {
+            foreach (['status', 'cloud_lan_id', $ipam ? 'ipaddress_id' : 'address', 'dns_name', 'ionos_database_version', 'ionos_instance_count',
+                'backup_location', 'backup_retention_days', 'snapshot_hours_utc'] as $field) {
                 self::assertSame('master_locked', $fields[$field]['update_policy']);
                 self::assertSame('1', $fields[$field]['update']);
             }

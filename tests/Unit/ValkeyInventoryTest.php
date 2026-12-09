@@ -14,6 +14,7 @@ namespace BR\IonosCloud\Collector\Tests\Unit;
 use BR\IonosCloud\Collector\Inventory;
 use BR\IonosCloud\Collector\Run;
 use BR\IonosCloud\Collector\ValkeyInventory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../collectors/src/Run.php';
@@ -31,6 +32,39 @@ final class ValkeyInventoryTest extends TestCase
         self::assertSame(['/clusters'], array_keys($selected['dbaas/inmemorydb']['resources']));
         self::assertSame($products['dbaas/inmemorydb']['bases'], $selected['dbaas/inmemorydb']['bases']);
         self::assertArrayNotHasKey('dbaas/mongo', $selected);
+    }
+
+    /** @return array<string,array{array,?string,int}> Snapshot options, expected display and diagnostic count. */
+    public static function schedules(): array
+    {
+        return [
+            'omitted' => [[], null, 0],
+            'null' => [['snapshotHours' => null], null, 0],
+            'confirmed empty' => [['snapshotHours' => []], 'No hours scheduled', 0],
+            'unordered duplicates and midnight' => [['snapshotHours' => [23, 8, 0, 8]], '00:00, 08:00, 23:00', 0],
+            'outside UTC day' => [['snapshotHours' => [3, 24]], null, 1],
+            'malformed hour' => [['snapshotHours' => [3, 'discard-value']], null, 1],
+        ];
+    }
+
+    /** Format only confirmed schedules and keep the other valid backup settings even if an hour is invalid. */
+    #[DataProvider('schedules')]
+    public function testBackupConfiguration(array $options, ?string $expected, int $diagnostics): void
+    {
+        $row = ValkeyInventory::project('039ed501-dede-44a5-b76d-6d3e607bfa9f',
+            ['name' => 'Sessions', 'snapshot' => $options + ['location' => 'eu-central-2', 'retentionDays' => 30,
+                'irrelevant' => 'discard-value']], [], 2);
+        self::assertStringNotContainsString('discard-value', json_encode($row, JSON_THROW_ON_ERROR));
+        $report = ['scopes' => [['product' => 'dbaas/inmemorydb', 'base' => 'https://in-memory-db.es-vit.ionos.com/v2',
+            'template' => '/clusters', 'complete' => true, 'items' => [$row]]]];
+        $errors = [];
+        [$service] = ValkeyInventory::snapshot($report, static function (string $message) use (&$errors): void {
+            $errors[] = $message;
+        }, static fn (string $message) => self::fail($message));
+        self::assertSame('eu-central-2', $service['backup_location']);
+        self::assertSame(30, $service['backup_retention_days']);
+        self::assertSame($expected, $service['snapshot_hours_utc']);
+        self::assertCount($diagnostics, $errors);
     }
 
     /** The engine name differs from the endpoint prefix. Only the primary node supplies the service endpoint. */

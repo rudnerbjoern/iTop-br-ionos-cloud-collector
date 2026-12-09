@@ -37,6 +37,7 @@ final class MongoDbInventoryTest extends TestCase
             return ['items' => [['id' => $id,
                 'metadata' => ['connectionUri' => 'mongodb+srv://discard-user:discard-pass@cluster.example.org/discard-path?token=discard-query'],
                 'properties' => ['name' => 'Catalog', 'version' => '8.0', 'edition' => 'BUSINESS', 'instanceCount' => 1,
+                    'snapshot' => ['location' => 'eu-central-2', 'retentionDays' => 7, 'snapshotHours' => [3]],
                     'credentials' => ['database' => 'catalog', 'username' => 'discard-user', 'password' => 'discard-pass'],
                     'connection' => ['datacenterId' => 'dccf5c46-d897-4878-96f3-f3bed8ac7663', 'lanId' => '1',
                         'instanceAddresses' => ['2001:db8:1::19/64']]]]], '_links' => []];
@@ -46,6 +47,9 @@ final class MongoDbInventoryTest extends TestCase
         self::assertStringNotContainsString('discard-', json_encode($report, JSON_THROW_ON_ERROR));
         $fail = static fn (string $message) => self::fail($message);
         [$service] = MongoDbInventory::snapshot($report, $fail, $fail);
+        self::assertSame('eu-central-2', $service['backup_location']);
+        self::assertSame(7, $service['backup_retention_days']);
+        self::assertNull($service['snapshot_hours_utc']);
         self::assertSame([$id, 'MongoDB', 'de/fra', 1, 'cluster.example.org', '2001:db8:1::19', 'catalog'],
             [$service['provider_resource_id'], $service['engine'], $service['location'], $service['instances'],
                 $service['dns_name'], $service['connection']['address'], $service['databases'][0]['name']]);

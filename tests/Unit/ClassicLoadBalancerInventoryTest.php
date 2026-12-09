@@ -20,7 +20,7 @@ use RuntimeException;
 
 require_once __DIR__.'/../../collectors/src/Run.php';
 
-/** Test LB-1 through the deployed read plan and native source definitions. */
+/** Test classic load balancers through the deployed read plan and native source definitions. */
 final class ClassicLoadBalancerInventoryTest extends TestCase
 {
     private const CLOUD = '173f083f-4944-46da-a896-e7b9b1003f01';

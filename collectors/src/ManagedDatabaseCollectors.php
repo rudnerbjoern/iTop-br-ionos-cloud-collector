@@ -64,6 +64,9 @@ namespace BR\IonosCloud\Collector {
                     'org_id' => $org, 'provider_id' => $provider, 'engine' => $service['engine'], 'status' => 'production',
                     'dns_name' => $service['dns_name'] ?? null, 'location_id' => $service['location'], 'ionos_database_version' => $service['version'],
                     'ionos_instance_count' => $service['instances'],
+                    'backup_location' => $service['backup_location'] ?? null,
+                    'backup_retention_days' => $service['backup_retention_days'] ?? null,
+                    'snapshot_hours_utc' => $service['snapshot_hours_utc'] ?? null,
                     'cloud_lan_id' => $cloud === null ? null : $cloud . '/' . ($lan ?? ''),
                     $addressField => $host];
                 $rows['engines'][] = ['primary_key' => $id, 'system_id' => $id, 'org_id' => $org, 'name' => $service['engine'],
@@ -341,7 +344,8 @@ namespace BR\IonosCloud\Collector {
          */
         public function AttributeIsNullified($sAttCode): bool
         {
-            return in_array($sAttCode, ['dns_name', 'cloud_lan_id', 'address', 'ipaddress_id', 'ionos_database_version', 'ionos_instance_count'], true)
+            return in_array($sAttCode, ['dns_name', 'cloud_lan_id', 'address', 'ipaddress_id', 'ionos_database_version', 'ionos_instance_count',
+                'backup_location', 'backup_retention_days', 'snapshot_hours_utc'], true)
                 || parent::AttributeIsNullified($sAttCode);
         }
 

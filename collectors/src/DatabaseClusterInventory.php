@@ -27,6 +27,7 @@ abstract class DatabaseClusterInventory
 {
     public const CLUSTERS = '/clusters';
     protected const V2_MAX_INSTANCES = 5;
+    protected const V2_BACKUP_PROPERTY = 'backup';
     protected const V2_ADDRESS = 'primaryInstanceAddress';
     protected const API_HOST_PREFIX = null;
     protected const REPORTS_DATABASE_NAME = true;
@@ -59,6 +60,17 @@ abstract class DatabaseClusterInventory
             $attrs['instances'] = is_array($properties['instances'])
                 ? self::scalars($properties['instances'], ['count', 'ram', 'cores', 'storageSize'])
                 : false;
+        }
+        $backupProperty = static::V2_BACKUP_PROPERTY;
+        if ($v2 && isset($properties[$backupProperty])) {
+            $config = $properties[$backupProperty];
+            $settings = is_array($config) ? self::scalars($config, ['location', 'retentionDays']) : false;
+            if (static::ENGINE === 'Valkey' && is_array($config) && isset($config['snapshotHours'])) {
+                $hours = $config['snapshotHours'];
+                $settings['snapshotHours'] = is_array($hours) && array_is_list($hours) && array_filter($hours, 'is_int') === $hours
+                    ? $hours : false;
+            }
+            $attrs[$backupProperty] = $settings;
         }
         if ($v2 && is_string($metadata['dnsName'] ?? null)) {
             $attrs['dnsName'] = $metadata['dnsName'];
@@ -149,7 +161,7 @@ abstract class DatabaseClusterInventory
      * @param callable(string):void $reportWarning Report unavailable legacy endpoints covered by v2.
      * @param list<array>|null $lans Observed Compute LAN rows, when the LAN source is enabled.
      * @param callable(string):void|null $missingService Handles coverage gaps. Defaults to the error reporter.
-     * @return list<array{provider_resource_id:string,name:string,engine:string,location:string,version:?string,instances:?int,dns_name:?string,connection:?array{cloud_id:?string,lan_id:?string,address:?string},databases:list<array{id:string,name:string}>}> Validated service rows across the selected regions.
+     * @return list<array{provider_resource_id:string,name:string,engine:string,location:string,version:?string,instances:?int,dns_name:?string,backup_location:?string,backup_retention_days:?int,snapshot_hours_utc:?string,connection:?array{cloud_id:?string,lan_id:?string,address:?string},databases:list<array{id:string,name:string}>}> Validated service rows across the selected regions.
      * @throws \RuntimeException Required regional cluster coverage is missing or incomplete.
      */
     public static function snapshot(array $report, callable $reportError, callable $reportWarning, ?array $lans = null,
@@ -252,9 +264,51 @@ abstract class DatabaseClusterInventory
             $services[] = ['provider_resource_id' => $id, 'name' => $name, 'engine' => $engine,
                 'location' => $observation['location'], 'version' => $version, 'instances' => $instances, 'dns_name' => $dns,
                 'databases' => $database === null ? [] : [['id' => $database, 'name' => $database]],
-                'connection' => self::connection($id, $attributes, $v2, $reportError, $knownLans)];
+                'connection' => self::connection($id, $attributes, $v2, $reportError, $knownLans)]
+                + self::backupSettings($v2 ? ($attributes[static::V2_BACKUP_PROPERTY] ?? null) : null, $id, $reportError);
         }
         return $services;
+    }
+
+    /**
+     * Validate the cluster's backup settings independently of its deployment location.
+     *
+     * @param array|false|null $settings Projected settings, false for a malformed object, or null when omitted.
+     * @param string $id Cluster UUID used in diagnostics.
+     * @param callable(string):void $reportError Reports malformed fields while preserving their last values.
+     * @return array{backup_location:?string,backup_retention_days:?int,snapshot_hours_utc:?string} Values for native synchronization.
+     */
+    private static function backupSettings(array|false|null $settings, string $id, callable $reportError): array
+    {
+        $engine = static::ENGINE;
+        if ($settings === false) {
+            $reportError("Invalid backup configuration for $engine cluster $id.");
+        }
+        $location = $settings['location'] ?? null;
+        if ($location !== null && (!is_string($location) || $location === '' || $location !== trim($location)
+            || $location === '<NULL>' || mb_strlen($location) > 255 || preg_match('/[\x00-\x1f\x7f]/', $location))) {
+            $reportError("Invalid backup storage location for $engine cluster $id.");
+            $location = null;
+        }
+        $days = $settings['retentionDays'] ?? null;
+        if ($days !== null && (!is_int($days) || $days < 1 || $days > 365)) {
+            $reportError("Invalid backup retention for $engine cluster $id.");
+            $days = null;
+        }
+        $schedule = null;
+        $hours = $settings['snapshotHours'] ?? null;
+        if ($hours === []) {
+            $schedule = 'No hours scheduled';
+        } elseif ($hours !== null) {
+            if (!is_array($hours) || min($hours) < 0 || max($hours) > 23) {
+                $reportError("Invalid snapshot hours for $engine cluster $id.");
+            } else {
+                $hours = array_unique($hours);
+                sort($hours, SORT_NUMERIC);
+                $schedule = implode(', ', array_map(static fn (int $hour): string => sprintf('%02d:00', $hour), $hours));
+            }
+        }
+        return ['backup_location' => $location, 'backup_retention_days' => $days, 'snapshot_hours_utc' => $schedule];
     }
 
     /**
