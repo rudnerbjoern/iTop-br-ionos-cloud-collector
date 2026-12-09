@@ -442,6 +442,7 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
         '/datacenters/{datacenterId}/applicationloadbalancers/{applicationLoadBalancerId}/forwardingrules'=>['offset'=>false, 'depth'=>1, 'nextOffset'=>true],
         '/datacenters/{datacenterId}/networkloadbalancers'=>$listOptions + ['verifyEmbedded' => 'networkloadbalancers'],
         '/datacenters/{datacenterId}/networkloadbalancers/{networkLoadBalancerId}/forwardingrules'=>['offset'=>false, 'depth'=>1],
+        '/backupunits'=>['offset'=>false, 'depth'=>1],
         '/pccs'=>['offset'=>false, 'depth'=>1], '/ipblocks'=>$listOptions, '/images'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/loadbalancers'=>$listOptions,
         '/datacenters/{datacenterId}/loadbalancers/{loadbalancerId}/balancednics'=>['offset'=>false, 'depth'=>1, 'nextOffset'=>true],
@@ -553,6 +554,7 @@ try {
     setEndpoint($directory, "/datacenters/$uuid/networkloadbalancers", []);
     setEndpoint($directory, "/datacenters/".SECOND_VDC."/networkloadbalancers", []);
     setEndpoint($directory, '/pccs', []);
+    setEndpoint($directory, '/backupunits', []);
     setEndpoint($directory, '/targetgroups', []);
     setEndpoint($directory, '/ipblocks', []);
     setEndpoint($directory, '/images', []);

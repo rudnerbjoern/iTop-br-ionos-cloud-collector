@@ -33,14 +33,46 @@ final class VolumeInventory
     public const ATTACHMENTS = '/datacenters/{datacenterId}/servers/{serverId}/volumes';
 
     /**
+     * Prepare the complete contract inventory for the native backup unit lifecycle.
+     *
+     * @param array $report Shared compute snapshot containing the contract unit list.
+     * @param int $org Customer organization assigned to the units.
+     * @return array<string,array> Native rows indexed by canonical unit UUID for volume reconciliation.
+     * @throws RuntimeException If coverage, identities or reported attributes cannot be verified.
+     */
+    public static function backupUnits(array $report, int $org): array
+    {
+        $path = '/backupunits';
+        $items = SourceInventory::collections($report, $path, [$path => true], 'backup unit')[$path];
+        $units = [];
+        foreach ($items as $item) {
+            $id = VmInventory::uuid($item['id'] ?? null);
+            if ($id === null || isset($units[$id])) {
+                throw new RuntimeException("Invalid or repeated IONOS backup unit UUID at $path.");
+            }
+            $attrs = $item['attributes'];
+            $name = self::text($attrs['name'] ?? null, $id);
+            if ($name === null) {
+                throw new RuntimeException("Missing name for IONOS backup unit $id.");
+            }
+            $email = self::text($attrs['email'] ?? null, $id);
+            $units[$id] = ['primary_key' => $id, 'provider_resource_id' => $id, 'org_id' => $org,
+                'name' => $name, 'email' => $email, 'status' => 'production'];
+        }
+        return $units;
+    }
+
+    /**
      * Return the attached and detached volumes of every observed virtual datacenter.
      *
      * @param array $report Compute inventory with the VDC volume lists.
      * @param list<array> $vdcs Owning Cloud rows with provider UUID and organization ID.
+     * @param array<string,array>|null $backupUnits Verified units indexed by UUID, or null if unavailable or disabled.
+     * @param callable(string):void|null $warn Reports an invalid or unknown provisioning assignment.
      * @return list<array> One native CI row per volume, including detached volumes.
      * @throws RuntimeException If coverage is incomplete or a disk identity or reported property is invalid.
      */
-    public static function volumes(array $report, array $vdcs): array
+    public static function volumes(array $report, array $vdcs, ?array $backupUnits = null, ?callable $warn = null): array
     {
         $paths = [];
         foreach ($vdcs as $vdc) {
@@ -60,7 +92,18 @@ final class VolumeInventory
                 if ($size !== null && ((!is_int($size) && !is_float($size)) || !is_finite((float) $size) || $size <= 0)) {
                     throw new RuntimeException("Invalid capacity for IONOS volume $id at $path.");
                 }
-                $rows[$id] = ['primary_key' => $id, 'provider_resource_id' => $id,
+                $assignment = null;
+                $reported = $properties['backupunitId'] ?? null;
+                if ($backupUnits !== null && $reported !== null && $reported !== '') {
+                    $unitId = VmInventory::uuid($reported);
+                    if ($unitId !== null && isset($backupUnits[$unitId])) {
+                        $assignment = $unitId;
+                    } elseif ($warn !== null) {
+                        $warn($unitId === null ? "Invalid backup unit UUID for IONOS volume $id."
+                            : "Unknown backup unit $unitId for IONOS volume $id.");
+                    }
+                }
+                $rows[$id] = ['primary_key' => $id, 'provider_resource_id' => $id, 'backup_unit_id' => $assignment,
                     'cloud_id' => strtolower($cloud['provider_resource_id']), 'org_id' => $cloud['org_id'],
                     'name' => $name, 'capacity_gb' => $size === null ? null : (string) $size,
                     'storage_class' => self::text($properties['type'] ?? null, $id), 'status' => 'production'];
@@ -111,8 +154,8 @@ final class VolumeInventory
     /**
      * Treat absent provider text as unknown and reject invalid native attribute values.
      *
-     * @param mixed $value Observed volume name or storage class.
-     * @param string $id Volume UUID to include in a validation error.
+     * @param mixed $value Observed unit name, email, volume name or storage class.
+     * @param string $id Storage resource UUID to include in a validation error.
      * @return string|null Original valid text, or null for an omitted or empty value.
      * @throws RuntimeException If a reported value cannot be represented in a native text field.
      */
@@ -123,7 +166,7 @@ final class VolumeInventory
         }
         if (!is_string($value) || trim($value) !== $value || $value === '<NULL>' || mb_strlen($value) > 255
             || preg_match('/[\x00-\x1f\x7f]/', $value)) {
-            throw new RuntimeException("Invalid text property for IONOS volume $id.");
+            throw new RuntimeException("Invalid text property for IONOS storage resource $id.");
         }
         return $value;
     }

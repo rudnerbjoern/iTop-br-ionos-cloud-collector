@@ -86,6 +86,7 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosMariaDbSchemaCollector' => \BRIonosMariaDbSchemaCollector::class,
             'BRIonosVdcCollector' => VdcCollector::class,
             'BRIonosReservedIpv4StatusCollector' => \BRIonosReservedIpv4StatusCollector::class,
+            'BRIonosBackupUnitCollector' => \BRIonosBackupUnitCollector::class,
             'BRIonosPrivateCrossConnectCollector' => \BRIonosPrivateCrossConnectCollector::class,
             'BRIonosLanCollector' => LanCollector::class,
             'BRIonosLanIpv4SubnetCollector' => \BRIonosLanIpv4SubnetCollector::class,
@@ -152,6 +153,7 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosMariaDbSchemaCollector' => ['BRIonosMariaDbServerCollector'],
             'BRIonosVdcCollector' => [],
             'BRIonosReservedIpv4StatusCollector' => ['BRIonosNatIpv4Collector'],
+            'BRIonosBackupUnitCollector' => [],
             'BRIonosPrivateCrossConnectCollector' => [],
             'BRIonosLanCollector' => ['BRIonosVdcCollector'],
             'BRIonosLanIpv4SubnetCollector' => ['BRIonosLanCollector'],
@@ -307,6 +309,10 @@ final class IonosCollectionPlan extends CollectionPlan
                 || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6BlockCollector', 'BRIonosVdcIpv6AllocationCollector', 'BRIonosNicIpv6LinkCollector'], true)
                     && !(self::$useIpam && self::$useIpv6))) {
                 continue;
+            }
+            // Volume updates are independent, but reported unit UUIDs require the unit source to run first.
+            if ($name === 'BRIonosBackupUnitCollector' && isset($registered['BRIonosBlockVolumeCollector'])) {
+                throw new RuntimeException("Schedule $name before the block volume collector.");
             }
             // Hosts can still synchronize if subnet placement fails, but subnet placement must run first.
             if ($name === 'BRIonosLanIpv4SubnetCollector' && isset($registered['BRIonosNatIpv4Collector'])) {

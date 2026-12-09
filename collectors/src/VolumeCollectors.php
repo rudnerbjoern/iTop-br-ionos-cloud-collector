@@ -12,10 +12,69 @@ declare(strict_types=1);
 namespace {
     use BR\IonosCloud\Collector\CloudChildCollector;
     use BR\IonosCloud\Collector\InventorySyncCollector;
+    use BR\IonosCloud\Collector\SourceFailures;
     use BR\IonosCloud\Collector\VmInventory;
 
     require_once __DIR__ . '/CloudChildCollector.php';
     require_once __DIR__ . '/VolumeInventory.php';
+
+    /**
+     * Synchronize contract-level backup units independently of virtual datacenters.
+     *
+     * Responsibilities:
+     *  - Stage provider-owned unit attributes and apply the native full-load lifecycle.
+     *
+     * Notes:
+     *  - Unit identity survives renames, disuse and later reappearance.
+     */
+    final class BRIonosBackupUnitCollector extends InventorySyncCollector
+    {
+        protected const COMPLETE_FULL_LOAD = true;
+
+        /**
+         * Bind the contract inventory or an empty configuration-only context.
+         *
+         * @param list<array> $rows Verified unit rows from the shared compute snapshot.
+         * @param string $sourceName Scoped native synchronization source name.
+         * @return void
+         */
+        public static function setContext(array $rows, string $sourceName): void
+        {
+            parent::setSnapshot($rows, $sourceName);
+        }
+
+        /**
+         * Identify each backup unit independently of its email address and volume assignments.
+         *
+         * @param array $row Native source row containing its IONOS UUID.
+         * @return string|null Canonical UUID, or null for an invalid identity.
+         */
+        protected function replicaKey(array $row): ?string
+        {
+            return VmInventory::uuid($row['provider_resource_id']);
+        }
+
+        /**
+         * Preserve the registered address when the API omits it.
+         *
+         * @param string $sAttCode Native source attribute.
+         * @return bool Whether a missing value must be staged as SQL NULL.
+         */
+        public function AttributeIsNullified($sAttCode): bool
+        {
+            return $sAttCode === 'email' || parent::AttributeIsNullified($sAttCode);
+        }
+
+        /**
+         * Locate the backup unit source shared by both installation profiles.
+         *
+         * @return string Absolute path to the native source definition.
+         */
+        public function GetSynchroDataSourceDefinitionFile(): string
+        {
+            return dirname(__DIR__) . '/json/BackupUnitCollector.json';
+        }
+    }
 
     /**
      * Native lifecycle source for block volume CIs.
@@ -30,6 +89,9 @@ namespace {
     {
         protected const COMPLETE_FULL_LOAD = true;
 
+        /** @var int Column holding the optional backup unit reference in this CSV chunk. */
+        private int $unitColumn;
+
         /**
          * Identify an individual disk independently of its attachment.
          *
@@ -42,14 +104,36 @@ namespace {
         }
 
         /**
-         * An unreported numeric size stays unknown on creation and preserves a previously observed capacity.
+         * Preserve measurements and provisioning assignments for which the provider supplies no evidence.
          *
          * @param string $sAttCode Native block volume attribute code being staged.
-         * @return bool True for the capacity_gb field or any attribute nullified by the Base.
+         * @return bool Whether a missing value must be staged as SQL NULL.
          */
         public function AttributeIsNullified($sAttCode): bool
         {
-            return $sAttCode === 'capacity_gb' || parent::AttributeIsNullified($sAttCode);
+            return in_array($sAttCode, ['capacity_gb', 'backup_unit_id'], true) || parent::AttributeIsNullified($sAttCode);
+        }
+
+        /**
+         * Withhold provisioning references if the preceding unit source failed on the target.
+         *
+         * @param array $aLineData Raw CSV cells passed by the native Base.
+         * @param int $iLineIndex Zero for the header of each chunk.
+         * @return void
+         * @throws \RuntimeException If the parent Cloud or the expected CSV columns cannot be resolved.
+         */
+        protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
+        {
+            parent::ProcessLineBeforeSynchro($aLineData, $iLineIndex);
+            if ($iLineIndex === 0) {
+                $column = array_search('backup_unit_id', $aLineData, true);
+                if ($column === false) {
+                    throw new \RuntimeException('The volume import is missing its backup unit column.');
+                }
+                $this->unitColumn = $column;
+            } elseif (SourceFailures::isBlocked(BRIonosBackupUnitCollector::class)) {
+                $aLineData[$this->unitColumn] = NULL_VALUE;
+            }
         }
 
         /**

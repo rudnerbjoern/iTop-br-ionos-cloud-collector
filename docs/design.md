@@ -30,7 +30,9 @@ With the bridge and IPv6 Management, the VDC block source runs at rank 0.
 Clouds, Private Cross Connects and LANs run at ranks 1–3, followed by optional VDC allocation links
 (4), OS families (5), OS versions (6), VMs (7) and NICs (8). The bridge imports LAN IPv4 subnets at 9,
 shared TeemIP hosts at 10–11 and native NIC address links at 12–13.
-Block volumes (14) and VM attachments (15) use the same inventory in both profiles. With TeemIP, the IPv4 (16) and optional IPv6 (17) sources synchronize [LAN subnet memberships](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#lan-ip-subnet-membership) from the LAN observations.
+Contract backup units (14) precede block volumes so the native volume source can reconcile the provisioning reference by UUID. [Backup unit model and failure handling](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-backup-unit)
+
+Block volumes (15) and VM attachments (35) use the same inventory in both profiles. With TeemIP, the IPv4 (16) and optional IPv6 (17) sources synchronize [LAN subnet memberships](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#lan-ip-subnet-membership) from the LAN observations.
 The [boot image decision](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-boot-image-os) describes field ownership and lookup order.
 NAT runs at 18–22, network load balancers at 23–25, and VPN gateways and
 their relationships at 26–30. With TeemIP, the shared IPv4 source also imports public reservation members, and the final IPv4 status source runs at 32 after the enabled link sources. [Collector entry point](../collectors/main.php) · [Inventory selection](../collectors/src/Run.php)

@@ -224,6 +224,8 @@ if ($capabilities['ipam']) {
 $familyEnabled = ($enabled['BRIonosOSFamilyCollector'] ?? 'no') === 'yes';
 $versionEnabled = ($enabled['BRIonosOSVersionCollector'] ?? 'no') === 'yes';
 $reservationsEnabled = $capabilities['ipam'] && ($enabled['BRIonosReservedIpv4StatusCollector'] ?? 'no') === 'yes';
+$backupUnitsEnabled = ($enabled['BRIonosBackupUnitCollector'] ?? 'no') === 'yes';
+$backupUnits = null;
 $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $nfsEnabled = IonosCollectionPlan::$useNfs && ($enabled['BRIonosNfsClusterCollector'] ?? 'no') === 'yes';
@@ -305,7 +307,19 @@ if (!$configureOnly) {
         includeNlbRules: $nlbRulesEnabled, includeClassicBalancers: $classicEnabled, includeClassicMemberships: $classicMembersEnabled,
         includeAlbs: $albEnabled, includeAlbRules: $albRulesEnabled, includeTargetGroups: $groupsEnabled,
         includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled, vpnConnectionProtocols: array_keys($vpnConnectionSources),
-        securitySources: array_keys($securitySources));
+        securitySources: array_keys($securitySources), includeBackupUnits: $backupUnitsEnabled);
+    if ($backupUnitsEnabled) {
+        $backupUnits = SourceInventory::prepare(
+            \BRIonosBackupUnitCollector::class,
+            /**
+             * Prepare current contract units for native lifecycle and provisioning references.
+             *
+             * @return array<string,array> Unit rows indexed by provider UUID.
+             * @throws RuntimeException If the unit list is incomplete or invalid.
+             */
+            static fn () => VolumeInventory::backupUnits($report, $org)
+        );
+    }
     if ($plan->hasCrossConnects) {
         $crossConnects = SourceInventory::prepare(
             \BRIonosPrivateCrossConnectCollector::class,
@@ -394,7 +408,7 @@ if (!$configureOnly) {
              * @throws RuntimeException If volume coverage or identity fails validation.
              */
             static fn () =>
-                VolumeInventory::volumes($report, $vdcs)
+                VolumeInventory::volumes($report, $vdcs, $backupUnits, $reportWarning)
         ) ?? [];
     }
     if ($attachmentsEnabled) {
@@ -637,6 +651,7 @@ if ($lanLinksEnabled) {
         $linkSource::setContext($linkLans, $links, $sourceScope);
     }
 }
+\BRIonosBackupUnitCollector::setContext(array_values($backupUnits ?? []), "IONOS backup units - $sourceScope");
 \BRIonosBlockVolumeCollector::setContext($volumes, "IONOS block volumes - $sourceScope", $resolveCloud);
 \BRIonosVolumeAttachmentCollector::setContext($attachments, "IONOS volume attachments - $sourceScope", null);
 SourceInventory::prepare(

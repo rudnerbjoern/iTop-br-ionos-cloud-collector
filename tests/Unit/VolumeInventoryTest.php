@@ -69,6 +69,58 @@ final class VolumeInventoryTest extends TestCase
         return (new Inventory($get, 1))->collect($plan);
     }
 
+    /** A single allowlisted contract read supplies unit CIs and the external provisioning key. */
+    public function testBackupUnitProjectionAndVolumeAssignments(): void
+    {
+        $base = '/datacenters/' . self::CLOUD;
+        $calls = [];
+        $data = [
+            '/datacenters' => [['id' => self::CLOUD]],
+            '/backupunits' => [
+                ['id' => self::A, 'properties' => ['name' => 'Primary', 'email' => 'ops@example.org',
+                    'password' => 'excluded fixture value', 'state' => 'BUSY'], 'metadata' => ['state' => 'AVAILABLE']],
+                ['id' => self::B, 'properties' => ['name' => 'Unused']],
+            ],
+            "$base/volumes" => [
+                ['id' => self::DISK, 'properties' => ['backupunitId' => strtoupper(self::A)]],
+                ['id' => self::DETACHED, 'properties' => ['backupunitId' => self::CLOUD, 'size' => 100]],
+            ],
+        ];
+        $get = static function ($origin, $path) use (&$calls, $data): array {
+            $calls[] = $path;
+            return ['items' => $data[$path], 'totalCount' => count($data[$path])];
+        };
+        $plan = Run::syncProducts(Run::selectedProducts(['ionos_products' => 'compute']), false,
+            includeVolumes: true, includeBackupUnits: true);
+        $routes = ['/datacenters', '/backupunits', VmBootImages::VOLUMES];
+        $plan['compute']['resources'] = array_intersect_key($plan['compute']['resources'], array_flip($routes));
+        $report = (new Inventory($get, 100))->collect($plan);
+        self::assertEqualsCanonicalizing(['/backupunits', '/datacenters', "$base/volumes"], $calls);
+        self::assertStringNotContainsString('excluded fixture value', json_encode($report, JSON_THROW_ON_ERROR));
+        $units = VolumeInventory::backupUnits($report, 17);
+        self::assertSame(['primary_key' => self::A, 'provider_resource_id' => self::A, 'org_id' => 17,
+            'name' => 'Primary', 'email' => 'ops@example.org', 'status' => 'production'], $units[self::A]);
+        self::assertNull($units[self::B]['email']);
+        $warnings = [];
+        $volumes = VolumeInventory::volumes($report, self::VDCS, $units,
+            static function ($warning) use (&$warnings): void { $warnings[] = $warning; });
+        self::assertSame([self::A, null], array_column($volumes, 'backup_unit_id'));
+        self::assertSame('100', $volumes[1]['capacity_gb']);
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString(self::DETACHED, $warnings[0]);
+        self::assertStringContainsString(self::CLOUD, $warnings[0]);
+        self::assertSame([null, null], array_column(VolumeInventory::volumes($report, self::VDCS), 'backup_unit_id'));
+    }
+
+    /** Incomplete coverage cannot masquerade as an authoritative empty unit inventory. */
+    public function testIncompleteBackupUnitsCannotRetireCis(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Incomplete IONOS backup unit inventory at /backupunits');
+        VolumeInventory::backupUnits(['scopes' => [['product' => 'compute', 'template' => '/backupunits',
+            'path' => '/backupunits', 'complete' => false, 'status' => 'forbidden', 'items' => []]]], 17);
+    }
+
     /** Boot detection consumes the same VDC listing while detached disks have no fabricated link or storage class. */
     public function testBothPhasesUseOneInventoryWithAndWithoutOsDetection(): void
     {
@@ -148,6 +200,17 @@ final class VolumeInventoryTest extends TestCase
         $json = dirname(__DIR__, 2) . '/collectors/json/';
         $volume = json_decode(file_get_contents($json . 'BlockVolumeCollector.json'), true, flags: JSON_THROW_ON_ERROR);
         $link = json_decode(file_get_contents($json . 'VolumeAttachmentCollector.json'), true, flags: JSON_THROW_ON_ERROR);
+        $unit = json_decode(file_get_contents($json . 'BackupUnitCollector.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('CloudBackupUnit', $unit['scope_class']);
+        self::assertSame(['update', 'status:obsolete', '$full_load_interval$'],
+            [$unit['delete_policy'], $unit['delete_policy_update'], $unit['full_load_periodicity']]);
+        $unitAttributes = array_column($unit['attribute_list'], null, 'attcode');
+        self::assertSame(['provider_resource_id', 'name', 'org_id', 'status', 'email'], array_keys($unitAttributes));
+        self::assertSame(['master_locked'], array_values(array_unique(array_column($unitAttributes, 'update_policy'))));
+        self::assertSame('1', $unitAttributes['provider_resource_id']['reconcile']);
+        $assignment = array_column($volume['attribute_list'], null, 'attcode')['backup_unit_id'];
+        self::assertSame('provider_resource_id', $assignment['reconciliation_attcode']);
+        self::assertSame('master_locked', $assignment['update_policy']);
         self::assertSame('update', $volume['delete_policy']);
         self::assertSame('status:obsolete', $volume['delete_policy_update']);
         self::assertSame('master_locked', array_column($volume['attribute_list'], 'update_policy', 'attcode')['provider_resource_id']);

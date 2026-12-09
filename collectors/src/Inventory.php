@@ -487,6 +487,18 @@ final class Inventory
             }
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => IpFacts::fromAttributes($attrs)];
         }
+        if ($path === '/backupunits') {
+            $attrs = [];
+            foreach (['name', 'email'] as $field) {
+                if (isset($properties[$field])) {
+                    if (!is_string($properties[$field])) {
+                        throw new InventoryError('invalid_backup_unit_property');
+                    }
+                    $attrs[$field] = $properties[$field];
+                }
+            }
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
+        }
         if ($path === '/pccs') {
             $attrs = array_intersect_key($properties, ['name' => true, 'description' => true]);
             foreach ($attrs as $field => $value) {
@@ -634,6 +646,9 @@ final class Inventory
             }
         }
         if ($isVolume) {
+            if (isset($properties['backupunitId'])) {
+                $attrs['backupunitId'] = is_string($properties['backupunitId']) ? $properties['backupunitId'] : false;
+            }
             // Keep malformed present values distinguishable from omitted provider measurements.
             foreach (['name', 'size', 'type'] as $field) {
                 if (isset($properties[$field]) && !is_scalar($properties[$field])) {

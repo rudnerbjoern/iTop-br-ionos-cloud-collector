@@ -119,6 +119,7 @@ final class Run
      * @param bool $includeNfsShares Read the share lists of those clusters.
      * @param list<string> $vpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
      * @param list<string> $securitySources Enabled security group, membership and firewall rule sources.
+     * @param bool $includeBackupUnits Read contract-wide units for volume provisioning assignments.
      * @return array<string,mixed> Snapshot including selection and completeness evidence.
      * @throws InventoryError If product selection, timeout, credentials or collection configuration are invalid.
      * @throws \JsonException If the packaged resource catalog cannot be decoded.
@@ -148,13 +149,14 @@ final class Run
         bool $includeNfsShares = false,
         array $vpnConnectionProtocols = [],
         array $securitySources = [],
+        bool $includeBackupUnits = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
             $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
                 $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects, $includeNlbRules,
                 $includeClassicBalancers, $includeClassicMemberships, $includeAlbs, $includeAlbRules, $includeTargetGroups,
-                $includeNfs, $includeNfsShares, $vpnConnectionProtocols, $securitySources);
+                $includeNfs, $includeNfsShares, $vpnConnectionProtocols, $securitySources, $includeBackupUnits);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -208,6 +210,7 @@ final class Run
      * @param bool $includeNfsShares Read the share lists of those clusters.
      * @param list<string> $vpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
      * @param list<string> $securitySources Enabled security group, membership and firewall rule sources.
+     * @param bool $includeBackupUnits Read contract-wide units for volume provisioning assignments.
      * @return array<string,array> Product plans narrowed to the requested sources and their prerequisites.
      * @throws InventoryError If the compute selection lacks a required route or has other than one API base.
      */
@@ -218,7 +221,7 @@ final class Run
         bool $includeClassicBalancers = false, bool $includeClassicMemberships = false,
         bool $includeAlbs = false, bool $includeAlbRules = false, bool $includeTargetGroups = false,
         bool $includeNfs = false, bool $includeNfsShares = false, array $vpnConnectionProtocols = [],
-        array $securitySources = []): array
+        array $securitySources = [], bool $includeBackupUnits = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
@@ -246,6 +249,9 @@ final class Run
         }
         if ($includeClassicMemberships) {
             $paths[] = ClassicLoadBalancerInventory::MEMBERSHIPS;
+        }
+        if ($includeBackupUnits) {
+            $paths[] = '/backupunits';
         }
         if ($includeCrossConnects) {
             $paths[] = '/pccs';

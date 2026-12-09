@@ -48,6 +48,93 @@ function verifyVolumeReadPlan(string $dir, string $path, bool $os): void
     verify(in_array('/images 0', $lines, true) === $os, 'Image catalog requests differ from the OS source selection.');
 }
 
+/** Exercise contract-wide backup units and their optional assignment on existing block volumes. */
+function verifyBackupUnitImport(string $dir, string $volumes, array $disk, array $detached, int $cloud, int $interval): void
+{
+    $units = [
+        ['id' => '5ac1b280-6c8c-4368-bbb8-243c667261cf', 'type' => 'backupunit',
+            'properties' => ['name' => 'Primary backup unit', 'email' => 'backups@example.org']],
+        ['id' => '9b224310-5649-4018-a8bc-12982d11eaeb', 'type' => 'backupunit',
+            'properties' => ['name' => 'Empty backup unit']],
+    ];
+    $unassigned = ['id' => 'd0089ce9-fdc6-4874-bf76-5abc1b413e52', 'type' => 'volume',
+        'properties' => ['name' => 'Unassigned disk', 'type' => 'HDD', 'size' => 80]];
+    $disk['properties']['backupunitId'] = $units[0]['id'];
+    $detached['properties']['backupunitId'] = $units[0]['id'];
+    setEndpoint($dir, $volumes, [$disk, $detached, $unassigned]);
+    setEndpoint($dir, '/backupunits', $units);
+    $log = "$dir/volume-requests";
+    file_put_contents($log, '');
+    runCollector($dir, true);
+    $observed = array_filter(file($log, FILE_IGNORE_NEW_LINES), static fn (string $line): bool => str_starts_with($line, '/backupunits '));
+    verify(array_values($observed) === ['/backupunits 0'], 'Expected one contract-wide backup unit read for both VDCs.');
+
+    $org = (int) MetaModel::GetObject('Cloud', $cloud)->Get('org_id');
+    $unitQuery = 'SELECT CloudBackupUnit WHERE provider_resource_id = :uuid AND org_id = :org';
+    $volumeQuery = 'SELECT CloudBlockVolume WHERE provider_resource_id = :uuid AND cloud_id = :cloud';
+    $first = one($unitQuery, ['uuid' => $units[0]['id'], 'org' => $org]);
+    $empty = one($unitQuery, ['uuid' => $units[1]['id'], 'org' => $org]);
+    $firstId = (int) $first->GetKey();
+    $emptyId = (int) $empty->GetKey();
+    verify($first->Get('name') === 'Primary backup unit' && $first->Get('email') === 'backups@example.org'
+        && $first->Get('status') === 'production' && (string) $empty->Get('email') === ''
+        && $empty->Get('status') === 'production', 'Unexpected backup unit identity, email or lifecycle state.');
+    $ids = [];
+    foreach ([$disk, $detached, $unassigned] as $volume) {
+        $instance = one($volumeQuery, ['uuid' => $volume['id'], 'cloud' => $cloud]);
+        $ids[] = (int) $instance->GetKey();
+        verify((int) $instance->Get('backup_unit_id') === ($volume === $unassigned ? 0 : $firstId),
+            'Incorrect backup unit for '.$volume['id']);
+    }
+    $assigned = [$ids[0], $ids[1]];
+    sort($assigned, SORT_NUMERIC);
+    runCollector($dir, true);
+    verify((int) one($unitQuery, ['uuid' => $units[0]['id'], 'org' => $org])->GetKey() === $firstId
+        && (int) one($unitQuery, ['uuid' => $units[1]['id'], 'org' => $org])->GetKey() === $emptyId
+        && (int) one($volumeQuery, ['uuid' => $unassigned['id'], 'cloud' => $cloud])->GetKey() === $ids[2]
+        && volumeReferences('CloudBackupUnit', $firstId, 'volumes_list', 'id') === $assigned
+        && volumeReferences('CloudBackupUnit', $emptyId, 'volumes_list', 'id') === [],
+        'Replaying the inventory must retain both units and their volume lists.');
+
+    $unknown = 'a98223f9-c134-41af-a519-1cde1299eb98';
+    $disk['properties']['backupunitId'] = $unknown;
+    unset($detached['properties']['backupunitId']);
+    $disk['properties']['size'] = 51;
+    setEndpoint($dir, $volumes, [$disk, $detached, $unassigned]);
+    $output = runCollector($dir, true);
+    verify(str_contains($output, $unknown) && str_contains($output, $disk['id'])
+        && volumeReferences('CloudBackupUnit', $firstId, 'volumes_list', 'id') === $assigned
+        && (float) MetaModel::GetObject('CloudBlockVolume', $ids[0])->Get('capacity_gb') === 51.0,
+        'Unknown and absent unit UUIDs must preserve assignments while unrelated volume fields update.');
+
+    expireFixtureReplica('CloudBackupUnit', $firstId, $interval);
+    $disk['properties']['size'] = 53;
+    $disk['properties']['backupunitId'] = $units[1]['id'];
+    setEndpoint($dir, $volumes, [$disk, $detached, $unassigned]);
+    setEndpoint($dir, '/backupunits', [], 403);
+    $output = runCollector($dir, false);
+    verify(str_contains($output, 'BRIonosBackupUnitCollector')
+        && MetaModel::GetObject('CloudBackupUnit', $firstId)->Get('status') === 'production'
+        && volumeReferences('CloudBackupUnit', $firstId, 'volumes_list', 'id') === $assigned
+        && (float) MetaModel::GetObject('CloudBlockVolume', $ids[0])->Get('capacity_gb') === 53.0,
+        'A failed backup unit read must preserve even expired units and keep the volume import running.');
+
+    setEndpoint($dir, '/backupunits', []);
+    runCollector($dir, true);
+    verify(MetaModel::GetObject('CloudBackupUnit', $firstId)->Get('status') === 'obsolete'
+        && volumeReferences('CloudBackupUnit', $firstId, 'volumes_list', 'id') === $assigned,
+        'Complete absence must retire an expired unit while retaining its volume assignments.');
+    $disk['properties']['backupunitId'] = $units[0]['id'];
+    setEndpoint($dir, $volumes, [$disk, $detached, $unassigned]);
+    setEndpoint($dir, '/backupunits', $units);
+    runCollector($dir, true);
+    $restored = one($unitQuery, ['uuid' => $units[0]['id'], 'org' => $org]);
+    verify((int) $restored->GetKey() === $firstId && $restored->Get('status') === 'production'
+        && volumeReferences('CloudBackupUnit', $firstId, 'volumes_list', 'id') === $assigned,
+        'Reappearance must reactivate the same unit and preserve its assignments.');
+    echo "Backup unit and volume assignment acceptance passed.\n";
+}
+
 /** Exercise stable replicas, moves, incomplete pages, conflicting claims and the CI lifecycle. */
 function verifyVolumeImport(string $dir, string $vdc, int $cloud): void
 {
@@ -72,6 +159,7 @@ function verifyVolumeImport(string $dir, string $vdc, int $cloud): void
         $sequence = $config->addChild('collectors_launch_sequence');
         $sequence->addAttribute('type', 'array');
         $osEntries = [];
+        $backupEntry = null;
         foreach (simplexml_load_file("$dir/collectors/params.distrib.xml")->collectors_launch_sequence->collector as $definition) {
             $name = (string) $definition->name;
             $entry = $sequence->addChild('collector');
@@ -79,6 +167,9 @@ function verifyVolumeImport(string $dir, string $vdc, int $cloud): void
             $entry->addChild('rank', (string) $definition->rank);
             $entry->addChild('enable', in_array($name, ['BRIonosVdcCollector', 'BRIonosVmCollector',
                 'BRIonosBlockVolumeCollector', 'BRIonosVolumeAttachmentCollector'], true) ? 'yes' : 'no');
+            if ($name === 'BRIonosBackupUnitCollector') {
+                $backupEntry = $entry;
+            }
             if (in_array($name, ['BRIonosOSFamilyCollector', 'BRIonosOSVersionCollector'], true)) {
                 $osEntries[] = $entry;
             }
@@ -221,6 +312,11 @@ function verifyVolumeImport(string $dir, string $vdc, int $cloud): void
             && MetaModel::GetObject('CloudBlockVolume', $currentId)->Get('status') === 'production',
             'At zero interval the next complete empty assignment must remove its native link immediately.');
         echo "Block volume and VM attachment acceptance passed.\n";
+        verify($backupEntry !== null, 'The launch sequence must contain the backup unit source.');
+        $backupEntry->enable = 'yes';
+        $config->json_placeholders->full_load_interval = (string) $interval;
+        $config->asXML($settings);
+        verifyBackupUnitImport($dir, $volumes, $disk, $detached, $cloud, $interval);
     } finally {
         file_put_contents($settings, $savedConfig);
         file_put_contents("$dir/pages.json", $savedPages);
