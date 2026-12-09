@@ -32,7 +32,7 @@ const NIC_IP6_B = '2001:db8:dd18:1010::12';
 
 function nicObservation(string $id, array $properties): array
 {
-    return ['id' => $id, 'type' => 'nic', 'properties' => $properties];
+    return ['id' => $id, 'type' => 'nic', 'entities' => ['securitygroups' => ['items' => []]], 'properties' => $properties];
 }
 
 function nicReplica(string $class, int $destination): DBObjectSet

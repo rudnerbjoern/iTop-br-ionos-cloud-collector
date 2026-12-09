@@ -191,91 +191,113 @@ final class IonosApi
                     429 => 'rate_limited', default => 'http_error',
                 }, $status);
             }
-            try {
-                $envelope = json_decode($body, false, 256, JSON_THROW_ON_ERROR);
-                if (!is_object($envelope) || (property_exists($envelope, 'items') && !is_array($envelope->items))
-                    || (property_exists($envelope, 'data') && !is_array($envelope->data))) {
-                    throw new InventoryError('invalid_response_shape');
-                }
-                if (str_ends_with($path, '/networkloadbalancers')) {
-                    foreach ($envelope->items ?? [] as $item) {
-                        $properties = $item->properties ?? null;
-                        if (!is_object($properties)) {
-                            throw new InventoryError('invalid_load_balancer_properties');
-                        }
-                        foreach (['ips', 'lbPrivateIps'] as $field) {
-                            // Preserve the difference between a JSON object and an authoritative empty array.
-                            if (property_exists($properties, $field) && !is_array($properties->$field)) {
-                                throw new InventoryError('invalid_load_balancer_addresses');
-                            }
-                        }
-                    }
-                }
-                $json = json_decode($body, true, 256, JSON_THROW_ON_ERROR);
-                if (str_contains($path, '/networkloadbalancers/') && str_ends_with($path, '/forwardingrules')) {
-                    foreach ($envelope->items ?? [] as $index => $item) {
-                        $targets = $item->properties->targets ?? null;
-                        if ($targets !== null && !is_array($targets)) {
-                            // In particular, JSON {} is an invalid list, not a confirmed withdrawal of all targets.
-                            $json['items'][$index]['properties']['targets'] = null;
-                        }
-                    }
-                }
-                if (str_ends_with($path, '/applicationloadbalancers')) {
-                    foreach ($envelope->items ?? [] as $index => $item) {
-                        foreach (['ips', 'lbPrivateIps'] as $field) {
-                            if (is_object($item->properties ?? null) && property_exists($item->properties, $field)
-                                && !is_array($item->properties->$field)) {
-                                $json['items'][$index]['properties'][$field] = null;
-                            }
-                        }
-                    }
-                }
-                $albRules = str_contains($path, '/applicationloadbalancers/') && str_ends_with($path, '/forwardingrules');
-                if ($albRules || $path === '/targetgroups') {
-                    $field = $albRules ? 'httpRules' : 'targets';
-                    foreach ($envelope->items ?? [] as $index => $item) {
-                        $properties = $item->properties ?? null;
-                        if (!is_object($properties)) {
-                            throw new InventoryError('invalid_load_balancer_properties');
-                        }
-                        $list = $properties->$field ?? null;
-                        if (property_exists($properties, $field) && !is_array($list)) {
-                            $json['items'][$index]['properties'][$field] = null;
-                        } elseif ($albRules && is_array($list)) {
-                            foreach ($list as $position => $action) {
-                                if (is_object($action) && property_exists($action, 'conditions') && !is_array($action->conditions)) {
-                                    $json['items'][$index]['properties'][$field][$position]['conditions'] = null;
-                                }
-                            }
-                        }
-                    }
-                }
-                $ipBlock = $path === '/ipblocks';
-                if ($ipBlock || str_ends_with($path, '/nics')) {
-                    $listFields = $ipBlock ? ['ips', 'ipConsumers'] : ['ips', 'ipv6Ips'];
-                    foreach ($envelope->items ?? [] as $index => $item) {
-                        $properties = $item->properties ?? null;
-                        if ($properties !== null && !is_object($properties)) {
-                            throw new InventoryError($ipBlock ? 'invalid_ip_block_properties' : 'invalid_nic_properties');
-                        }
-                        foreach ($listFields as $field) {
-                            if (is_object($properties) && property_exists($properties, $field)
-                                && !is_array($properties->$field)) {
-                                // An object, null or scalar must never become an explicitly empty provider list.
-                                $json['items'][$index]['properties'][$field] = null;
-                            }
-                        }
-                    }
-                }
-            } catch (\JsonException) {
-                throw new InventoryError('invalid_json');
-            }
-            if (!is_array($json)) {
-                throw new InventoryError('invalid_response');
-            }
-            return $json;
+            return self::decodeResponse($body, $path);
         }
         throw new InventoryError('retry_limit');
+    }
+
+    /**
+     * Decode the provider response and preserve evidence about collection shapes before projection.
+     *
+     * @param string $body JSON body returned by the provider.
+     * @param string $path Resource path selecting any endpoint-specific shape checks.
+     * @return array<string,mixed> Decoded fields with invalid optional lists marked as unknown.
+     * @throws InventoryError For malformed JSON or invalid required response shapes.
+     */
+    public static function decodeResponse(string $body, string $path): array
+    {
+        try {
+            $envelope = json_decode($body, false, 256, JSON_THROW_ON_ERROR);
+            if (!is_object($envelope) || (property_exists($envelope, 'items') && !is_array($envelope->items))
+                || (property_exists($envelope, 'data') && !is_array($envelope->data))) {
+                throw new InventoryError('invalid_response_shape');
+            }
+            if (str_ends_with($path, '/networkloadbalancers')) {
+                foreach ($envelope->items ?? [] as $item) {
+                    $properties = $item->properties ?? null;
+                    if (!is_object($properties)) {
+                        throw new InventoryError('invalid_load_balancer_properties');
+                    }
+                    foreach (['ips', 'lbPrivateIps'] as $field) {
+                        // Preserve the difference between a JSON object and an authoritative empty array.
+                        if (property_exists($properties, $field) && !is_array($properties->$field)) {
+                            throw new InventoryError('invalid_load_balancer_addresses');
+                        }
+                    }
+                }
+            }
+            $json = json_decode($body, true, 256, JSON_THROW_ON_ERROR);
+            if (str_ends_with($path, '/servers') || str_ends_with($path, '/nics')) {
+                foreach ($envelope->items ?? [] as $index => $item) {
+                    $groups = $item->entities->securitygroups ?? null;
+                    if (is_object($groups) && property_exists($groups, 'items') && !is_array($groups->items)) {
+                        // Only an actual JSON array can confirm withdrawal of all direct memberships.
+                        $json['items'][$index]['entities']['securitygroups']['items'] = null;
+                    }
+                }
+            }
+            if (str_contains($path, '/networkloadbalancers/') && str_ends_with($path, '/forwardingrules')) {
+                foreach ($envelope->items ?? [] as $index => $item) {
+                    $targets = $item->properties->targets ?? null;
+                    if ($targets !== null && !is_array($targets)) {
+                        // In particular, JSON {} is an invalid list, not a confirmed withdrawal of all targets.
+                        $json['items'][$index]['properties']['targets'] = null;
+                    }
+                }
+            }
+            if (str_ends_with($path, '/applicationloadbalancers')) {
+                foreach ($envelope->items ?? [] as $index => $item) {
+                    foreach (['ips', 'lbPrivateIps'] as $field) {
+                        if (is_object($item->properties ?? null) && property_exists($item->properties, $field)
+                            && !is_array($item->properties->$field)) {
+                            $json['items'][$index]['properties'][$field] = null;
+                        }
+                    }
+                }
+            }
+            $albRules = str_contains($path, '/applicationloadbalancers/') && str_ends_with($path, '/forwardingrules');
+            if ($albRules || $path === '/targetgroups') {
+                $field = $albRules ? 'httpRules' : 'targets';
+                foreach ($envelope->items ?? [] as $index => $item) {
+                    $properties = $item->properties ?? null;
+                    if (!is_object($properties)) {
+                        throw new InventoryError('invalid_load_balancer_properties');
+                    }
+                    $list = $properties->$field ?? null;
+                    if (property_exists($properties, $field) && !is_array($list)) {
+                        $json['items'][$index]['properties'][$field] = null;
+                    } elseif ($albRules && is_array($list)) {
+                        foreach ($list as $position => $action) {
+                            if (is_object($action) && property_exists($action, 'conditions') && !is_array($action->conditions)) {
+                                $json['items'][$index]['properties'][$field][$position]['conditions'] = null;
+                            }
+                        }
+                    }
+                }
+            }
+            $ipBlock = $path === '/ipblocks';
+            if ($ipBlock || str_ends_with($path, '/nics')) {
+                $listFields = $ipBlock ? ['ips', 'ipConsumers'] : ['ips', 'ipv6Ips'];
+                foreach ($envelope->items ?? [] as $index => $item) {
+                    $properties = $item->properties ?? null;
+                    if ($properties !== null && !is_object($properties)) {
+                        throw new InventoryError($ipBlock ? 'invalid_ip_block_properties' : 'invalid_nic_properties');
+                    }
+                    foreach ($listFields as $field) {
+                        if (is_object($properties) && property_exists($properties, $field)
+                            && !is_array($properties->$field)) {
+                            // An object, null or scalar must never become an explicitly empty provider list.
+                            $json['items'][$index]['properties'][$field] = null;
+                        }
+                    }
+                }
+            }
+        } catch (\JsonException) {
+            throw new InventoryError('invalid_json');
+        }
+        if (!is_array($json)) {
+            throw new InventoryError('invalid_response');
+        }
+        return $json;
     }
 }

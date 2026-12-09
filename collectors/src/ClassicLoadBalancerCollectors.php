@@ -13,10 +13,12 @@ use BR\IonosCloud\Collector\CloudChildCollector;
 use BR\IonosCloud\Collector\InventorySyncCollector;
 use BR\IonosCloud\Collector\NetworkIpSources;
 use BR\IonosCloud\Collector\IpFacts;
+use BR\IonosCloud\Collector\ScopedStagingTable;
 use BR\IonosCloud\Collector\VmInventory;
 
 require_once __DIR__ . '/CloudChildCollector.php';
 require_once __DIR__ . '/ClassicLoadBalancerInventory.php';
+require_once __DIR__ . '/ScopedStagingTable.php';
 
 /**
  * Native source for Classic Load Balancer CIs.
@@ -135,6 +137,8 @@ final class BRIonosClassicLoadBalancerCollector extends CloudChildCollector
  */
 final class BRIonosClassicLoadBalancerNicCollector extends InventorySyncCollector
 {
+    use ScopedStagingTable;
+
     protected const COMPLETE_FULL_LOAD = true;
 
     /**
@@ -161,32 +165,6 @@ final class BRIonosClassicLoadBalancerNicCollector extends InventorySyncCollecto
         $balancer = VmInventory::uuid($row['load_balancer_id']);
         $nic = VmInventory::uuid($row['logicalinterface_id']);
         return $balancer === null || $nic === null ? null : "$balancer/$nic";
-    }
-
-    /**
-     * Give each new source a short staging table stem, scoped by its full native source name.
-     *
-     * @param array $aSourceDefinition Native source definition including its managed attribute metadata.
-     * @param string $sComment Audit comment passed to the native source operation.
-     * @return int|false|null Native source ID on creation, false on failure, or null when creation is withheld.
-     */
-    protected function CreateSynchroDataSource($aSourceDefinition, $sComment)
-    {
-        $aSourceDefinition['database_table_name'] .= '_' . substr(hash('sha256', $aSourceDefinition['name']), 0, 16);
-        return parent::CreateSynchroDataSource($aSourceDefinition, $sComment);
-    }
-
-    /**
-     * Keep the existing staging table when Base updates a source's configuration.
-     *
-     * @param array $aSourceDefinition Native source definition including its managed attribute metadata.
-     * @param string $sComment Audit comment passed to the native source operation.
-     * @return bool True when the source and its managed attributes were updated successfully.
-     */
-    protected function UpdateSynchroDataSource($aSourceDefinition, $sComment)
-    {
-        unset($aSourceDefinition['database_table_name']);
-        return parent::UpdateSynchroDataSource($aSourceDefinition, $sComment);
     }
 
     /**

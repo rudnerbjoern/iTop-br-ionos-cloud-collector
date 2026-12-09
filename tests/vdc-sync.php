@@ -265,6 +265,7 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
     if ($path === '/datacenters') {
         foreach ($items as $item) {
             $id = is_object($item) ? $item->id : $item['id'];
+            $pages["/datacenters/$id/securitygroups"] ??= ['status' => 200, 'items' => []];
             $pages["/datacenters/$id/loadbalancers"] ??= ['status' => 200, 'items' => []];
             $pages["/datacenters/$id/applicationloadbalancers"] ??= ['status' => 200, 'items' => []];
         }
@@ -274,6 +275,11 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
             foreach ($items as $item) {
                 $pages[$path.'/'.$item['id'].'/'.$child] ??= ['status' => 200, 'items' => []];
             }
+        }
+    }
+    if (str_ends_with($path, '/nics')) {
+        foreach ($items as $item) {
+            $pages[$path.'/'.$item['id'].'/firewallrules'] ??= ['status' => 200, 'items' => []];
         }
     }
     if (str_ends_with($path, '/natgateways')) {
@@ -439,9 +445,12 @@ $fixturePlan = ['compute'=>['bases'=>['https://127.0.0.1:8443'],
         '/pccs'=>['offset'=>false, 'depth'=>1], '/ipblocks'=>$listOptions, '/images'=>['offset'=>false, 'depth'=>1],
         '/datacenters/{datacenterId}/loadbalancers'=>$listOptions,
         '/datacenters/{datacenterId}/loadbalancers/{loadbalancerId}/balancednics'=>['offset'=>false, 'depth'=>1, 'nextOffset'=>true],
+        '/datacenters/{datacenterId}/securitygroups'=>$listOptions,
+        '/datacenters/{datacenterId}/securitygroups/{securityGroupId}/rules'=>$listOptions,
         '/datacenters/{datacenterId}/volumes'=>$listOptions,
         '/datacenters/{datacenterId}/servers'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions,
+        '/datacenters/{datacenterId}/servers/{serverId}/nics/{nicId}/firewallrules'=>$listOptions,
         '/datacenters/{datacenterId}/servers/{serverId}/volumes'=>$listOptions]]];
 if (is_file("$inputs/nfs-only") || is_file("$inputs/source-lifecycle-only")) {
     $fixturePlan['nfs'] = ['bases' => ['https://nfs.de-fra.localhost:8443'], 'resources' => [
@@ -578,6 +587,11 @@ try {
     if (is_file("$inputs/alb-only")) {
         require_once __DIR__.'/alb-import.php';
         verifyAlbImport($directory, $uuid, (int) $customer->GetKey(), $bridge);
+        return;
+    }
+    if (is_file("$inputs/security-groups-only")) {
+        require_once __DIR__.'/security-group-import.php';
+        verifySecurityGroupImport($directory, $uuid);
         return;
     }
     if (is_file("$inputs/classic-load-balancer-only")) {

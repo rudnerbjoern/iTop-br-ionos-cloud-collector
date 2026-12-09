@@ -48,6 +48,31 @@ final class NetworkSourceDefinitionTest extends TestCase
         }
     }
 
+    /** A membership stores both reported endpoints. A rule source manages only the owner it observed. */
+    public function testFirewallSourcesReconcileOnlyExplicitOwnersAndMemberships(): void
+    {
+        $sources = [
+            'SecurityGroupRule' => ['CloudFirewallRule', 'security_group_id', 'provider_resource_id'],
+            'NicFirewallRule' => ['CloudFirewallRule', 'logicalinterface_id', 'provider_resource_id'],
+            'SecurityGroupVm' => ['lnkCloudSecurityGroupToVirtualMachine', 'security_group_id', 'virtualmachine_id'],
+            'SecurityGroupNic' => ['lnkCloudSecurityGroupToLogicalInterface', 'security_group_id', 'logicalinterface_id'],
+        ];
+        foreach ($sources as $source => [$class, $owner, $member]) {
+            $definition = json_decode(file_get_contents(__DIR__ . '/../../collectors/json/' . $source . 'Collector.json'),
+                true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame($class, $definition['scope_class']);
+            self::assertSame('delete', $definition['delete_policy']);
+            $fields = array_column($definition['attribute_list'], null, 'attcode');
+            self::assertSame([$owner, $member], array_keys(array_filter($fields, static fn (array $attr): bool => $attr['reconcile'] === '1')));
+            $references = array_filter($fields, static fn (array $attr): bool => $attr['finalclass'] === 'SynchroAttExtKey');
+            self::assertSame($member === 'provider_resource_id' ? [$owner] : [$owner, $member], array_keys($references));
+            foreach ($references as $reference) {
+                self::assertSame('provider_resource_id', $reference['reconciliation_attcode']);
+                self::assertSame('master_locked', $reference['update_policy']);
+            }
+        }
+    }
+
     /** @return array<string,array{string,string,list<string>}> File, target and natural key per source. */
     public static function definitions(): array
     {

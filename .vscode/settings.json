@@ -1,5 +1,17 @@
 {
     "editor.formatOnSave": true,
     "editor.formatOnSaveMode": "modificationsIfAvailable",
-    "editor.formatOnPaste": true
+    "editor.formatOnPaste": true,
+    "[xml]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "editor.formatOnSaveMode": "file"
+    },
+    "prettier.documentSelectors": [
+        "**/*.xml",
+        "**/*.xml.dist"
+    ],
+    "prettier.ignorePath": ".gitignore",
+    "files.associations": {
+        "*.xml.dist": "xml"
+    }
 }

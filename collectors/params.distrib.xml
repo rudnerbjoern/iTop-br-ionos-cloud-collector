@@ -59,7 +59,8 @@
     <os_family_mapping type="array">
         <pattern>/^ubuntu[ :._-]+(?:.*[ :._-])?server(?:$|[ :._-])/Ubuntu server</pattern>
         <pattern>/^ubuntu(?:$|[ :._-])/Ubuntu</pattern>
-        <pattern>/^(?:microsoft[ _-]+)?windows(?:[ :_-]+server(?:$|[ :._-])|[ :_-]*20[0-9]{2}(?:$|[ ._-]))/Windows server</pattern>
+        <pattern
+        >/^(?:microsoft[ _-]+)?windows(?:[ :_-]+server(?:$|[ :._-])|[ :_-]*20[0-9]{2}(?:$|[ ._-]))/Windows server</pattern>
         <pattern>/^(?:microsoft[ _-]+)?windows(?:$|[ :._-])/Windows</pattern>
         <pattern>/^debian(?:$|[ :._-])/Debian</pattern>
         <pattern>/^(?:red[ _-]?hat|rhel)(?:$|[ :._-])/Red Hat</pattern>
@@ -70,9 +71,11 @@
         <pattern>/^(?:sles|suse)(?:$|[ :._-])/SUSE Linux Enterprise Server</pattern>
     </os_family_mapping>
     <os_version_mapping type="array">
-        <pattern>/^ubuntu(?:[ :_-]+server)?[ :_-]+(14\.04|16\.04|18\.04|20\.04|22\.04|24\.04|26\.04)(?:$|[ ._-])/%2$s LTS</pattern>
+        <pattern
+        >/^ubuntu(?:[ :_-]+server)?[ :_-]+(14\.04|16\.04|18\.04|20\.04|22\.04|24\.04|26\.04)(?:$|[ ._-])/%2$s LTS</pattern>
         <pattern>/^ubuntu(?:[ :_-]+server)?[ :_-]+([0-9]{2}\.[0-9]{2})(?:$|[ ._-])/%2$s</pattern>
-        <pattern>/^(?:debian|alma(?:[ _-]?linux)?|rocky(?:[ _-]?linux)?|red[ _-]?hat(?:[ _-]+enterprise[ _-]+linux)?|rhel|oracle[ _-]?linux|sles|suse[ _-]+linux[ _-]+enterprise[ _-]+server)[ :_-]+([0-9]+(?:\.[0-9]+)*)(?:$|[ _-])/%2$s</pattern>
+        <pattern
+        >/^(?:debian|alma(?:[ _-]?linux)?|rocky(?:[ _-]?linux)?|red[ _-]?hat(?:[ _-]+enterprise[ _-]+linux)?|rhel|oracle[ _-]?linux|sles|suse[ _-]+linux[ _-]+enterprise[ _-]+server)[ :_-]+([0-9]+(?:\.[0-9]+)*)(?:$|[ _-])/%2$s</pattern>
         <pattern>/^(?:microsoft[ _-]+)?windows(?:[ _-]+server)?[ :_-]*(20[0-9]{2}|10|11)(?:$|[ ._-])/%2$s</pattern>
     </os_version_mapping>
     <!-- Map the observed engine name to the vendor in the native Software catalog. -->
@@ -380,6 +383,31 @@
             <name>BRIonosVpnIpsecTunnelCollector</name>
             <enable>yes</enable>
             <rank>60</rank>
+        </collector>
+        <collector>
+            <name>BRIonosSecurityGroupCollector</name>
+            <enable>yes</enable>
+            <rank>61</rank>
+        </collector>
+        <collector>
+            <name>BRIonosSecurityGroupRuleCollector</name>
+            <enable>yes</enable>
+            <rank>62</rank>
+        </collector>
+        <collector>
+            <name>BRIonosNicFirewallRuleCollector</name>
+            <enable>yes</enable>
+            <rank>63</rank>
+        </collector>
+        <collector>
+            <name>BRIonosSecurityGroupVmCollector</name>
+            <enable>yes</enable>
+            <rank>64</rank>
+        </collector>
+        <collector>
+            <name>BRIonosSecurityGroupNicCollector</name>
+            <enable>yes</enable>
+            <rank>65</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>

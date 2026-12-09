@@ -1,0 +1,115 @@
+{
+    "name": "IONOS security group rules",
+    "description": "Firewall rules configured on IONOS security groups.",
+    "status": "production",
+    "user_id": "$synchro_user$",
+    "notify_contact_id": "$contact_to_notify$",
+    "scope_class": "CloudFirewallRule",
+    "database_table_name": "",
+    "scope_restriction": "",
+    "full_load_periodicity": "$full_load_interval$",
+    "reconciliation_policy": "use_attributes",
+    "action_on_zero": "create",
+    "action_on_one": "update",
+    "action_on_multiple": "error",
+    "delete_policy": "delete",
+    "delete_policy_update": "",
+    "delete_policy_retention": "0",
+    "attribute_list": [
+        {
+            "attcode": "security_group_id",
+            "update": "1",
+            "reconcile": "1",
+            "update_policy": "master_locked",
+            "reconciliation_attcode": "provider_resource_id",
+            "finalclass": "SynchroAttExtKey"
+        },
+        {
+            "attcode": "provider_resource_id",
+            "update": "1",
+            "reconcile": "1",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "name",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "direction",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "protocol",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "ip_version",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "source_mac",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "source_ip",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "target_ip",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "port_range_start",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "port_range_end",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "icmp_code",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "icmp_type",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        }
+    ],
+    "user_delete_policy": "everybody",
+    "url_icon": "",
+    "url_application": ""
+}
