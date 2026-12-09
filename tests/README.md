@@ -1,12 +1,26 @@
 # Collector checks
 
-The default installed `vdc-sync.php` fixture exercises NIC imports through the
-packaged Base entry point in Bare and Bridge. It verifies native placement,
-the native Bare IPv4 field and TeemIP address links, source ownership, partial-read
-protection and withdrawal. Use `-Variant Both -NicOnly` to run this scenario
-after provisioning its prerequisites. The Bridge fixture also supplies synthetic REST responses for a
-failed or partial read, duplicate host results and a module inventory without
-IPv6 Management. The compiled Bridge target retains IPv6 Management.
+Offline PHPUnit tests live under `Unit/`. Each directory is independently runnable.
+For example, `php vendor/bin/phpunit tests/Unit/Storage` runs the storage tests. Look in
+`Support/` for the shared inventory, source definition and target response fixtures.
+
+Run `php -d extension=pdo_sqlite tests/Diagnostics/address-ownership.php` to check
+address ownership across the collector and the TeemIP bridges. Supply the neutral
+model repository path as the last argument if it is outside the sibling checkout.
+The diagnostic compares the emitted address reference with the bridge field's
+selection filter for a shared owner, separate owners and an overlapping private IP.
+It uses in-memory SQLite. It does not exercise iTop synchronization or user permissions.
+Exit code 2 reports a placement or selection gap. Exit code 0 means every case matched.
+
+Installed-target scenarios are grouped under `Integration/` by Compute, Storage, Database, Network, IPAM, LoadBalancing and VPN.
+The Base fixtures exercise source lifecycle and the standalone Base entry point. Shared helpers in
+`Integration/Support/` provide the synthetic IONOS service, Base execution and disposable iTop objects.
+
+The regular Docker acceptance uses `-Variant Both`. It installs the neutral and IONOS models
+once without TeemIP and once with TeemIP. Each installation runs both extension-owned model
+suites and one collector synchronization. It checks the imported VM, LAN, NIC and IPv4
+assignment through the native fields of the installed profile. The scenarios below exercise
+additional transitions and failures when explicitly requested.
 
 Use `-Variant Both -SourceLifecycleOnly` to enable the distributed launch sequence against synthetic endpoints for all supported products. The fixture compares the complete source set across first use, replay, incomplete coverage, expiry, manual deletion and reappearance. It also checks configuration-only updates of existing sources scoped to a cluster or VDC.
 
@@ -27,7 +41,7 @@ missing permissions, empty results, partial parents, native VDC relationship
 checks and IPv4/IPv6 observations. Tests also validate release increments, the
 distributed XML and the syntax of collector PHP and JSON files.
 
-The [Docker integration test](base-integration.md) runs Combodo's actual PHP
+The [Docker integration test](Integration/Base/base-integration.md) runs Combodo's actual PHP
 entry point against a local HTTPS fixture.
 
 For end-to-end Cloud network imports using the real Base and disposable iTop 3.3,
@@ -76,7 +90,7 @@ When the LAN returns, its original CI and attachment remain linked. The
 fixture also checks that a recently seen LAN stays in production and that a
 manual LAN keeps its default `implementation` status without acquiring a replica.
 
-The NAT fixtures in [nat-import.php](nat-import.php) create a gateway with
+The NAT fixtures in [nat-import.php](Integration/Network/nat-import.php) create a gateway with
 two public addresses and the private host `192.0.2.33/25` on LAN 1. Repeated
 imports check native replica keys, adoption of a matching reservation, renames,
 stable host identities after changes to provider CIDRs, and retention of unrelated manual assignments. With TeemIP,
@@ -88,7 +102,7 @@ Use `-Variant Both -NatOnly` to run the focused integration in both modes, inclu
 Use `composer test -- --filter Nat` for focused offline checks of NAT
 inventory validation, IP preparation and NAT assignment reconciliation with both models.
 
-The [VM fixture](vm-import.php) runs the real Base command against native
+The [VM fixture](Integration/Compute/vm-import.php) runs the real Base command against native
 synchronization sources. It checks initial adoption and creation, stable scoped
 source keys, rename, existing relationships and omitted metrics. An incomplete
 VDC listing also prevents a pending replica from changing its VM. Duplicate
@@ -96,7 +110,7 @@ source names and ambiguous target reservations each have a failure case.
 Use `-Variant Bridge -VmOnly` or `-Variant Bare -VmOnly` to run this fixture
 after its Cloud prerequisites.
 
-The same [network load balancer fixture](nlb-import.php) runs in the `Bare`
+The same [network load balancer fixture](Integration/LoadBalancing/nlb-import.php) runs in the `Bare`
 and `Bridge` variants. It checks adoption of existing CIs, independent replicas
 for identical load balancer IDs in two VDCs, LAN roles, renames, changes to provider CIDRs
 and retention of omitted assignments and unrelated manual rows. A failed fetch
@@ -107,7 +121,7 @@ Use `-Variant Both -NlbOnly` for the load balancer fixture. Add `-NatOnly` to
 run the NAT fixture in the same installations. Use `composer test -- --filter Nlb`
 for offline checks.
 
-The [VPN fixture](vpn-import.php) runs the regional HTTPS lists against the
+The [VPN fixture](Integration/Vpn/vpn-import.php) runs the regional HTTPS lists against the
 installed iTop target in the same two variants. It checks the IPsec and WireGuard
 source classes, reservation adoption, public endpoints, LAN-side hosts,
 WireGuard interface addresses and VDC-scoped replica keys. Repeated
@@ -115,22 +129,3 @@ imports exercise regional and protocol failures, a rename and retention of missi
 an unresolved LAN while a complete list for the other protocol reconciles.
 The fixture also exercises both native gateway connection sources, stable identity after a peer rename, retention after a failed second page and withdrawal on an independently verified empty list.
 Use `-Variant Both -VpnOnly` for both Docker targets, and `composer test -- --filter Vpn` for focused offline checks.
-
-## NAT model upgrade
-
-The [NAT upgrade fixture](nat-upgrade.php) is opt-in for a disposable runner
-that copies runtime modules into a writable installation. Build a separate
-test package using the pre-VPN generic and IONOS model snapshots and pre-VPN
-collector runtime. Keep the current `vdc-sync.php` and `nat-upgrade.php`
-together in the test package as `integration.php` and `nat-upgrade.php`.
-Include the normal Base and bridge-mode inputs. From the candidate revisions,
-copy the three model module directories and `collectors` into
-`.dev/tests/nat-upgrade-inputs/`. Run the test package in both `Bare` and
-`Bridge`. The fixture imports NAT using the baseline collector, takes an
-identity and reference snapshot, installs the candidate modules through unattended
-iTop Setup, and checks the snapshot in a new process before and after
-rerunning NAT with the candidate collector.
-
-The standard locally bind-mounted module paths are read-only. Use the
-copy-based test runner for the upgrade fixture so it can replace only the
-disposable installation's module files.

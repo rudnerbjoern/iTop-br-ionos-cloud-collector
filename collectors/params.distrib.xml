@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Packaged defaults. Apply deployment overrides in conf/params.local.xml. -->
 <parameters>
-    <!-- Required IONOS bearer credential: variable name in the process or installation-root .env. -->
-    <ionos_token_env>IONOS_TOKEN</ionos_token_env>
+    <!-- Set the IONOS API bearer token in the private conf/params.local.xml. -->
+    <ionos_token/>
     <!-- Optional contract number for requests to the global Cloud API v6 only. -->
     <ionos_contract_number/>
     <!-- Product keys from collectors/resources.json, e.g. compute,dbaas/psql. -->

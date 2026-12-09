@@ -1,0 +1,104 @@
+<?php
+
+/**
+ * Select synchronization capabilities from the installed iTop modules.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector\Tests\Unit\Synchronization;
+
+use BR\IonosCloud\Collector\VdcSync;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+require_once __DIR__ . '/../../../collectors/src/VdcSync.php';
+
+/** Select synchronization capabilities from the installed iTop modules. */
+final class TargetModulesTest extends TestCase
+{
+    private const BASE = 'br-cloud-datamodel';
+    private const IONOS = 'br-ionos-cloud-datamodel';
+    private const BRIDGE = 'br-cloud-datamodel-bridge-for-teemip';
+    private const IPV6 = 'teemip-ipv6-mgmt';
+
+    /** @return array<string,mixed> A single native module installation record. */
+    private static function module(string $name, ?string $version = null): array
+    {
+        return ['code' => 0, 'class' => 'ModuleInstallation', 'fields' => [
+            'name' => $name, 'version' => $version ?? '0.4.0',
+            'installed' => '2026-11-26 07:15:00',
+        ]];
+    }
+
+    /**
+     * Supply a valid current installation and the given module lookup reply.
+     * @param array<string,mixed> $reply Response for the list of installed target modules.
+     */
+    private static function moduleLookup(array $reply): callable
+    {
+        return static fn ($class, $query) => is_array($query)
+            ? ['code' => 0, 'objects' => [self::module('datamodel')]] : $reply;
+    }
+
+    /** @return iterable<string,array{list<array>,bool}> Combinations of optional target modules. */
+    public static function optionalModules(): iterable
+    {
+        $bridge = self::module(self::BRIDGE);
+        $ipv6 = self::module(self::IPV6, '3.3.1');
+        yield 'neither installed' => [[], false];
+        yield 'only bridge' => [[$bridge], false];
+        yield 'only IPv6' => [[$ipv6], false];
+        yield 'both installed' => [[$bridge, $ipv6], true];
+    }
+
+    /** @param list<array> $extra Optional module installations alongside the required modules. */
+    #[DataProvider('optionalModules')]
+    public function testIpv6LinkSupportRequiresBridgeAndIpv6Module(array $extra, bool $supported): void
+    {
+        $lookup = self::moduleLookup(['code' => 0, 'objects' => [self::module(self::BASE), self::module(self::IONOS), ...$extra]]);
+        self::assertSame($supported, VdcSync::canSyncIpv6Links($lookup));
+    }
+
+    /** The NFS writer uses the optional storage modules installed on the current target. */
+    public function testStorageModuleSelectsTheNfsAddressRepresentation(): void
+    {
+        $modules = [self::module(self::BASE), self::module(self::IONOS)];
+        foreach ([[], [self::module('br-cloud-datamodel-storage')], [
+            self::module('br-cloud-datamodel-storage'), self::module('br-cloud-datamodel-storage-bridge-for-teemip'),
+            self::module(self::BRIDGE),
+        ]] as $optional) {
+            $caps = VdcSync::targetCapabilities(self::moduleLookup(['code' => 0, 'objects' => [...$modules, ...$optional]]));
+            self::assertSame($optional !== [], $caps['storage']);
+            self::assertSame(count($optional) === 3, $caps['storageBridge']);
+        }
+    }
+
+    /** @return iterable<string,array{array}> Incomplete, ambiguous or incompatible installation results. */
+    public static function invalidModuleReplies(): iterable
+    {
+        $base = self::module(self::BASE);
+        $ionos = self::module(self::IONOS);
+        $bridge = self::module(self::BRIDGE);
+        yield 'failed request' => [['code' => 1]];
+        yield 'only bridge installed' => [['code' => 0, 'objects' => [$bridge]]];
+        yield 'missing provider module' => [['code' => 0, 'objects' => [$base, $bridge]]];
+        yield 'obsolete provider module' => [['code' => 0, 'objects' => [$base, self::module(self::IONOS, '0.1.0')]]];
+        yield 'obsolete base module' => [['code' => 0, 'objects' => [self::module(self::BASE, '0.3.0'), $ionos]]];
+        yield 'obsolete bridge' => [['code' => 0, 'objects' => [$base, $ionos, self::module(self::BRIDGE, '0.3.0')]]];
+        yield 'missing base module' => [['code' => 0, 'objects' => [$ionos]]];
+        yield 'duplicate base module' => [['code' => 0, 'objects' => [$base, $base, $ionos]]];
+    }
+
+    /** @param array<string,mixed> $reply Unusable target module reply. */
+    #[DataProvider('invalidModuleReplies')]
+    public function testRejectsInvalidTargetInstallations(array $reply): void
+    {
+        $this->expectException(RuntimeException::class);
+        VdcSync::canSyncIpv6Links(self::moduleLookup($reply));
+    }
+}

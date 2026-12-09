@@ -41,15 +41,15 @@ final class Run
      * Collect the selected product inventory and write its local coverage and JSON reports.
      *
      * @param string $root Private installation or checkout containing local configuration and output.
-     * @param array<string,mixed> $config Non-secret settings from the collector parameter files.
+     * @param array<string,mixed> $config Settings from the collector parameter files, including the IONOS credential.
      * @return bool True only when all selected scopes were read completely.
      * @throws InventoryError On invalid configuration or persistence failure.
      * @throws \JsonException If the resource catalog cannot be decoded or the report cannot be encoded.
      * @throws \Random\RandomException If the random report directory suffix cannot be generated.
      */
-    public static function execute(string $root, array $config): bool
+    public static function execute(string $root, #[\SensitiveParameter] array $config): bool
     {
-        $report = self::read($root, $config);
+        $report = self::read($config);
         return self::save($root, $report);
     }
 
@@ -95,7 +95,6 @@ final class Run
     /**
      * Collect inventory, optionally narrowing it to the endpoints used for synchronization.
      *
-     * @param string $root Collector root containing the local .env token fallback.
      * @param array<string,mixed> $config Inventory configuration shared by both entry points.
      * @param bool $syncOnly Restrict API reads to enabled synchronization inputs when true, or use the full selection when false.
      * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
@@ -125,8 +124,7 @@ final class Run
      * @throws \JsonException If the packaged resource catalog cannot be decoded.
      */
     public static function read(
-        string $root,
-        array $config,
+        #[\SensitiveParameter] array $config,
         bool $syncOnly = false,
         bool $includeOs = true,
         ?array $selectedProducts = null,
@@ -163,7 +161,10 @@ final class Run
         if ($timeout < 1 || $timeout > 120) {
             throw new InventoryError('invalid_timeout');
         }
-        $token = IonosApi::tokenFromEnvironment($root . '/.env', (string) ($config['ionos_token_env'] ?? 'IONOS_TOKEN'));
+        $token = (string) ($config['ionos_token'] ?? '');
+        if ($token === '') {
+            throw new InventoryError('token_missing');
+        }
         $contract = trim((string)($config['ionos_contract_number'] ?? ''));
         $api = new IonosApi($token, array_merge(...array_values(array_column($products, 'bases'))), $timeout, $contract);
         $inventory = new Inventory($api->get(...), $pageSize, (int)($config['ionos_max_pages'] ?? 500));

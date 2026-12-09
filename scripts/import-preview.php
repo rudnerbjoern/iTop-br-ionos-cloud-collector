@@ -106,7 +106,7 @@ try {
     $parameters->Set('itop_password', $password);
     $parameters->Set('itop_token', $token);
     $parameters->Set('synchro_user', $owner);
-    $parameters->Set('ionos_token_env', 'IONOS_TOKEN');
+    $parameters->Set('ionos_token', $env['IONOS_TOKEN']);
     $parameters->Set('console_log_level', 7);
     $parameters->Set('syslog_log_level', -1);
     $parameters->Set('eventissue_log_level', -1);
@@ -130,15 +130,20 @@ try {
     if (dirname($config) !== $private || file_put_contents($config, $parameters->Dump()) === false) {
         throw new RuntimeException('Cannot write the temporary parameters under .tmp.');
     }
-    if (!putenv('IONOS_TOKEN=' . $env['IONOS_TOKEN'])) {
-        throw new RuntimeException('Cannot pass IONOS_TOKEN to the collector.');
-    }
     copyPreviewDirectory($root . '/collectors', $base . '/collectors');
     if (!copy($root . '/VERSION', $base . '/collectors/VERSION')) {
         throw new RuntimeException('Cannot copy the collector VERSION to the preview installation.');
     }
     $argv[] = '--config_file=' . $config;
     chdir($base);
+    // Base prints its merged XML at debug level. Keep preview credentials out of the console.
+    $secrets = array_filter([$env['IONOS_TOKEN'], $token, $password], 'strlen');
+    $redactions = [];
+    foreach ($secrets as $secret) {
+        $redactions[$secret] = '[redacted]';
+        $redactions[htmlspecialchars($secret, ENT_XML1 | ENT_NOQUOTES, 'UTF-8')] = '[redacted]';
+    }
+    ob_start(static fn (string $output): string => strtr($output, $redactions), 1);
     require $base . '/exec.php';
 } catch (RuntimeException $error) {
     fwrite(STDERR, $error->getMessage() . PHP_EOL);

@@ -24,12 +24,12 @@ if (Utils::ReadBooleanParameter('dump_config_only', false)) {
 /**
  * Read the inventory settings from the active Combodo Base configuration.
  *
- * @return array<string,mixed> IONOS parameters keyed by name, including the token environment variable name.
+ * @return array<string,mixed> IONOS parameters keyed by name, including the configured bearer credential.
  */
 function inventoryConfig(): array
 {
     $config = [];
-    foreach (['ionos_token_env', 'ionos_contract_number', 'ionos_products', 'ionos_api_bases',
+    foreach (['ionos_token', 'ionos_contract_number', 'ionos_products', 'ionos_api_bases',
         'ionos_timeout', 'ionos_page_size', 'ionos_max_pages'] as $key) {
         $config[$key] = Utils::GetConfigurationValue($key, null);
     }
@@ -299,7 +299,7 @@ $resolveCloud =
      */
     static fn (string $uuid): int => $resolver->cloud($provider, $org, $uuid);
 if (!$configureOnly) {
-    $report = Run::read(APPROOT, $config, syncOnly: true, includeOs: $familyEnabled,
+    $report = Run::read($config, syncOnly: true, includeOs: $familyEnabled,
         selectedProducts: $products, includeReservations: $reservationsEnabled,
         includeVolumes: $volumesEnabled, includeAttachments: $attachmentsEnabled, includeMariaDb: $plan->hasMariaDbSources,
         includePostgreSql: $plan->hasPostgreSqlSources, includeMongoDb: $plan->hasMongoDbSources,

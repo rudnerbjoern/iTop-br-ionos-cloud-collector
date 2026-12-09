@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="224" viewBox="0 0 880 224" role="img" aria-labelledby="title description">
+  <title id="title">From IONOS resources to an iTop inventory</title>
+  <desc id="description">The collector reads resources visible to the IONOS token. An inventory run produces a coverage report. An import run updates the CMDB.</desc>
+  <defs>
+    <linearGradient id="back" x2="1" y2=".6">
+      <stop stop-color="#102F39" />
+      <stop offset="1" stop-color="#174952" />
+    </linearGradient>
+    <linearGradient id="blue" x2=".45" y2="1">
+      <stop stop-color="#36B8F3" />
+      <stop offset="1" stop-color="#195BBC" />
+    </linearGradient>
+    <linearGradient id="metal" x2=".45" y2="1">
+      <stop stop-color="#E4EBF1" />
+      <stop offset="1" stop-color="#99AFC2" />
+    </linearGradient>
+    <symbol id="cloud-lan" viewBox="0 0 48 48">
+      <use href="#cloud-silhouette" />
+      <g transform="translate(5 11) scale(.83)" filter="url(#motif-edge)">
+        <path d="M24 13v12M8 32v-8h32v8" fill="none" stroke="#195BBC" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+        <rect x="19" y="5" width="10" height="9" rx="2" fill="url(#blue)" />
+        <rect x="3" y="30" width="10" height="9" rx="2" fill="url(#blue)" />
+        <rect x="19" y="30" width="10" height="9" rx="2" fill="url(#blue)" />
+        <rect x="35" y="30" width="10" height="9" rx="2" fill="url(#blue)" />
+      </g>
+    </symbol>
+    <symbol id="block-volume" viewBox="0 0 48 48">
+      <use href="#cloud-silhouette" />
+      <g transform="translate(5 11) scale(.83)" filter="url(#motif-edge)">
+        <path d="M10 7h27l6 22H5z" fill="url(#metal)" />
+        <rect x="4" y="26" width="40" height="13" rx="3" fill="url(#blue)" />
+        <rect x="9" y="30" width="17" height="3" rx="1" fill="#CCF4FF" />
+        <circle cx="37" cy="32" r="2.2" fill="#63E6D0" />
+      </g>
+    </symbol>
+    <symbol id="managed-database-service" viewBox="0 0 48 48">
+      <use href="#cloud-silhouette" />
+      <g transform="translate(5 11) scale(.83)" filter="url(#motif-edge)">
+        <rect x="7" y="11" width="34" height="25" rx="0" fill="url(#blue)" />
+        <ellipse cx="24" cy="36" rx="17" ry="6" fill="#195BBC" />
+        <ellipse cx="24" cy="12" rx="17" ry="7" fill="#4EB9F6" />
+        <path d="M8 22q16 8 32 0m-32 9q16 8 32 0" fill="none" stroke="#9FDEFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+    </symbol>
+    <g id="cloud-silhouette">
+      <path d="M10 26a8 8 0 0 1-1.6-15.8A10.7 10.7 0 0 1 28.9 9a7.1 7.1 0 0 1 7.7 6.5 5.3 5.3 0 0 1-1 10.5Z" fill="#A2DFFC" stroke="#438DBB" stroke-width="1.7" stroke-linejoin="round" />
+    </g>
+    <filter id="motif-edge" x="-14%" y="-14%" width="128%" height="128%" color-interpolation-filters="sRGB">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="1.35" result="edge" />
+      <feFlood flood-color="white" />
+      <feComposite in2="edge" operator="in" />
+      <feMerge>
+        <feMergeNode />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+  <style>text{font-family:Segoe UI,Arial,sans-serif}.name{font-size:23px;font-weight:650;fill:white}.sub{font-size:16px;fill:#D1E6EA}</style>
+  <rect width="880" height="224" rx="12" fill="url(#back)" />
+  <text x="35" y="53" class="name">IONOS account</text>
+  <use href="#cloud-lan" x="34" y="83" width="56" height="56" />
+  <use href="#block-volume" x="94" y="83" width="56" height="56" />
+  <use href="#managed-database-service" x="154" y="83" width="56" height="56" />
+  <text x="35" y="176" class="sub">Resources visible to your token</text>
+  <path d="M225 114h84m-9-6 10 6-10 6" fill="none" stroke="#8CE2D6" stroke-width="3" />
+  <rect x="323" y="81" width="147" height="65" rx="14" fill="#DEF7F2" />
+  <text x="396" y="121" text-anchor="middle" fill="#133F46" font-size="24" font-weight="650">Collector</text>
+  <path d="M472 114h41q12 0 12-12V65q0-12 12-12h43m-9-6 10 6-10 6M511 114q14 0 14 13v36q0 12 12 12h43m-9-6 10 6-10 6" fill="none" stroke="#8CE2D6" stroke-width="3" />
+  <text x="601" y="53" class="name">Inventory report</text>
+  <text x="602" y="78" class="sub">Review account coverage</text>
+  <text x="601" y="174" class="name">iTop CMDB</text>
+  <text x="602" y="199" class="sub">Synchronize on an import run</text>
+</svg>
