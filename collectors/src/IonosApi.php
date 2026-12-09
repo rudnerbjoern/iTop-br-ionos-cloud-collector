@@ -41,7 +41,7 @@ final class InventoryError extends RuntimeException
  * HTTPS GET client for the published IONOS origins selected in the resource plan.
  *
  * Responsibilities:
- *  - Resolve the bearer token from the configured environment.
+ *  - Authenticate reads with the configured bearer token.
  *  - Fetch JSON over HTTPS from the API bases allowed by the resource plan.
  *
  * Notes:
@@ -74,37 +74,6 @@ final class IonosApi
         if (!extension_loaded('curl')) {
             throw new InventoryError('php_curl_required');
         }
-    }
-
-    /**
-     * Resolve the configured bearer credential from the process first, then the local dotenv file.
-     *
-     * @param string $file Local dotenv file consulted when the environment has no credential.
-     * @param string $variable Environment variable name, never the credential itself.
-     * @return string Bearer token selected from the environment or local fallback.
-     * @throws InventoryError The variable name is invalid or neither credential source supplies a token.
-     */
-    public static function tokenFromEnvironment(string $file, string $variable = 'IONOS_TOKEN'): string
-    {
-        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $variable)) {
-            throw new InventoryError('invalid_token_variable');
-        }
-        $value = getenv($variable);
-        if ($value !== false && $value !== '') {
-            return $value;
-        }
-        $lines = is_readable($file) ? file($file, FILE_IGNORE_NEW_LINES) : false;
-        foreach ($lines ?: [] as $line) {
-            $line = preg_replace('/^\xEF\xBB\xBF/', '', trim($line));
-            if (preg_match('/^(?:export\s+)?' . $variable . '\s*=\s*(.*)$/D', $line, $matches)) {
-                $raw = trim($matches[1]);
-                if (strlen($raw) >= 2 && in_array($raw[0], ['"', "'"], true) && $raw[0] === substr($raw, -1)) {
-                    $raw = substr($raw, 1, -1);
-                }
-                return $raw;
-            }
-        }
-        throw new InventoryError('token_missing');
     }
 
     /**

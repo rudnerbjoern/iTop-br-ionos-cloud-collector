@@ -131,7 +131,7 @@ jobs:
             --prefix=br-ionos-cloud-collector/ \
             --output=".tmp/br-ionos-cloud-collector-${RELEASE_TAG}.zip" \
             HEAD -- \
-            collectors VERSION LICENSE scripts/inventory.php conf/params.example.xml .env.example
+            collectors VERSION LICENSE scripts/inventory.php conf/params.example.xml
           cd .tmp
           sha256sum "br-ionos-cloud-collector-${RELEASE_TAG}.zip" \
             > "br-ionos-cloud-collector-${RELEASE_TAG}.zip.sha256"

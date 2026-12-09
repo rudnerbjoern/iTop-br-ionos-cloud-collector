@@ -21,7 +21,7 @@ try {
         if (!is_file($file)) {
             continue;
         }
-        $xml = simplexml_load_file($file, SimpleXMLElement::class, LIBXML_NONET);
+        $xml = simplexml_load_file($file, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
         if ($xml === false || $xml->getName() !== 'parameters') {
             throw new InventoryError('invalid_configuration');
         }

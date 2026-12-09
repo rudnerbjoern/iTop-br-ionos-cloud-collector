@@ -1,0 +1,223 @@
+<?php
+
+/**
+ * Exercise collection and projection with synthetic IONOS responses.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector\Tests\Unit\Inventory;
+
+use BR\IonosCloud\Collector\Inventory;
+use BR\IonosCloud\Collector\InventoryError;
+use BR\IonosCloud\Collector\Tests\Support\InventoryFixture;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../../../collectors/src/Inventory.php';
+require_once __DIR__ . '/../../../collectors/src/IonosApi.php';
+require_once __DIR__ . '/../../Support/InventoryFixture.php';
+
+/** Exercise collection and projection with synthetic IONOS responses. */
+final class InventoryTest extends TestCase
+{
+    /** Nested resources used to verify propagation of parent coverage. */
+    private const NESTED_PLAN = ['compute' => [
+        'bases' => ['https://example.invalid'],
+        'resources' => [
+            '/dc' => ['offset' => true],
+            '/dc/{dcId}/vms' => ['offset' => false],
+            '/dc/{dcId}/vms/{vmId}/nics' => ['offset' => false],
+        ],
+    ]];
+
+    /** A short page can precede the terminal empty page. */
+    public function testOffsetPaginationReadsEveryPage(): void
+    {
+        $pages = [
+            0 => ['items' => [['id' => 'a'], ['id' => 'b']]],
+            2 => ['items' => [['id' => 'c']]],
+            3 => ['items' => []],
+        ];
+        $scope = InventoryFixture::collectScope(static fn ($base, $path, $query) => $pages[$query['offset']]);
+
+        self::assertTrue($scope['complete']);
+        self::assertSame(3, $scope['pages']);
+        self::assertSame(['a', 'b', 'c'], array_column($scope['items'], 'id'));
+    }
+
+    /** Exported inventory only includes allowlisted properties. */
+    public function testProjectionOmitsPrivateProperties(): void
+    {
+        $scope = InventoryFixture::collectScope(static fn () => ['items' => [
+            ['id' => 'a', 'properties' => ['name' => 'VM', 'password' => 'test-only']],
+        ]], ['offset' => false]);
+
+        self::assertSame(['name' => 'VM'], $scope['items'][0]['attributes']);
+    }
+
+    /** A forbidden request reports its HTTP status and incomplete coverage. */
+    public function testDeniedAccessMarksScopeAsIncomplete(): void
+    {
+        $scope = InventoryFixture::collectScope(static fn () => throw new InventoryError('forbidden', 403));
+
+        self::assertFalse($scope['complete']);
+        self::assertSame('forbidden', $scope['status']);
+        self::assertSame(403, $scope['http']);
+    }
+
+    /** Rows already observed survive an error on the next page. */
+    public function testFailedLaterPageRetainsPartialInventory(): void
+    {
+        $scope = InventoryFixture::collectScope(static fn ($base, $path, $query) => $query['offset'] === 0
+            ? ['items' => [['id' => 'a'], ['id' => 'b']]]
+            : throw new InventoryError('rate_limited', 429));
+
+        self::assertFalse($scope['complete']);
+        self::assertSame('rate_limited', $scope['status']);
+        self::assertSame(1, $scope['pages']);
+        self::assertSame(['a', 'b'], array_column($scope['items'], 'id'));
+    }
+
+    /** Repeated IDs indicate that the endpoint ignored the requested offset. */
+    public function testRepeatedOffsetPageLeavesCoverageIncomplete(): void
+    {
+        $scope = InventoryFixture::collectScope(static fn () => ['items' => [['id' => 'a'], ['id' => 'b']]]);
+
+        self::assertFalse($scope['complete']);
+        self::assertSame('missing_or_repeated_id', $scope['status']);
+    }
+
+    /** Stopping at the configured page limit leaves the result incomplete. */
+    public function testPageLimitLeavesCoverageIncomplete(): void
+    {
+        $scope = InventoryFixture::collectScope(static fn () => ['items' => [['id' => 'a']]], maxPages: 1);
+
+        self::assertFalse($scope['complete']);
+        self::assertSame('page_limit', $scope['status']);
+    }
+
+    /** @return iterable<string,array{array,array,string,bool}> A response, options and expected coverage. */
+    public static function collectionResponses(): iterable
+    {
+        $offset = ['offset' => true];
+        $synthetic = ['offset' => true, 'syntheticNext' => true];
+        $empty = ['items' => [], 'offset' => 0, 'limit' => 2];
+        yield 'empty collection' => [['items' => []], $offset, 'empty', true];
+        yield 'unknown envelope' => [[], $offset, 'invalid_items', false];
+        yield 'truncated total' => [['items' => [], 'totalCount' => 2], $offset, 'unresolved_continuation', false];
+        yield 'unexpected continuation' => [
+            ['items' => [], '_links' => ['next' => 'https://example.invalid/next']],
+            $offset, 'unresolved_continuation', false,
+        ];
+        yield 'acknowledged synthetic next page' => [
+            $empty + ['_links' => ['next' => '?offset=2']], $synthetic, 'empty', true,
+        ];
+        yield 'unexpected synthetic offset' => [
+            $empty + ['_links' => ['next' => '?offset=20']], $synthetic, 'unresolved_continuation', false,
+        ];
+        yield 'foreign synthetic link' => [
+            $empty + ['_links' => ['next' => 'https://other.invalid/items?offset=2']],
+            $synthetic, 'unresolved_continuation', false,
+        ];
+        yield 'model catalog envelope' => [
+            ['data' => [['id' => 'model']]], ['offset' => false, 'items' => 'data'], 'present', true,
+        ];
+    }
+
+    /** The envelope and continuation determine whether a response covers its scope. */
+    #[DataProvider('collectionResponses')]
+    public function testCollectionResponseCoverage(array $page, array $options, string $status, bool $complete): void
+    {
+        $scope = InventoryFixture::collectScope(static fn () => $page, $options);
+
+        self::assertSame($status, $scope['status']);
+        self::assertSame($complete, $scope['complete']);
+    }
+
+    /** The collector decodes the next token without changing its opaque bytes. */
+    public function testOpaqueCursorReadsTheNextPage(): void
+    {
+        $scope = InventoryFixture::collectScope(static function ($base, $path, $query): array {
+            if (isset($query['pagination.token'])) {
+                self::assertSame('next+part', $query['pagination.token']);
+                return ['items' => [['id' => 'b']]];
+            }
+            return ['items' => [['id' => 'a']], '_links' => ['next' => $base . $path . '?pagination.token=next%2Bpart']];
+        }, ['offset' => false, 'cursor' => 'pagination.token']);
+
+        self::assertTrue($scope['complete']);
+        self::assertSame(['a', 'b'], array_column($scope['items'], 'id'));
+    }
+
+    /** A cursor URL on another origin is rejected before a second request. */
+    public function testForeignCursorIsNeverRequested(): void
+    {
+        $calls = 0;
+        $scope = InventoryFixture::collectScope(static function () use (&$calls): array {
+            ++$calls;
+            return ['items' => [['id' => 'a']], '_links' => ['next' => 'https://example.net/items?pagination.token=x']];
+        }, ['offset' => false, 'cursor' => 'pagination.token']);
+
+        self::assertSame('invalid_cursor_origin', $scope['status']);
+        self::assertSame(1, $calls);
+    }
+
+    /** Child scopes inherit incomplete coverage from the parent collection. */
+    public function testInaccessibleParentLeavesChildScopeIncomplete(): void
+    {
+        $inventory = new Inventory(static fn ($base, $path) => match ($path) {
+            '/dc' => ['items' => [['id' => 'customer/a']], 'totalCount' => 1],
+            '/dc/customer%2Fa/vms' => throw new InventoryError('forbidden', 403),
+            default => self::fail("Unexpected path: $path"),
+        });
+        $report = $inventory->collect(self::NESTED_PLAN);
+
+        self::assertFalse($report['complete']);
+        self::assertSame('parent_incomplete', $report['scopes'][2]['status']);
+    }
+
+    /** A complete empty parent collection has no children to request. */
+    public function testEmptyParentsRequireNoChildRequests(): void
+    {
+        $inventory = new Inventory(static function ($base, $path): array {
+            self::assertSame('/dc', $path);
+            return ['items' => []];
+        });
+        $report = $inventory->collect(self::NESTED_PLAN);
+
+        self::assertTrue($report['complete']);
+        self::assertSame('no_parents', $report['scopes'][2]['status']);
+    }
+
+    /** A missing resource plan cannot produce a complete report. */
+    public function testEmptyPlanIsRejected(): void
+    {
+        $inventory = new Inventory(static fn () => self::fail('Unexpected fixture request.'));
+        $this->expectException(InventoryError::class);
+        $this->expectExceptionMessageMatches('/^empty_resource_plan$/D');
+        $inventory->collect([]);
+    }
+
+    /** @return iterable<string,array{list<array{id:string}>,bool}> Reference lists and expected completeness. */
+    public static function embeddedReferences(): iterable
+    {
+        yield 'matching resource IDs' => [[['id' => 'lb']], true];
+        yield 'missing resource ID' => [[], false];
+    }
+
+    /** Unpaged load balancers can be corroborated by the parent datacenter. */
+    #[DataProvider('embeddedReferences')]
+    public function testEmbeddedReferencesVerifyUnpagedList(array $references, bool $complete): void
+    {
+        $scope = InventoryFixture::collectScope(static fn ($base, $path) => $path === '/items'
+            ? ['items' => [['id' => 'lb']]]
+            : ['entities' => ['networkloadbalancers' => ['items' => $references]]],
+            ['offset' => true, 'verifyEmbedded' => 'networkloadbalancers']);
+
+        self::assertSame($complete, $scope['complete']);
+    }
+}

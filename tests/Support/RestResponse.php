@@ -15,6 +15,20 @@ namespace BR\IonosCloud\Collector\Tests\Support;
 final class RestResponse
 {
     /**
+     * Return a counted core/get reply, including the native empty-result representation.
+     *
+     * @param array<int,array<string,mixed>> $rows Requested fields indexed by iTop object ID.
+     */
+    public static function rows(string $class, array $rows): array
+    {
+        $objects = [];
+        foreach ($rows as $id => $fields) {
+            $objects += self::one($class, $id, $fields)['objects'];
+        }
+        return ['code' => 0, 'message' => 'Found: ' . count($objects), 'objects' => $objects ?: null];
+    }
+
+    /**
      * Return a successful reply containing a single iTop object.
      *
      * @param array<string,mixed> $fields Requested output fields.

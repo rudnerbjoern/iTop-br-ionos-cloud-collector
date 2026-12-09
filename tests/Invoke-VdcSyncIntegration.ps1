@@ -78,7 +78,7 @@ param(
     [switch]$VpnOnly,
     [string]$DevelopmentPath = "$PSScriptRoot/../../itop-development-3-3",
     [string]$DatamodelPath = "$PSScriptRoot/../../iTop-br-ionos-cloud-datamodel",
-    [ValidateSet('All', 'Generic', 'GenericBridge', 'Both', 'Bare', 'Bridge')][string]$Variant = 'All',
+    [ValidateSet('All', 'Generic', 'GenericBridge', 'Both', 'Bare', 'Bridge')][string]$Variant = 'Both',
     [string]$CloudDatamodelPath = "$PSScriptRoot/../../iTop-br-cloud-datamodel"
 )
 $ErrorActionPreference = 'Stop'
@@ -147,10 +147,9 @@ function Copy-RuntimeBundle([string]$Source, [string]$Destination) {
 }
 $extensionCode = Copy-RuntimeBundle $model $cloudBundle
 Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$model/.dev/tests/Native" -Destination "$inputs/tests" -Recurse
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
-Copy-Item -LiteralPath "$PSScriptRoot/source-lifecycle.php", "$PSScriptRoot/nfs-import.php", "$PSScriptRoot/pcc-import.php", "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php", "$PSScriptRoot/database-backup-import.php" -Destination "$inputs/tests"
-Copy-Item -LiteralPath "$PSScriptRoot/security-group-import.php", "$PSScriptRoot/classic-load-balancer-import.php", "$PSScriptRoot/alb-import.php", "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
-Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php", "$PSScriptRoot/reservation-import.php", "$PSScriptRoot/subnet-import.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$PSScriptRoot/Integration" -Destination "$inputs/tests" -Recurse
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse
 Copy-Item -LiteralPath "$base/conf/params.distrib.xml" -Destination "$inputs/base/conf"
 # Only the public runtime is needed. Local parameters, exports and tokens stay outside the fixture.
@@ -161,9 +160,18 @@ $variants = switch ($Variant) {
     'Both' { 'Bare', 'Bridge' }
     default { $Variant }
 }
+$combinedAcceptance = $Variant -eq 'Both' -and !($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $PSBoundParameters[$_] })
+if ($combinedAcceptance) {
+    Copy-Item -LiteralPath "$model/.dev/tests/integration.php" -Destination "$inputs/tests/compiled-model.php"
+    Copy-Item -Path "$model/.dev/tests/Integration/*.php" -Destination "$inputs/tests/Integration"
+}
 if ('Bare' -in $variants -or 'Bridge' -in $variants) {
     $addon = (New-Item -ItemType Directory -Path "$scratch/ionos-bundle").FullName
     $null = Copy-RuntimeBundle (Resolve-Path -LiteralPath $DatamodelPath).Path $addon
+    if ($combinedAcceptance) {
+        $null = New-Item -ItemType Directory -Path "$addon/.dev"
+        Copy-Item -LiteralPath "$DatamodelPath/.dev/tests" -Destination "$addon/.dev" -Recurse
+    }
 }
 foreach ($mode in $variants) {
     [IO.File]::WriteAllText("$inputs/bridge-mode", $mode)
