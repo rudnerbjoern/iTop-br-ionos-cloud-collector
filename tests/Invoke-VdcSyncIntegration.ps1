@@ -25,6 +25,8 @@ Run the In-Memory DB v2 cluster and primary endpoint fixture.
 Run the regional MongoDB v2 service, engine, schema and endpoint fixture.
 .PARAMETER PostgreSqlOnly
 Run the PostgreSQL service, LAN and native reported database fixtures.
+.PARAMETER DatabaseBackupOnly
+Run the shared backup configuration fixture for all four regional database engines.
 .PARAMETER MariaDbOnly
 Run the managed MariaDB cluster, database engine, initial schema and LAN synchronization fixtures.
 .PARAMETER VolumeOnly
@@ -63,6 +65,7 @@ param(
     [switch]$ClassicLoadBalancerOnly,
     [switch]$VmOnly,
     [switch]$VolumeOnly,
+    [switch]$DatabaseBackupOnly,
     [switch]$MariaDbOnly,
     [switch]$PostgreSqlOnly,
     [switch]$MongoDbOnly,
@@ -97,6 +100,7 @@ if ($SubnetOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' 
 if ($SecurityGroupsOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'SecurityGroupsOnly' -and $PSBoundParameters[$_] })) { throw 'Run the security group fixture separately.' }
 if ($ClassicLoadBalancerOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'ClassicLoadBalancerOnly' -and $PSBoundParameters[$_] })) { throw 'Run the Classic Load Balancer fixture separately.' }
 if ($PccOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'PccOnly' -and $PSBoundParameters[$_] })) { throw 'Run the PCC fixture separately.' }
+if ($DatabaseBackupOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'DatabaseBackupOnly' -and $PSBoundParameters[$_] })) { throw 'Run the database backup fixture separately.' }
 if ($NfsOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'NfsOnly' -and $PSBoundParameters[$_] })) { throw 'Run the NFS fixture separately.' }
 if ($SourceLifecycleOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'SourceLifecycleOnly' -and $PSBoundParameters[$_] })) { throw 'Run the source lifecycle fixture separately.' }
 $base = (Resolve-Path -LiteralPath $BasePath).Path
@@ -108,6 +112,7 @@ $cloudBundle = Join-Path $scratch 'cloud-bundle'
 $inputs = Join-Path $cloudBundle '.dev'
 $null = New-Item -ItemType Directory -Path "$inputs/tests", "$inputs/base/conf", "$inputs/module"
 
+if ($DatabaseBackupOnly) { [IO.File]::WriteAllText("$inputs/database-backup-only", '1') }
 if ($NfsOnly) { [IO.File]::WriteAllText("$inputs/nfs-only", '1') }
 if ($SourceLifecycleOnly) { [IO.File]::WriteAllText("$inputs/source-lifecycle-only", '1') }
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
@@ -143,7 +148,7 @@ function Copy-RuntimeBundle([string]$Source, [string]$Destination) {
 $extensionCode = Copy-RuntimeBundle $model $cloudBundle
 Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
-Copy-Item -LiteralPath "$PSScriptRoot/source-lifecycle.php", "$PSScriptRoot/nfs-import.php", "$PSScriptRoot/pcc-import.php", "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$PSScriptRoot/source-lifecycle.php", "$PSScriptRoot/nfs-import.php", "$PSScriptRoot/pcc-import.php", "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php", "$PSScriptRoot/database-backup-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/security-group-import.php", "$PSScriptRoot/classic-load-balancer-import.php", "$PSScriptRoot/alb-import.php", "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php", "$PSScriptRoot/reservation-import.php", "$PSScriptRoot/subnet-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse

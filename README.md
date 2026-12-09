@@ -424,7 +424,7 @@ Open the application load balancer under the Cloud's **Network resources**. Its 
 
 ### Classic load balancer inventory
 
-Under the Cloud, open **Network resources** and select a classic load balancer. Its member list opens the existing VM interfaces. The balancer remains in production when its last member leaves. A partial member list retains the last confirmed assignments. [LB-1 model and synchronization](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-classic-load-balancer)
+Under the Cloud, open **Network resources** and select a classic load balancer. Its member list opens the existing VM interfaces. The balancer remains in production when its last member leaves. A partial member list retains the last confirmed assignments. [Classic load balancer model and synchronization](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-classic-load-balancer)
 
 ### Network load balancer inventory
 

@@ -23,7 +23,7 @@ use RuntimeException;
 
 require_once __DIR__ . '/../../collectors/src/Run.php';
 
-/** Test VOL-1 using paginated provider responses and the deployed source definitions. */
+/** Test block volumes and VM attachments using paginated provider responses and the deployed source definitions. */
 final class VolumeInventoryTest extends TestCase
 {
     private const CLOUD = 'c0d8e17a-117c-46c1-8c09-32aab3a40401';

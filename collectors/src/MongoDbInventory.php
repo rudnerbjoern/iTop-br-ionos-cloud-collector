@@ -25,6 +25,7 @@ require_once __DIR__ . '/DatabaseClusterInventory.php';
 final class MongoDbInventory extends DatabaseClusterInventory
 {
     public const PRODUCTS = ['dbaas/mongo' => 2];
+    protected const V2_BACKUP_PROPERTY = 'snapshot';
     protected const ENGINE = 'MongoDB';
     protected const V2_MAX_INSTANCES = 45;
     protected const V2_ADDRESS = 'serviceAddress';

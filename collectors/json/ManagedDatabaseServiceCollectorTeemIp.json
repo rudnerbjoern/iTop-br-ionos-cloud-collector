@@ -90,6 +90,27 @@
             "finalclass": "SynchroAttribute"
         },
         {
+            "attcode": "backup_location",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "backup_retention_days",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
+            "attcode": "snapshot_hours_utc",
+            "update": "1",
+            "reconcile": "0",
+            "update_policy": "master_locked",
+            "finalclass": "SynchroAttribute"
+        },
+        {
             "attcode": "cloud_lan_id",
             "update": "1",
             "reconcile": "0",

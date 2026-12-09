@@ -37,6 +37,7 @@ final class MariaDbInventoryTest extends TestCase
                 'connection' => $network + ['primaryInstanceAddress' => '2001:db8::7/64']]
             : ['displayName' => $name, 'mariadbVersion' => '10.6', 'instances' => 3,
                 'connections' => [$network + ['cidr' => '192.0.2.7/24']]];
+        $properties['backup'] = ['location' => 'eu-central-2', 'retentionDays' => 30];
         $properties['credentials'] = ['password' => 'never-export-this'];
         return ['id' => $id, 'properties' => $properties];
     }
@@ -88,7 +89,10 @@ final class MariaDbInventoryTest extends TestCase
             self::assertCount(2, $byId);
             self::assertSame(['provider_resource_id' => self::ID, 'name' => 'Billing', 'engine' => 'MariaDB',
                 'location' => 'de/fra', 'version' => '11.4', 'instances' => 3, 'dns_name' => null, 'databases' => [],
-                'connection' => ['cloud_id' => self::DC, 'lan_id' => '7', 'address' => '2001:db8::7']], $byId[self::ID]);
+                'connection' => ['cloud_id' => self::DC, 'lan_id' => '7', 'address' => '2001:db8::7'],
+                'backup_location' => 'eu-central-2', 'backup_retention_days' => 30, 'snapshot_hours_utc' => null], $byId[self::ID]);
+            self::assertNull($byId[self::OTHER]['backup_retention_days']);
+            self::assertNull($byId[self::OTHER]['backup_location']);
             self::assertSame('de/txl', $byId[self::OTHER]['location']);
             self::assertSame(3, $byId[self::OTHER]['instances']);
             self::assertSame('10.6', $byId[self::OTHER]['version']);

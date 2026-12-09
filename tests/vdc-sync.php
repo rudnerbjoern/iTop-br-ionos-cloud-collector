@@ -480,6 +480,9 @@ $fixturePlan['dbaas/inmemorydb'] = [
     'bases' => ['https://in-memory-db.de-fra.localhost:8443/v2'],
     'resources' => ['/clusters' => ['offset' => true]],
 ];
+foreach (['dbaas/mariadb' => '/backups', 'dbaas/psql' => '/backups', 'dbaas/mongo' => '/snapshots', 'dbaas/inmemorydb' => '/snapshots'] as $product => $path) {
+    $fixturePlan[$product]['resources'][$path] = ['offset' => true];
+}
 file_put_contents("$directory/collectors/resources.json", json_encode($fixturePlan, JSON_THROW_ON_ERROR));
 $mode = trim(file_get_contents("$inputs/bridge-mode"));
 $genericOnly = in_array($mode, ['Generic', 'GenericBridge'], true);
@@ -568,6 +571,11 @@ try {
         $created = new DBObjectSet(DBObjectSearch::FromOQL($lookup), [], ['uuid' => $uuid, 'provider' => $provider->GetKey()]);
         verify($created->Count() === 0, 'The collector imported a Cloud on a generic-only target.');
         echo "Generic-only target rejected before synchronization.\n";
+        return;
+    }
+    require_once __DIR__.'/database-backup-import.php';
+    if (is_file("$inputs/database-backup-only")) {
+        verifyDatabaseBackupImport($directory, (int) $customer->GetKey(), (int) $provider->GetKey());
         return;
     }
     if (is_file("$inputs/source-lifecycle-only")) {
@@ -967,6 +975,7 @@ try {
     verifyPostgreSqlImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
     verifyValkeyImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
     verifyMongoDbImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey(), $bridge);
+    verifyDatabaseBackupImport($directory, (int) $customer->GetKey(), (int) $provider->GetKey());
     verifyCrossConnectImport($directory, $uuid, (int) $customer->GetKey(), (int) $provider->GetKey());
     echo 'VDC and LAN synchronization '.($bridge ? 'with' : 'without')." TeemIP: create, rename, scope and partial-read checks passed.\n";
 } finally {
