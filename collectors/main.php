@@ -128,6 +128,7 @@ require_once __DIR__ . '/src/NlbCollectors.php';
 require_once __DIR__ . '/src/AlbCollectors.php';
 require_once __DIR__ . '/src/AlbRoutingCollectors.php';
 require_once __DIR__ . '/src/VpnCollectors.php';
+require_once __DIR__ . '/src/VpnConnectionCollectors.php';
 require_once __DIR__ . '/src/VmOperatingSystems.php';
 require_once __DIR__ . '/src/OSCatalogCollectors.php';
 require_once __DIR__ . '/src/VmCollector.php';
@@ -226,6 +227,10 @@ $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $nfsEnabled = IonosCollectionPlan::$useNfs && ($enabled['BRIonosNfsClusterCollector'] ?? 'no') === 'yes';
 $sharesEnabled = $nfsEnabled && ($enabled['BRIonosNfsShareCollector'] ?? 'no') === 'yes';
+$vpnConnectionSources = array_intersect([
+    'wireguard' => \BRIonosVpnWireGuardPeerCollector::class,
+    'ipsec' => \BRIonosVpnIpsecTunnelCollector::class,
+], array_keys($enabled, 'yes', true));
 $nfsClusters = $nfsShares = [];
 $nlbRulesEnabled = ($enabled['BRIonosNlbForwardingRuleCollector'] ?? 'no') === 'yes';
 $classicEnabled = ($enabled['BRIonosClassicLoadBalancerCollector'] ?? 'no') === 'yes';
@@ -291,7 +296,7 @@ if (!$configureOnly) {
         includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled, includeCrossConnects: $plan->hasCrossConnects,
         includeNlbRules: $nlbRulesEnabled, includeClassicBalancers: $classicEnabled, includeClassicMemberships: $classicMembersEnabled,
         includeAlbs: $albEnabled, includeAlbRules: $albRulesEnabled, includeTargetGroups: $groupsEnabled,
-        includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled);
+        includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled, vpnConnectionProtocols: array_keys($vpnConnectionSources));
     if ($plan->hasCrossConnects) {
         $crossConnects = SourceInventory::prepare(
             \BRIonosPrivateCrossConnectCollector::class,
@@ -788,6 +793,26 @@ if ($plan->hasVpnSources) {
             VpnTargetScopes::configure($vpnGateways, $org, $provider, $capabilities['ipam'], $capabilities['ipv6'], $enabled, $incompleteVpn);
         }
     );
+    foreach ($vpnConnectionSources as $protocol => $source) {
+        SourceInventory::prepare(
+            $source,
+            /**
+             * Bind this protocol's complete child lists to their gateway-specific native sources.
+             *
+             * @return void
+             */
+            static function () use ($protocol, $source, $sourceScope, $report, $vpnGateways, $configureOnly): void {
+                $groups = [];
+                if (!$configureOnly) {
+                    $connections = VpnConnectionInventory::snapshot($report, $vpnGateways, [$protocol], SourceFailures::report(...));
+                    foreach ($connections as $group) {
+                        $groups[$group['gateway']['id']] = $group;
+                    }
+                }
+                $source::setGroups($groups, $sourceScope);
+            }
+        );
+    }
 }
 if ($plan->hasDatabaseSources && ($enabled['BRIonosDatabaseSoftwareCollector'] ?? 'no') === 'yes') {
     SourceInventory::prepare(

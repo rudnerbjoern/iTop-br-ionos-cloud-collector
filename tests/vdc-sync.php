@@ -269,6 +269,13 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
             $pages["/datacenters/$id/applicationloadbalancers"] ??= ['status' => 200, 'items' => []];
         }
     }
+    foreach (['/wireguardgateways' => 'peers', '/ipsecgateways' => 'tunnels'] as $gatewayPath => $child) {
+        if (str_ends_with($path, $gatewayPath)) {
+            foreach ($items as $item) {
+                $pages[$path.'/'.$item['id'].'/'.$child] ??= ['status' => 200, 'items' => []];
+            }
+        }
+    }
     if (str_ends_with($path, '/natgateways')) {
         foreach ($items as $item) {
             $pages[$path.'/'.$item['id'].'/rules'] ??= ['status' => 200, 'items' => []];
@@ -444,6 +451,7 @@ if (is_file("$inputs/nfs-only") || is_file("$inputs/source-lifecycle-only")) {
 }
 $fixturePlan['vpn'] = ['bases' => ['https://vpn.de-txl.localhost:8443', 'https://vpn.de-fra.localhost:8443'], 'resources' => [
     '/ipsecgateways' => ['offset' => true], '/wireguardgateways' => ['offset' => true],
+    '/ipsecgateways/{gatewayId}/tunnels' => ['offset' => true], '/wireguardgateways/{gatewayId}/peers' => ['offset' => true],
 ]];
 foreach (['mariadb-v1' => '', 'dbaas/mariadb' => '/v2'] as $product => $version) {
     $fixturePlan[$product] = [

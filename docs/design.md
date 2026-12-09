@@ -162,7 +162,7 @@ the IKE version. WireGuard imports the listen port and has a separate source
 for interface addresses. Both types have sources for LAN attachments and
 LAN-side addresses. With TeemIP, an endpoint change updates the reference
 to the shared host. Provisioning status belongs to the local inventory report.
-[VPN import fixtures](../tests/vpn-import.php)
+WireGuard peers and IPsec tunnels have separate native sources per gateway. Both types appear on the gateway's VPN connections tab. [Connection identity, coverage and withdrawal](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-vpn-connections) · [VPN import fixtures](../tests/vpn-import.php)
 
 ## Native iTop and TeemIP mappings
 
