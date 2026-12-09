@@ -40,6 +40,22 @@ namespace BR\IonosCloud\Collector {
         ];
 
         /**
+         * Return the native data source name for this protocol and installation.
+         *
+         * @param string $protocol Provider VPN protocol (ipsec or wireguard).
+         * @param string $scope Organization and provider scope appended to the source name.
+         * @return string Stable name used for target discovery and native gateway imports.
+         */
+        public static function gatewaySourceName(string $protocol, string $scope): string
+        {
+            $label = match ($protocol) {
+                'ipsec' => 'IPsec',
+                'wireguard' => 'WireGuard',
+            };
+            return "IONOS $label gateways - $scope";
+        }
+
+        /**
          * Bind VPN gateways, LAN attachments and addresses to their scoped native sources.
          *
          * @param list<array> $gateways Validated observations from the regional service lists.
@@ -75,8 +91,8 @@ namespace BR\IonosCloud\Collector {
                         $address => $ip];
                 }
             }
-            BRIonosVpnIpsecGatewayCollector::configure($rows['ipsec'], "IONOS IPsec gateways - $scope", $org, $provider, $ipam);
-            BRIonosVpnWireGuardGatewayCollector::configure($rows['wireguard'], "IONOS WireGuard gateways - $scope", $org, $provider, $ipam);
+            BRIonosVpnIpsecGatewayCollector::configure($rows['ipsec'], self::gatewaySourceName('ipsec', $scope), $org, $provider, $ipam);
+            BRIonosVpnWireGuardGatewayCollector::configure($rows['wireguard'], self::gatewaySourceName('wireguard', $scope), $org, $provider, $ipam);
             BRIonosVpnLanCollector::configure($attachments, "IONOS VPN LAN attachments - $scope", $org, $provider, $ipam);
             BRIonosVpnLanAddressCollector::configure($lanAddresses, "IONOS VPN LAN addresses - $scope", $org, $provider, $ipam);
             BRIonosVpnInterfaceAddressCollector::configure($interfaces, "IONOS VPN interface addresses - $scope", $org, $provider, $ipam);

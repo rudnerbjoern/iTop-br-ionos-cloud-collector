@@ -371,5 +371,15 @@
             <enable>yes</enable>
             <rank>58</rank>
         </collector>
+        <collector>
+            <name>BRIonosVpnWireGuardPeerCollector</name>
+            <enable>yes</enable>
+            <rank>59</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVpnIpsecTunnelCollector</name>
+            <enable>yes</enable>
+            <rank>60</rank>
+        </collector>
     </collectors_launch_sequence>
 </parameters>

@@ -10,10 +10,10 @@
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
-    use Closure;
     use Utils;
 
     require_once __DIR__ . '/CloudChildCollector.php';
+    require_once __DIR__ . '/ParentScopedCollector.php';
     require_once __DIR__ . '/NetworkIpSources.php';
     require_once __DIR__ . '/NicSync.php';
     require_once __DIR__ . '/VmInventory.php';
@@ -73,49 +73,14 @@ namespace BR\IonosCloud\Collector {
             \BRIonosNfsShareCollector::setClusters($sharesByCluster, $scope);
         }
     }
-
-    /**
-     * Per-cluster CSV storage for native share synchronization.
-     *
-     * Responsibilities:
-     *  - Isolate a cluster's share CSV chunks while Combodo Base processes its source.
-     *
-     * Notes:
-     *  - The original data directory is restored after the operation.
-     */
-    final class NfsShareFiles extends Utils
-    {
-        /**
-         * Scope the synchronous Base operation and always restore the preceding data directory.
-         *
-         * @param string $uuid Provider resource UUID.
-         * @param Closure():bool $operation Native Base operation to run in the cluster's data directory.
-         * @return bool Result of the supplied operation.
-         * @throws \Throwable If the supplied operation throws. The original Base data directory is restored.
-         */
-        public static function forCluster(string $uuid, Closure $operation): bool
-        {
-            $directory = dirname(parent::GetDataFilePath('BRIonosNfsShareCollector'));
-            $original = self::$oConfig->Get('data_path', '%APPROOT%/data/');
-            self::$oConfig->Set('data_path', "$directory/nfs-shares/$uuid");
-            try {
-                return $operation();
-            } finally {
-                self::$oConfig->Set('data_path', $original);
-            }
-        }
-    }
 }
 
 namespace {
     use BR\IonosCloud\Collector\CloudChildCollector;
-    use BR\IonosCloud\Collector\InventorySyncCollector;
+    use BR\IonosCloud\Collector\ParentScopedCollector;
     use BR\IonosCloud\Collector\NetworkIpSources;
     use BR\IonosCloud\Collector\NetworkLookup;
-    use BR\IonosCloud\Collector\NfsShareFiles;
     use BR\IonosCloud\Collector\NicSync;
-    use BR\IonosCloud\Collector\SourceDefinitions;
-    use BR\IonosCloud\Collector\SourceFailures;
     use BR\IonosCloud\Collector\TeemIpHostQueries;
     use BR\IonosCloud\Collector\VmInventory;
 
@@ -234,14 +199,10 @@ namespace {
      * Notes:
      *  - A confirmed empty list can expire shares for that cluster independently of other clusters.
      */
-    final class BRIonosNfsShareCollector extends InventorySyncCollector
+    final class BRIonosNfsShareCollector extends ParentScopedCollector
     {
-        protected const COMPLETE_FULL_LOAD = true;
-        private static array $groups = [];
-        private static string $scope;
-        /** @var array<string,self> Independent Base source IDs, import files and collection state. */
-        private array $workers = [];
-        private string $cluster;
+        protected const SOURCE_LABEL = 'IONOS NFS shares';
+        protected const DATA_DIRECTORY = 'nfs-shares';
 
         /**
          * Bind the verified lists. A present cluster with no shares is an authoritative empty snapshot.
@@ -252,8 +213,7 @@ namespace {
          */
         public static function setClusters(array $groups, string $scope): void
         {
-            self::$groups = $groups;
-            self::$scope = $scope;
+            parent::bindParents($groups, $scope);
         }
 
         /**
@@ -264,7 +224,7 @@ namespace {
          */
         protected function replicaKey(array $row): ?string
         {
-            return $row['nas_id'] === $this->cluster ? VmInventory::uuid($row['provider_resource_id']) : null;
+            return $row['nas_id'] === $this->parentId ? VmInventory::uuid($row['provider_resource_id']) : null;
         }
 
         /**
@@ -286,112 +246,6 @@ namespace {
         public function GetSynchroDataSourceDefinitionFile(): string
         {
             return dirname(__DIR__) . '/json/NfsShareCollector.json';
-        }
-
-        /**
-         * Retain one Base collector instance per eligible cluster across the four native passes.
-         *
-         * @return void
-         * @throws \RuntimeException If the per-cluster source name contains an invalid cluster UUID.
-         */
-        protected function initializeSource(): void
-        {
-            $clusters = Utils::ReadBooleanParameter('configure_only', false)
-                ? SourceDefinitions::parentIds('IONOS NFS shares - ', ' - ' . self::$scope)
-                : array_keys(self::$groups);
-            foreach ($clusters as $uuid) {
-                if (!is_string($uuid) || VmInventory::uuid($uuid) !== $uuid) {
-                    throw new RuntimeException('Invalid NFS share source cluster UUID.');
-                }
-                $this->workers[$uuid] = new self();
-                $this->workers[$uuid]->cluster = $uuid;
-            }
-            $this->eachCluster('initialization');
-        }
-
-        /**
-         * Configure each eligible native data source using the Base placeholders.
-         *
-         * @param array<string,mixed> $placeholders Configured Base substitutions for the native source definition.
-         * @return bool True after processing the eligible clusters. Worker failures are recorded separately.
-         */
-        protected function configureDataSource($placeholders): bool
-        {
-            return $this->eachCluster('configuration', $placeholders);
-        }
-
-        /**
-         * Collect complete child snapshots into separate Base CSV directories.
-         *
-         * @param int $iMaxChunkSize Maximum number of rows per Base chunk, or zero for the Base default.
-         * @return bool True after processing the eligible clusters. Worker failures are recorded separately.
-         */
-        protected function collectSource($iMaxChunkSize = 0): bool
-        {
-            return $this->eachCluster('collection', $iMaxChunkSize);
-        }
-
-        /**
-         * Synchronize eligible sources after their owning clusters have succeeded.
-         *
-         * @param int $iMaxChunkSize Maximum number of rows per Base chunk, or zero for the Base default.
-         * @return bool True after processing the eligible clusters. Worker failures are recorded separately.
-         */
-        protected function synchronizeSource($iMaxChunkSize = 0): bool
-        {
-            return $this->eachCluster('synchronization', $iMaxChunkSize);
-        }
-
-        /**
-         * A failed scope never executes its following phases or prevents another scope from running.
-         *
-         * @param string $phase Native phase: initialization, configuration, collection or synchronization.
-         * @param mixed $argument Placeholders for configuration, chunk size for collection or synchronization, or null for initialization.
-         * @return bool True after running eligible workers. Individual cluster failures are reported through SourceFailures.
-         */
-        private function eachCluster(string $phase, mixed $argument = null): bool
-        {
-            foreach ($this->workers as $uuid => $worker) {
-                try {
-                    if (!$worker->nativePhase($phase, $argument)) {
-                        throw new RuntimeException('Native operation failed.');
-                    }
-                } catch (Throwable $error) {
-                    unset($this->workers[$uuid]);
-                    SourceFailures::report("NFS shares $uuid $phase: " . $error->getMessage());
-                }
-            }
-            return true;
-        }
-
-        /**
-         * Bind this instance's snapshot before each native pass, including authoritative empty loads.
-         *
-         * @param string $phase Native phase: initialization, configuration, collection or synchronization.
-         * @param mixed $argument Placeholders for configuration, chunk size for collection or synchronization, or null for initialization.
-         * @return bool Result of the selected native phase, or true after initialization.
-         */
-        private function nativePhase(string $phase, mixed $argument): bool
-        {
-            $uuid = $this->cluster;
-            self::setSnapshot(self::$groups[$uuid] ?? [], "IONOS NFS shares - $uuid - " . self::$scope);
-            if ($phase === 'initialization') {
-                parent::initializeSource();
-                return true;
-            }
-            if ($phase === 'configuration') {
-                return parent::configureDataSource($argument);
-            }
-            return NfsShareFiles::forCluster(
-                $uuid,
-                /**
-                 * Run the selected share phase in the cluster-specific CSV directory.
-                 *
-                 * @return bool Result of native share collection or synchronization.
-                 */
-                fn(): bool => $phase === 'collection'
-                    ? parent::collectSource($argument) : parent::synchronizeSource($argument)
-            );
         }
     }
 }

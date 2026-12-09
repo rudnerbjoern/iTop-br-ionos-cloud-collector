@@ -15,6 +15,7 @@ use RuntimeException;
 
 require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/VmInventory.php';
+require_once __DIR__ . '/VpnConnectionInventory.php';
 
 /**
  * Regional inventory of IPsec and WireGuard gateways.
@@ -55,7 +56,7 @@ final class VpnInventory
             $lans[strtolower($row['cloud_id'])][$row['provider_resource_id']] = true;
         }
         foreach ($report['scopes'] as $scope) {
-            if ($scope['product'] !== 'vpn') {
+            if ($scope['product'] !== 'vpn' || in_array($scope['template'] ?? null, VpnConnectionInventory::TEMPLATES, true)) {
                 continue;
             }
             $host = parse_url($scope['base'], PHP_URL_HOST);

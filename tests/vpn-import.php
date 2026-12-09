@@ -389,6 +389,8 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
         && (int) $lan($ipsecId, '2')->GetKey() === $lan2,
         'Restored VDC visibility must update the original VPN gateway and preserve its LAN attachment.');
 
+    verifyVpnConnections($dir, $ipsecResource, $wireguardResource, $ipsecId, $wireguardId);
+
     setEndpoint($dir, $ipsecPath, []);
     setEndpoint($dir, $wireguardPath, []);
     setEndpoint($dir, 'vpn.de-fra.localhost:8443'.$ipsecPath, []);
@@ -400,4 +402,66 @@ function verifyVpnImport(string $dir, string $uuid, int $cloud, int $otherCloud,
         && $assignment($interface, 'vpn_gateway_id', $wireguardId, '172.16.0.1') === $wgInterface,
         'A complete empty inventory must retain the gateways and their previous relationships.');
     echo "Native VPN replicas, adoption, regional and protocol isolation, scoped hosts, retries and retention passed.\n";
+}
+
+/** Exercise native per-gateway child imports, an incomplete page and confirmed withdrawal. */
+function verifyVpnConnections(string $dir, string $ipsec, string $wireguard, int $ipsecId, int $wireguardId): void
+{
+    $peerPath = "/wireguardgateways/$wireguard/peers";
+    $tunnelPath = "/ipsecgateways/$ipsec/tunnels";
+    $peer = ['id' => 'a66ed908-ec6f-4e31-b83f-3e4eb1d7964b', 'type' => 'wireguardpeer', 'properties' => [
+        'name' => 'Berlin office', 'description' => 'Provider description', 'endpoint' => ['host' => 'vpn.example.org', 'port' => 51820],
+        'allowedIPs' => ['198.51.100.0/24', '2001:db8:20::/64'],
+    ]];
+    $tunnel = ['id' => '52644c38-0ac8-49f7-b826-19e9577a611a', 'type' => 'ipsectunnel', 'properties' => [
+        'name' => 'Berlin office', 'remoteHost' => '203.0.113.75', 'cloudNetworkCIDRs' => ['192.0.2.0/24'],
+        'peerNetworkCIDRs' => ['198.51.100.0/24'],
+    ]];
+    setEndpoint($dir, $peerPath, [$peer]);
+    setEndpoint($dir, $tunnelPath, [$tunnel]);
+    runCollector($dir, true);
+    $lookup = 'SELECT CloudVpnConnection WHERE vpn_gateway_id = :gateway AND provider_resource_id = :uuid';
+    $peerKey = ['gateway' => $wireguardId, 'uuid' => $peer['id']];
+    $tunnelKey = ['gateway' => $ipsecId, 'uuid' => $tunnel['id']];
+    $peerCi = one($lookup, $peerKey);
+    $tunnelCi = one($lookup, $tunnelKey);
+    $peerId = (int) $peerCi->GetKey();
+    $tunnelId = (int) $tunnelCi->GetKey();
+    verify(get_class($peerCi) === 'CloudWireGuardPeer' && get_class($tunnelCi) === 'CloudIpsecTunnel'
+        && $peerCi->Get('endpoint_host') === 'vpn.example.org' && (int) $peerCi->Get('endpoint_port') === 51820
+        && $tunnelCi->Get('local_cidrs') === '192.0.2.0/24' && $tunnelCi->Get('remote_cidrs') === '198.51.100.0/24',
+        'Each protocol must resolve its own gateway and keep its endpoint and prefix roles.');
+    foreach ([[$wireguardId, $peerId], [$ipsecId, $tunnelId]] as [$gatewayId, $connectionId]) {
+        $children = MetaModel::GetObject('CloudVpnGateway', $gatewayId)->Get('connections_list');
+        verify($children->Count() === 1 && (int) $children->Fetch()->GetKey() === $connectionId,
+            'Each gateway must display its own connection.');
+    }
+    $peerCi->Set('description', 'Operator description');
+    $peerCi->DBUpdate();
+    $prefixes = $peerCi->Get('remote_cidrs');
+    $peer['properties']['allowedIPs'] = array_reverse($peer['properties']['allowedIPs']);
+    $peer['properties']['name'] = 'Renamed office';
+    setEndpoint($dir, $peerPath, [$peer]);
+    runCollector($dir, true);
+    $updated = one($lookup, $peerKey);
+    verify((int) $updated->GetKey() === $peerId && $updated->Get('name') === 'Renamed office'
+        && $updated->Get('description') === 'Operator description' && $updated->Get('remote_cidrs') === $prefixes,
+        'Rename and prefix reordering must preserve identity, the manual description and the normalized networks.');
+
+    expireFixtureReplica('CloudWireGuardPeer', $peerId, 604800);
+    expireFixtureReplica('CloudIpsecTunnel', $tunnelId, 604800);
+    $extra = $peer;
+    $extra['id'] = 'f1785d60-710c-4919-8c8a-8119514e63c1';
+    setEndpoint($dir, $peerPath, [$extra, $peer], pageTwoStatus: 403);
+    setEndpoint($dir, $tunnelPath, []);
+    runCollector($dir, false);
+    verify((int) one($lookup, $peerKey)->GetKey() === $peerId
+        && MetaModel::GetObject('CloudIpsecTunnel', $tunnelId, false) === null,
+        'A failed peer page must preserve that gateway while a complete tunnel withdrawal expires.');
+    setEndpoint($dir, $peerPath, []);
+    runCollector($dir, true);
+    verify(MetaModel::GetObject('CloudWireGuardPeer', $peerId, false) === null, 'A complete empty list must expire the missing peer.');
+    $sources = new DBObjectSet(DBObjectSearch::FromOQL(
+        "SELECT SynchroDataSource WHERE scope_class IN ('CloudWireGuardPeer','CloudIpsecTunnel')"));
+    verify($sources->Count() === 2, 'Used empty sources must remain, while gateways with no observed children need no source.');
 }

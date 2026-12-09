@@ -111,6 +111,7 @@ source classes, reservation adoption, public endpoints, LAN-side hosts,
 WireGuard interface addresses and VDC-scoped replica keys. Repeated
 imports exercise regional and protocol failures, a rename and retention of missing and manual entries. It simulates a second-page failure and
 an unresolved LAN while a complete list for the other protocol reconciles.
+The fixture also exercises both native gateway connection sources, stable identity after a peer rename, retention after a failed second page and withdrawal on an independently verified empty list.
 Use `-Variant Both -VpnOnly` for both Docker targets, and `composer test -- --filter Vpn` for focused offline checks.
 
 ## NAT model upgrade

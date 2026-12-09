@@ -13,6 +13,7 @@ namespace BR\IonosCloud\Collector;
 
 use Closure;
 require_once __DIR__ . '/IpFacts.php';
+require_once __DIR__ . '/VpnConnectionInventory.php';
 require_once __DIR__ . '/NfsInventory.php';
 require_once __DIR__ . '/MariaDbInventory.php';
 require_once __DIR__ . '/PostgreSqlInventory.php';
@@ -82,6 +83,12 @@ final class Inventory
                     }
                     if ($product === 'nfs' && in_array($template, [NfsInventory::CLUSTERS, NfsInventory::SHARES], true)) {
                         $options['nfsTemplate'] = $template;
+                    }
+                    if ($product === 'vpn') {
+                        $protocol = array_search($template, VpnConnectionInventory::TEMPLATES, true);
+                        if ($protocol !== false) {
+                            $options['vpnConnectionProtocol'] = $protocol;
+                        }
                     }
                     // Each child instance uses its parent's actual path and provider ID.
                     $scopesToRead = [$template];
@@ -384,6 +391,9 @@ final class Inventory
         $properties = $item['properties'] ?? [];
         if (!is_array($properties)) {
             throw new InventoryError('invalid_properties');
+        }
+        if (isset($options['vpnConnectionProtocol'])) {
+            return VpnConnectionInventory::project($id, $properties, $options['vpnConnectionProtocol']);
         }
         if (isset($options['nfsTemplate'])) {
             $metadata = $item['metadata'] ?? null;

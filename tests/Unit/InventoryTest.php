@@ -51,6 +51,24 @@ final class InventoryTest extends TestCase
         return $inventory->collect($plan)['scopes'][0];
     }
 
+    /** Read a gateway's children only when that protocol's connection source is enabled. */
+    public function testVpnConnectionReadPlanFollowsEnabledProtocols(): void
+    {
+        $products = Run::selectedProducts(['ionos_products' => 'compute,vpn']);
+        $roots = ['/ipsecgateways', '/wireguardgateways'];
+        $tunnels = '/ipsecgateways/{gatewayId}/tunnels';
+        $peers = '/wireguardgateways/{gatewayId}/peers';
+        foreach ([
+            [[], $roots],
+            [['ipsec'], [...$roots, $tunnels]],
+            [['wireguard'], [...$roots, $peers]],
+            [['wireguard', 'ipsec'], [...$roots, $tunnels, $peers]],
+        ] as [$enabled, $expected]) {
+            $plan = Run::syncProducts($products, false, vpnConnectionProtocols: $enabled);
+            self::assertSame($expected, array_keys($plan['vpn']['resources']));
+        }
+    }
+
     /** Read one regional cluster list and its child lists only for enabled NFS sources. */
     public function testNfsReadPlanFollowsEnabledSources(): void
     {
