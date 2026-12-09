@@ -160,12 +160,12 @@
             <rank>13</rank>
         </collector>
         <collector>
-            <name>BRIonosBlockVolumeCollector</name>
+            <name>BRIonosBackupUnitCollector</name>
             <enable>yes</enable>
             <rank>14</rank>
         </collector>
         <collector>
-            <name>BRIonosVolumeAttachmentCollector</name>
+            <name>BRIonosBlockVolumeCollector</name>
             <enable>yes</enable>
             <rank>15</rank>
         </collector>
@@ -263,6 +263,11 @@
             <name>BRIonosMariaDbServerCollector</name>
             <enable>yes</enable>
             <rank>34</rank>
+        </collector>
+        <collector>
+            <name>BRIonosVolumeAttachmentCollector</name>
+            <enable>yes</enable>
+            <rank>35</rank>
         </collector>
         <collector>
             <name>BRIonosPostgreSqlServiceCollector</name>

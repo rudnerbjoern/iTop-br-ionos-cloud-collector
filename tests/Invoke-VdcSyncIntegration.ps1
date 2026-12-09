@@ -30,7 +30,7 @@ Run the shared backup configuration fixture for all four regional database engin
 .PARAMETER MariaDbOnly
 Run the managed MariaDB cluster, database engine, initial schema and LAN synchronization fixtures.
 .PARAMETER VolumeOnly
-Run the block volume, VM attachment and native retirement fixtures.
+Run the block volume, VM attachment, backup unit and native retirement fixtures.
 .PARAMETER NicOnly
 Run the NIC fixture after provisioning its Cloud, LAN and VM dependencies.
 .PARAMETER ReservationOnly
