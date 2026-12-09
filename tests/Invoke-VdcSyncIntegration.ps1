@@ -9,6 +9,8 @@ Run the regional NFS cluster, share reconciliation and lifecycle fixture.
 Run the VDC IPv6 allocation fixture, including native link reconciliation with TeemIP.
 .PARAMETER SubnetOnly
 Run the LAN IPv4 subnet placement fixture on Bare or Bridge.
+.PARAMETER SecurityGroupsOnly
+Run the explicit security group membership and firewall ownership fixture.
 .PARAMETER ClassicLoadBalancerOnly
 Run the Classic Load Balancer inventory, NIC membership, partial page and lifecycle fixture.
 .PARAMETER PccOnly
@@ -57,6 +59,7 @@ param(
     [switch]$LanOnly,
     [switch]$SubnetOnly,
     [switch]$PccOnly,
+    [switch]$SecurityGroupsOnly,
     [switch]$ClassicLoadBalancerOnly,
     [switch]$VmOnly,
     [switch]$VolumeOnly,
@@ -91,6 +94,7 @@ if (($NicOnly -or $ReservationOnly) -and ($AllocationOnly -or $LanOnly -or $VmOn
 }
 if ($AlbOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'AlbOnly' -and $PSBoundParameters[$_] })) { throw 'Run the ALB fixture separately.' }
 if ($SubnetOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'SubnetOnly' -and $PSBoundParameters[$_] })) { throw 'Run the subnet fixture separately.' }
+if ($SecurityGroupsOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'SecurityGroupsOnly' -and $PSBoundParameters[$_] })) { throw 'Run the security group fixture separately.' }
 if ($ClassicLoadBalancerOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'ClassicLoadBalancerOnly' -and $PSBoundParameters[$_] })) { throw 'Run the Classic Load Balancer fixture separately.' }
 if ($PccOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'PccOnly' -and $PSBoundParameters[$_] })) { throw 'Run the PCC fixture separately.' }
 if ($NfsOnly -and ($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $_ -ne 'NfsOnly' -and $PSBoundParameters[$_] })) { throw 'Run the NFS fixture separately.' }
@@ -109,6 +113,7 @@ if ($SourceLifecycleOnly) { [IO.File]::WriteAllText("$inputs/source-lifecycle-on
 if ($AllocationOnly) { [IO.File]::WriteAllText("$inputs/allocation-only", '1') }
 if ($AlbOnly) { [IO.File]::WriteAllText("$inputs/alb-only", '1') }
 if ($SubnetOnly) { [IO.File]::WriteAllText("$inputs/subnet-only", '1') }
+if ($SecurityGroupsOnly) { [IO.File]::WriteAllText("$inputs/security-groups-only", '1') }
 if ($ClassicLoadBalancerOnly) { [IO.File]::WriteAllText("$inputs/classic-load-balancer-only", '1') }
 if ($PccOnly) { [IO.File]::WriteAllText("$inputs/pcc-only", '1') }
 if ($LanOnly) { [IO.File]::WriteAllText("$inputs/lan-only", '1') }
@@ -139,7 +144,7 @@ $extensionCode = Copy-RuntimeBundle $model $cloudBundle
 Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
 Copy-Item -LiteralPath "$PSScriptRoot/source-lifecycle.php", "$PSScriptRoot/nfs-import.php", "$PSScriptRoot/pcc-import.php", "$PSScriptRoot/nat-import.php", "$PSScriptRoot/mariadb-import.php", "$PSScriptRoot/postgresql-import.php", "$PSScriptRoot/mongodb-import.php", "$PSScriptRoot/valkey-import.php" -Destination "$inputs/tests"
-Copy-Item -LiteralPath "$PSScriptRoot/classic-load-balancer-import.php", "$PSScriptRoot/alb-import.php", "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
+Copy-Item -LiteralPath "$PSScriptRoot/security-group-import.php", "$PSScriptRoot/classic-load-balancer-import.php", "$PSScriptRoot/alb-import.php", "$PSScriptRoot/nlb-import.php", "$PSScriptRoot/vpn-import.php", "$PSScriptRoot/vm-import.php", "$PSScriptRoot/volume-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/nic-import.php", "$PSScriptRoot/nic-target-router.php", "$PSScriptRoot/reservation-import.php", "$PSScriptRoot/subnet-import.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse
 Copy-Item -LiteralPath "$base/conf/params.distrib.xml" -Destination "$inputs/base/conf"

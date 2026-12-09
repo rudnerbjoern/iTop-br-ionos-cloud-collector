@@ -22,7 +22,8 @@ const VM_C = '60db2b3a-556a-456c-9b0d-a4f6f4572d2c';
 /** Return one synthetic server in IONOS response format. */
 function vmServer(string $id, string $name, array $metrics = []): array
 {
-    return ['id' => $id, 'type' => 'server', 'properties' => ['name' => $name, 'type' => 'ENTERPRISE'] + $metrics];
+    return ['id' => $id, 'type' => 'server', 'entities' => ['securitygroups' => ['items' => []]],
+        'properties' => ['name' => $name, 'type' => 'ENTERPRISE'] + $metrics];
 }
 
 /** Find the VM by its native host relationship and provider server ID. */

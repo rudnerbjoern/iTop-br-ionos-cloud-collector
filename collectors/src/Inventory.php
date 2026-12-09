@@ -13,6 +13,7 @@ namespace BR\IonosCloud\Collector;
 
 use Closure;
 require_once __DIR__ . '/IpFacts.php';
+require_once __DIR__ . '/SecurityGroupInventory.php';
 require_once __DIR__ . '/VpnConnectionInventory.php';
 require_once __DIR__ . '/NfsInventory.php';
 require_once __DIR__ . '/MariaDbInventory.php';
@@ -403,6 +404,14 @@ final class Inventory
             $metadata = $item['metadata'] ?? [];
             return $options['clusterMapper']::project($id, $properties, is_array($metadata) ? $metadata : [], $options['clusterGeneration']);
         }
+        if ($options['securityGroupSync'] ?? false) {
+            $attrs = array_intersect_key($properties, array_flip(['name', 'description']));
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
+        }
+        if ($options['firewallRuleSync'] ?? false) {
+            $attrs = array_intersect_key($properties, array_flip(SecurityGroupInventory::RULE_FIELDS));
+            return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
+        }
         if ($options['targetGroupSync'] ?? false) {
             $attrs = array_intersect_key($properties, array_flip(['name', 'algorithm', 'protocol', 'protocolVersion']));
             $attrs['targets'] = self::projectList($properties['targets'] ?? null, ['ip', 'port', 'weight', 'maintenanceEnabled']);
@@ -584,6 +593,9 @@ final class Inventory
                 static fn ($value) => is_scalar($value) || $value === null ? $value : false,
                 $attrs
             );
+            if ($options['securityMemberships'] ?? false) {
+                $attrs['securitygroups'] = SecurityGroupInventory::groupReferences($item);
+            }
             return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
         }
         $isNatGateway = str_ends_with($path, '/natgateways');
@@ -686,6 +698,9 @@ final class Inventory
                     }
                 }
             }
+        }
+        if ($options['securityMemberships'] ?? false) {
+            $attrs['securitygroups'] = SecurityGroupInventory::groupReferences($item);
         }
         return ['id'=>$id,'attributes'=>$attrs,'ipFacts'=>IpFacts::fromAttributes($attrs)];
     }

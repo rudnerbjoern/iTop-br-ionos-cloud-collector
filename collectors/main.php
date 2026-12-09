@@ -117,6 +117,7 @@ require_once __DIR__ . '/src/LanCollector.php';
 require_once __DIR__ . '/src/LanSubnetLinkCollectors.php';
 require_once __DIR__ . '/src/PrivateCrossConnectCollector.php';
 require_once __DIR__ . '/src/VolumeCollectors.php';
+require_once __DIR__ . '/src/SecurityGroupCollectors.php';
 require_once __DIR__ . '/src/ClassicLoadBalancerCollectors.php';
 require_once __DIR__ . '/src/VdcIpv6BlockCollector.php';
 require_once __DIR__ . '/src/VdcIpv6AllocationCollector.php';
@@ -227,6 +228,13 @@ $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $nfsEnabled = IonosCollectionPlan::$useNfs && ($enabled['BRIonosNfsClusterCollector'] ?? 'no') === 'yes';
 $sharesEnabled = $nfsEnabled && ($enabled['BRIonosNfsShareCollector'] ?? 'no') === 'yes';
+$securitySources = array_intersect([
+    'groups' => \BRIonosSecurityGroupCollector::class,
+    'groupRules' => \BRIonosSecurityGroupRuleCollector::class,
+    'nicRules' => \BRIonosNicFirewallRuleCollector::class,
+    'vmMemberships' => \BRIonosSecurityGroupVmCollector::class,
+    'nicMemberships' => \BRIonosSecurityGroupNicCollector::class,
+], array_keys($enabled, 'yes', true));
 $vpnConnectionSources = array_intersect([
     'wireguard' => \BRIonosVpnWireGuardPeerCollector::class,
     'ipsec' => \BRIonosVpnIpsecTunnelCollector::class,
@@ -296,7 +304,8 @@ if (!$configureOnly) {
         includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled, includeCrossConnects: $plan->hasCrossConnects,
         includeNlbRules: $nlbRulesEnabled, includeClassicBalancers: $classicEnabled, includeClassicMemberships: $classicMembersEnabled,
         includeAlbs: $albEnabled, includeAlbRules: $albRulesEnabled, includeTargetGroups: $groupsEnabled,
-        includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled, vpnConnectionProtocols: array_keys($vpnConnectionSources));
+        includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled, vpnConnectionProtocols: array_keys($vpnConnectionSources),
+        securitySources: array_keys($securitySources));
     if ($plan->hasCrossConnects) {
         $crossConnects = SourceInventory::prepare(
             \BRIonosPrivateCrossConnectCollector::class,
@@ -717,6 +726,39 @@ if (!$configureOnly && ($reservationsEnabled || ($enabled['BRIonosNicCollector']
          */
         static fn () => NicInventory::observations($report, $vdcs, $lans)
     );
+}
+$securityGroups = [];
+if (isset($securitySources['groups'])) {
+    $securityGroups = $configureOnly ? [] : SourceInventory::prepare(
+        \BRIonosSecurityGroupCollector::class,
+        /**
+         * Project groups after validating the complete VDC inventory.
+         *
+         * @return array Security group source rows.
+         */
+        static fn () => SecurityGroupInventory::groups($report, $vdcs)
+    ) ?? [];
+    \BRIonosSecurityGroupCollector::setContext($securityGroups, \BRIonosSecurityGroupCollector::LABEL . " - $sourceScope", $resolveCloud);
+}
+foreach ($securitySources as $kind => $worker) {
+    if ($kind === 'groups') {
+        continue;
+    }
+    $rows = $configureOnly ? [] : SourceInventory::prepare(
+        $worker,
+        /**
+         * Verify the selected ownership or membership snapshot independently.
+         *
+         * @return array Firewall rule or membership rows for one native source.
+         */
+        static fn () => match ($kind) {
+            'groupRules' => SecurityGroupInventory::groupRules($report, $securityGroups),
+            'nicRules' => SecurityGroupInventory::nicRules($report, $nics ?? []),
+            'vmMemberships' => SecurityGroupInventory::memberships($report, $vdcs, $securityGroups, 'vm'),
+            'nicMemberships' => SecurityGroupInventory::memberships($report, $vdcs, $securityGroups, 'nic'),
+        }
+    ) ?? [];
+    $worker::setContext($rows, $worker::LABEL . " - $sourceScope");
 }
 if (!$configureOnly && $classicMembersEnabled) {
     $classicMembers = SourceInventory::prepare(

@@ -85,6 +85,9 @@ jobs:
           npm run lint:md
           npm run lint:spelling
 
+      - name: Check XML formatting
+        run: npm run lint:xml
+
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:

@@ -18,6 +18,7 @@ require_once __DIR__ . '/VmBootImages.php';
 require_once __DIR__ . '/NicInventory.php';
 require_once __DIR__ . '/VolumeInventory.php';
 require_once __DIR__ . '/ClassicLoadBalancerInventory.php';
+require_once __DIR__ . '/SecurityGroupInventory.php';
 require_once __DIR__ . '/NatInventory.php';
 require_once __DIR__ . '/AlbInventory.php';
 require_once __DIR__ . '/AlbRoutingInventory.php';
@@ -117,6 +118,7 @@ final class Run
      * @param bool $includeNfs Read managed NFS clusters on the selected regional API bases.
      * @param bool $includeNfsShares Read the share lists of those clusters.
      * @param list<string> $vpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
+     * @param list<string> $securitySources Enabled security group, membership and firewall rule sources.
      * @return array<string,mixed> Snapshot including selection and completeness evidence.
      * @throws InventoryError If product selection, timeout, credentials or collection configuration are invalid.
      * @throws \JsonException If the packaged resource catalog cannot be decoded.
@@ -145,13 +147,14 @@ final class Run
         bool $includeNfs = false,
         bool $includeNfsShares = false,
         array $vpnConnectionProtocols = [],
+        array $securitySources = [],
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
             $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
                 $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects, $includeNlbRules,
                 $includeClassicBalancers, $includeClassicMemberships, $includeAlbs, $includeAlbRules, $includeTargetGroups,
-                $includeNfs, $includeNfsShares, $vpnConnectionProtocols);
+                $includeNfs, $includeNfsShares, $vpnConnectionProtocols, $securitySources);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -204,6 +207,7 @@ final class Run
      * @param bool $includeNfs Read managed NFS clusters on the selected regional API bases.
      * @param bool $includeNfsShares Read the share lists of those clusters.
      * @param list<string> $vpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
+     * @param list<string> $securitySources Enabled security group, membership and firewall rule sources.
      * @return array<string,array> Product plans narrowed to the requested sources and their prerequisites.
      * @throws InventoryError If the compute selection lacks a required route or has other than one API base.
      */
@@ -213,11 +217,21 @@ final class Run
         bool $includeNatRules = false, bool $includeCrossConnects = false, bool $includeNlbRules = false,
         bool $includeClassicBalancers = false, bool $includeClassicMemberships = false,
         bool $includeAlbs = false, bool $includeAlbRules = false, bool $includeTargetGroups = false,
-        bool $includeNfs = false, bool $includeNfsShares = false, array $vpnConnectionProtocols = []): array
+        bool $includeNfs = false, bool $includeNfsShares = false, array $vpnConnectionProtocols = [],
+        array $securitySources = []): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
             '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE, NicInventory::TEMPLATE];
+        if (array_intersect($securitySources, ['groups', 'groupRules', 'vmMemberships', 'nicMemberships'])) {
+            $paths[] = SecurityGroupInventory::GROUPS;
+        }
+        if (in_array('groupRules', $securitySources, true)) {
+            $paths[] = SecurityGroupInventory::GROUP_RULES;
+        }
+        if (in_array('nicRules', $securitySources, true)) {
+            $paths[] = SecurityGroupInventory::NIC_RULES;
+        }
         if ($includeAlbs || $includeAlbRules || $includeReservations) {
             $paths[] = AlbInventory::BALANCERS;
         }
@@ -259,6 +273,20 @@ final class Run
         }
         $compute['resources'] = array_intersect_key($compute['resources'], array_flip($paths));
         $compute['resources'][VmInventory::TEMPLATE]['serverSync'] = true;
+        foreach (['vmMemberships' => VmInventory::TEMPLATE, 'nicMemberships' => NicInventory::TEMPLATE] as $source => $template) {
+            if (in_array($source, $securitySources, true)) {
+                $compute['resources'][$template]['depth'] = 3;
+                $compute['resources'][$template]['securityMemberships'] = true;
+            }
+        }
+        foreach ([SecurityGroupInventory::GROUP_RULES, SecurityGroupInventory::NIC_RULES] as $template) {
+            if (isset($compute['resources'][$template])) {
+                $compute['resources'][$template]['firewallRuleSync'] = true;
+            }
+        }
+        if (isset($compute['resources'][SecurityGroupInventory::GROUPS])) {
+            $compute['resources'][SecurityGroupInventory::GROUPS]['securityGroupSync'] = true;
+        }
         if (isset($compute['resources'][ClassicLoadBalancerInventory::BALANCERS])) {
             $compute['resources'][ClassicLoadBalancerInventory::BALANCERS]['classicBalancerSync'] = true;
         }

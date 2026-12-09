@@ -7,11 +7,15 @@
   },
   "scripts": {
     "lint:md": "markdownlint --config .markdownlint-cli2.jsonc --configPointer /config --dot --ignore-path .gitignore --ignore .git \"**/*.md\"",
-    "lint:spelling": "cspell lint --config cspell.json --dot --no-progress"
+    "lint:spelling": "cspell lint --config cspell.json --dot --no-progress",
+    "format:xml": "prettier --write collectors/params.distrib.xml conf/params.example.xml phpunit.xml.dist",
+    "lint:xml": "prettier --check collectors/params.distrib.xml conf/params.example.xml phpunit.xml.dist"
   },
   "devDependencies": {
+    "@prettier/plugin-xml": "3.4.2",
     "cspell": "10.5.2",
-    "markdownlint-cli": "0.50.1"
+    "markdownlint-cli": "0.50.1",
+    "prettier": "3.10.2"
   },
   "overrides": {
     "markdownlint-cli": {
