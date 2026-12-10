@@ -414,5 +414,20 @@
             <enable>yes</enable>
             <rank>65</rank>
         </collector>
+        <collector>
+            <name>BRIonosCertificateProviderCollector</name>
+            <enable>yes</enable>
+            <rank>66</rank>
+        </collector>
+        <collector>
+            <name>BRIonosCertificateAutomationCollector</name>
+            <enable>yes</enable>
+            <rank>67</rank>
+        </collector>
+        <collector>
+            <name>BRIonosCertificateCollector</name>
+            <enable>yes</enable>
+            <rank>68</rank>
+        </collector>
     </collectors_launch_sequence>
 </parameters>

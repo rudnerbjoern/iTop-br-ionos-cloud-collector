@@ -161,6 +161,25 @@ try {
             'name' => 'Application NIC', 'mac' => '02:00:5e:10:00:01', 'lan' => 1,
             'ips' => ['10.70.0.8'], 'ipv6Ips' => [],
         ])]);
+        $certificateProvider = 'aa100001-2ad0-46ed-940a-8426d3f97859';
+        $automation = 'aa100002-2ad0-46ed-940a-8426d3f97859';
+        $issued = 'aa100003-2ad0-46ed-940a-8426d3f97859';
+        $renewed = 'aa100004-2ad0-46ed-940a-8426d3f97859';
+        $uploaded = 'aa100005-2ad0-46ed-940a-8426d3f97859';
+        $dnsNames = ['commonName' => 'portal.example.org', 'subjectAlternativeNames' => ['www.example.org']];
+        setEndpoint($directory, '/providers', [['id' => $certificateProvider, 'properties' => ['name' => 'Example ACME']]]);
+        setEndpoint($directory, '/auto-certificates', [['id' => $automation,
+            'properties' => $dnsNames + ['provider' => $certificateProvider, 'name' => 'Portal renewal', 'keyAlgorithm' => 'rsa2048']]]);
+        $certificates = [];
+        foreach ([$issued => '2025', $renewed => '2026', $uploaded => '2027'] as $id => $year) {
+            $metadata = $dnsNames + ['serialNumber' => '00:AB:'.substr($year, 0, 2).':'.substr($year, 2), 'notBefore' => "$year-01-01T00:00:00Z",
+                'notAfter' => "$year-12-31T23:59:59Z"];
+            if ($id !== $uploaded) {
+                $metadata['autoCertificate'] = $automation;
+            }
+            $certificates[] = ['id' => $id, 'properties' => ['name' => 'Portal certificate'], 'metadata' => $metadata];
+        }
+        setEndpoint($directory, '/certificates', $certificates);
         runCollector($directory, true);
         $cloud = one($lookup, ['uuid' => $uuid, 'provider' => $provider->GetKey()]);
         $lan = one($lanLookup, ['cloud' => $cloud->GetKey()]);
@@ -170,6 +189,17 @@ try {
             && (int) $nic->Get('cloud_lan_id') === (int) $lan->GetKey(), 'The imported NIC must link to its VM and Cloud LAN.');
         verify($bridge ? isset(nicAddresses((int) $nic->GetKey())['10.70.0.8']) : $nic->Get('ipaddress') === '10.70.0.8',
             'The imported NIC must expose its IPv4 address in the installed model.');
+        $renewal = one('SELECT CloudCertificateAutomation WHERE provider_resource_id = :id', ['id' => $automation]);
+        $issuer = one('SELECT CloudCertificateProvider WHERE provider_resource_id = :id', ['id' => $certificateProvider]);
+        verify((int) $renewal->Get('certificate_provider_id') === (int) $issuer->GetKey(),
+            'The renewal configuration must resolve its ACME provider.');
+        foreach ($certificates as $observation) {
+            $record = one('SELECT CloudCertificate WHERE provider_resource_id = :id', ['id' => $observation['id']]);
+            verify($record->Get('status') === 'production' && $record->Get('serial_number') === $observation['metadata']['serialNumber'],
+                'Every observed certificate must keep its own identity and serial, even if expired.');
+            verify((int) $record->Get('automation_id') === ($observation['id'] === $uploaded ? 0 : (int) $renewal->GetKey()),
+                'Only automatically issued certificates should belong to the renewal.');
+        }
         echo "{$mode}: both installed model suites and one native collector synchronization passed.\n";
         return;
     }

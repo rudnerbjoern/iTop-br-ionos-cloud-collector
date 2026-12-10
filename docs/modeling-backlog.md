@@ -2,27 +2,37 @@
 
 The following items describe open work. Their IDs and acceptance examples can be used in implementation issues. A read operation establishes source coverage. Check the [resource catalog](resource-catalog.md) and [projected inventory attributes](../collectors/src/Inventory.php) before implementing an item. The [shared architecture](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/README.md) documents the implemented model and synchronization rules.
 
-## Extend the network inventory
+Features planned for a later release are listed in the [cloud inventory roadmap](roadmap.md).
 
-- **LOG-1 · Flow log configurations.** Attach each configuration to its reported NIC, NAT gateway or load balancer as its parent model becomes available. Accept two parents with identically named configurations. Verify the destination and enabled state against the source for each.
+## Evidence and synchronization conventions
+
+The concepts below compare the [read plan](../collectors/resources.json), the [inventory projection](../collectors/src/Inventory.php), the [current source definitions](../collectors/json), the [neutral model][neutral], the [IONOS extension][ionos-model] and the native iTop 3.3 [configuration][itop-config] and [virtualization][itop-virtual] models. Proposed class names identify gaps to implement. A listed endpoint by itself does not produce a synchronization source.
+
+The local full-product inventory reviewed on 10 December contained no positive example for these candidate CIs. The retained 26 November run reported empty lists or no parents for the compute candidates, CDN and Kafka. Logging and Monitoring returned empty lists. Tracing was forbidden. API Gateway failed name resolution, so routes were never read. Object Storage Management returned regions. These observations describe that run and principal only. Use synthetic API-shaped responses for the acceptance cases; no production resource needs to be created or reconfigured.
+
+All items use the [shared import lifecycle][lifecycle] and [identity, ownership and coverage rules][concepts]. Read the selected pages once, project only the listed fields, then synchronize parents, children and links through native iTop sources. Lock provider identities and authoritative configuration. Preserve manual entries and existing relationships on incomplete or ambiguous evidence. Apply withdrawal only after the entire scope represented by a source is complete and its interval has expired. Use the existing VM lifecycle for inventory CIs with a modeled status (production, obsolete, reactivation on the same identity). Expire collector-owned membership links separately. For catalog classes without such a lifecycle, retain the object unless its entry specifies withdrawal. If one source covers several regions or parents, a partial list cannot drive expiry for that source. Retain previously created sources. For new classes expose the owning object, reverse navigation and meaningful impact relations in the native presentation.
 
 ## Compute, storage and managed services
 
-The read plan covers the resource families below. The [projection](../collectors/src/Inventory.php) selects fields explicitly. For example, DNS record contents and certificate validity dates are outside the current projection. Define the fields needed by each acceptance case before adding a native source.
+### VM-2 · Auto Scaling groups and GPUs
 
-- **VM-2 · Auto Scaling groups and GPUs.** Link scaling group members to existing VMs and record reported GPU attachments on their servers. Accept a VM observed in both the compute and scaling APIs as one CI. A membership change preserves the VM.
-- **DNS-1 · DNS zones and records.** Model primary and secondary zones, their records and separately sourced reverse records. Use a TeemIP domain for a registration only when customer ownership is established. Accept two zones with the same relative record name and a record pointing outside the customer network. Preserve the correct zone and record value.
-- **CERT-1 · Certificates.** Model certificates, automatic certificate resources and provider references. Accept two certificates for the same domain with distinct provider IDs. Show their individual validity periods when reported.
-- **EDGE-1 · API gateways and CDN.** Model API gateways with their routes, and CDN distributions with evidenced origins. Link certificates from CERT-1 when their IDs resolve. Accept two gateways with the same route path and a distribution with an external origin.
-- **K8S-1 · Managed Kubernetes.** Model clusters, node pools and observed nodes. Evaluate native `ContainerCluster` and `ContainerHost`. Keep the provider identities of the cluster and pool separate. Place a host on its observed backing system and associate it with the cluster in the same organization. A region alone does not establish a host system. Link an identifiable backing VM to its existing VirtualMachine CI. Accept a pool with desired capacity three and two observed nodes. Display both values and exactly two observed nodes.
-- **REG-1 · Container registries.** Model registries, repositories and artifacts with their digests. Map an image to native `ContainerImage` when its media type and required name, publisher, version and image are known. Using the repository namespace as publisher requires an ownership mapping. Accept a tag moving to a new digest and preserve the registry context for both artifacts.
-- **KAFKA-1 · Event streams.** Model Kafka clusters and their topics. Accept identically named topics on two clusters. Removing a topic affects only the matching cluster.
-- **OBS-1 · Observability pipelines.** Model configured logging, monitoring and tracing pipelines with product and region. Accept two pipelines with the same name across services. A partial regional response preserves the last complete inventory for that scope.
+- **Auto Scaling.** Read `/groups` and `/groups/{groupId}/servers`. Project the group's `properties.datacenter.id`, `minReplicaCount` and `maxReplicaCount`. On each membership project **`properties.datacenterServer.id`**. The top-level member ID belongs to Auto Scaling and differs from the Compute VM ID. Resolve the VDC and VM by their existing provider IDs. A native `Farm` groups hypervisors; the native `Group` and its CI members fit a collection of VMs. Prefer a specialized Group carrying the provider ID, Cloud and scaling bounds, and reuse `lnkGroupToCI`. Before enabling membership sync, verify that both native link endpoints reconcile unambiguously on the installed model; a provider ID declared only on a subclass is not automatically an attribute of the external key's base class. [IONOS Auto Scaling API][scaling]
+- **GPUs.** Implement independently of scaling. The existing per-server `/gpus` list supplies card ID and `properties.name/vendor/model/type`; add vendor and model to the projection. Use a neutral attached-GPU record with the existing VM as parent. Hardware catalog entries describe purchasable models; an observed card instance is the evidence for an assignment. A VM may have multiple cards of the same model. Keep the provider's attachment mode distinct from the top-level resource type. [Compute API][compute]
+- **Acceptance.** Use different membership and Compute IDs for the same VM. Resolve one existing VM, move or remove its group membership and preserve the VM. Include a VM outside any group with two identical-model cards. Withhold an unresolved membership and preserve assignments if either child inventory fails.
+
+### OBS-1 · Observability pipelines
+
+- **Source.** Logging, Monitoring and Tracing each expose a regional `/pipelines`. Use product-specific allowlists. Logging exposes configured log inputs and destinations plus service addresses; Monitoring supplies a name and endpoint metadata; Tracing adds a protocol and OTLP endpoint. Store only configured, non-secret endpoint and routing fields. Omit keys, credentials, samples, metrics and traces. A product-specific mapper is necessary because all three use the same path. [Logging API][logging] · [Monitoring API][monitoring] · [Tracing API][tracing]
+- **Model.** Use one neutral pipeline CI with kind, organization/provider, reported location and native status. Retain endpoint region as collection scope, distinguishing it from resource placement. Reconcile within the provider, product and authoritative scope using the pipeline ID. The existing monitoring extension's probes describe monitored targets. A pipeline is the configured ingestion service. Link an independently inventoried destination only on explicit identity.
+- **Acceptance.** Use identical names across products and regions, including a synthetic positive Tracing response. Deny one region and present an empty list in another. Retain previously synchronized pipelines for incomplete sources, and keep independent product sources usable.
 
 ## Work that needs another inventory source
 
-- **S3-1 · Customer buckets.** The current management adapter lists regions. Add an S3 bucket-list reader with S3 credentials first, then model bucket identity and ownership. Accept two customer buckets and a run without bucket-list permission. The latter leaves the known bucket inventory intact.
-- **APP-1 · Running Kubernetes workloads.** After K8S-1, add a scoped Kubernetes workload reader. Evaluate native `ContainerApplication` with its required container host and the native application-to-image link. Link an observed deployment to its namespace, cluster and, where resolved, image digest from REG-1. Accept the same deployment name in two namespaces and verify two identities.
+### S3-1 · Customer buckets
+
+- **Source gap.** The management reader lists `/regions`. Neither a region nor a destination in a flow log proves bucket ownership. Add read-only S3 `ListBuckets` using the supported IONOS endpoint, ownership model and signed S3 credentials in the collector's private configuration. Distinguish contract-owned and user-owned coverage, follow the continuation mechanism actually supported by the endpoint, and read bucket location only when listing omits it and permissions allow. Keep key material out of reports. No object listing is required. [IONOS Object Storage][s3] · [IONOS ownership and endpoints][ownership]
+- **Model.** Add a neutral bucket CI. `CloudNAS` represents a network file service and `LogicalVolume` represents block storage. Neither represents an object namespace. Scope bucket identity by provider, authoritative owner/namespace and bucket name; deduplicate listings through different credentials for the same owner. Keep reported region as placement. [LOG-1 on the roadmap](roadmap.md#log-1--flow-log-configurations) can subsequently link a uniquely resolved bucket while retaining the configured destination prefix.
+- **Acceptance.** List two buckets and repeat through two permitted endpoints with overlapping results. Verify one CI per owned bucket. A denied list, missing credentials or unknown location must never imply an empty owner inventory.
 
 Provider locations, hardware templates, public images, supported engine versions and AI Model Hub entries serve as reference data. Backup plans, protected workloads and recovery activity need separate backup-service evidence before they can be added to the backlog as implementation issues.
 
@@ -30,4 +40,18 @@ Provider locations, hardware templates, public images, supported engine versions
 
 1. Open a collector issue with the backlog ID, selected read paths, parent scope, proposed iTop classes and acceptance example. Record which fields the inventory report already projects and which must be added.
 2. Put reusable classes and relationships in the [generic cloud model](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel), provider fields in the [IONOS extension](https://github.com/rudnerbjoern/iTop-br-ionos-cloud-datamodel), and provider reads, row preparation and native source definitions in this collector. The iTop synchronization engine reconciles and writes the submitted rows. An item that can use existing classes may need only a collector change.
-3. Run the acceptance example twice and compare object and link IDs. Exercise an incomplete source list and a manual record in the same scope. For address work, verify the base model and the TeemIP bridge. Record the tested commits and the visible result in the issue.
+3. Use domain fixtures for repeated observations, changed assignments and partial responses. Compare object and link identities and include a manual record in the same scope. For installed acceptance, group the checks in the existing combined run, once Bare and once with the TeemIP bridge. Record the visible result in the issue.
+
+[neutral]: https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/tree/main/br-cloud-datamodel
+[ionos-model]: https://github.com/rudnerbjoern/iTop-br-ionos-cloud-datamodel/tree/main/br-ionos-cloud-datamodel
+[itop-config]: https://github.com/Combodo/iTop/blob/3.3.0/datamodels/2.x/itop-config-mgmt/datamodel.itop-config-mgmt.xml
+[itop-virtual]: https://github.com/Combodo/iTop/blob/3.3.0/datamodels/2.x/itop-virtualization-mgmt/datamodel.itop-virtualization-mgmt.xml
+[lifecycle]: https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/06_runtime_view.adoc#collector-import-lifecycle
+[concepts]: https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/08_concepts.adoc
+[compute]: https://github.com/ionos-cloud/sdk-go
+[scaling]: https://pkg.go.dev/github.com/ionos-cloud/sdk-go-bundle/products/vmautoscaling/v2
+[logging]: https://docs.ionos.com/cloud/api-reference/observability/logging-service/pipelines/retrieve-all-pipelines
+[monitoring]: https://docs.ionos.com/cloud/api-reference/observability/monitoring-service/pipelines/retrieve-all-pipelines
+[tracing]: https://docs.ionos.com/cloud/api-reference/observability/tracing-service/pipelines/retrieve-all-pipelines
+[s3]: https://docs.ionos.com/sdk-go-bundle/sdks/objectstorage
+[ownership]: https://docs.ionos.com/cloud/support/general-information/service-catalog

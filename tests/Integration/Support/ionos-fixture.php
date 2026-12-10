@@ -194,6 +194,11 @@ function installFixtureReadPlan(string $directory, string $inputs): void
             'resources' => ['/clusters' => ['offset' => true]],
         ];
     }
+    $fixturePlan['cert'] = [
+        'bases' => ['https://127.0.0.1:8443'],
+        'resources' => array_fill_keys(['/providers', '/auto-certificates', '/certificates'],
+            ['offset' => true, 'syntheticNext' => true]),
+    ];
     $fixturePlan['dbaas/psql'] = [
         'bases' => ['https://postgresql.de-txl.localhost:8443/v2', 'https://postgresql.de-fra.localhost:8443/v2'],
         'resources' => ['/clusters' => ['offset' => true]],
