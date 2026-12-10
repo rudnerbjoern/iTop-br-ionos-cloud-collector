@@ -13,6 +13,9 @@
     <ionos_timeout>20</ionos_timeout>
     <ionos_page_size>100</ionos_page_size>
     <ionos_max_pages>500</ionos_max_pages>
+    <!-- Optional S3 profiles for bucket inventory. In params.local.xml add a credential per
+         owner_type (contract or user) with access_key and secret_key. -->
+    <ionos_s3_credentials type="array"/>
 
     <!-- Positive iTop Organization IDs for the customer and the IONOS provider.
          Required by VDC and LAN synchronization. Inventory collection uses neither value. -->
@@ -428,6 +431,11 @@
             <name>BRIonosCertificateCollector</name>
             <enable>yes</enable>
             <rank>68</rank>
+        </collector>
+        <collector>
+            <name>BRIonosObjectStorageBucketCollector</name>
+            <enable>yes</enable>
+            <rank>69</rank>
         </collector>
     </collectors_launch_sequence>
 </parameters>

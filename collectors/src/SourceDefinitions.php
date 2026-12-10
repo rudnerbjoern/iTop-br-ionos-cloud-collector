@@ -26,6 +26,9 @@ require_once __DIR__ . '/CheckedTargetRead.php';
  */
 final class SourceDefinitions
 {
+    /** Default parent key in existing per-resource native source names. */
+    public const UUID_PATTERN = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+
     /** @var array<string,true> Source metadata read once from the configured iTop target. */
     private static array $existing = [];
 
@@ -59,15 +62,16 @@ final class SourceDefinitions
     }
 
     /**
-     * Extract the parent UUIDs named by existing per-parent synchronization sources.
+     * Extract the parent or owner identifiers named by existing per-parent synchronization sources.
      *
-     * @param string $prefix Exact portion of the source name before the UUID.
-     * @param string $suffix Optional exact portion of the source name after the UUID.
-     * @return list<string> Parent UUIDs from existing definitions matching this exact source and scope.
+     * @param string $prefix Exact portion of the source name before the identifier.
+     * @param string $suffix Optional exact portion of the source name after the identifier.
+     * @param string $idPattern Trusted parent or owner key pattern declared by the collector.
+     * @return list<string> Parent identities from existing definitions matching this exact source and scope.
      */
-    public static function parentIds(string $prefix, string $suffix = ''): array
+    public static function parentIds(string $prefix, string $suffix = '', string $idPattern = self::UUID_PATTERN): array
     {
-        $pattern = '/^' . preg_quote($prefix, '/') . '([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})'
+        $pattern = '/^' . preg_quote($prefix, '/') . '(' . $idPattern . ')'
             . preg_quote($suffix, '/') . '$/D';
         $ids = [];
         foreach (array_keys(self::$existing) as $name) {

@@ -151,6 +151,14 @@ try {
             verify(is_resource($process) && proc_close($process) === 0, "Installed model checks failed in $suite.");
         }
         $xml->ionos_products = 'all';
+        $profiles = $xml->addChild('ionos_s3_credentials');
+        $profiles->addAttribute('type', 'array');
+        foreach (['contract', 'user'] as $ownership) {
+            $profile = $profiles->addChild('credential');
+            $profile->addChild('owner_type', $ownership);
+            $profile->addChild('access_key', 'fixture-' . $ownership);
+            $profile->addChild('secret_key', bin2hex(random_bytes(24)));
+        }
         $xml->asXML("$directory/conf/params.local.xml");
         foreach (['/clusters', '/v2/clusters', '/ipsecgateways', '/wireguardgateways', '/v2/backups', '/v2/snapshots'] as $path) {
             setEndpoint($directory, $path, []);
@@ -189,6 +197,14 @@ try {
             && (int) $nic->Get('cloud_lan_id') === (int) $lan->GetKey(), 'The imported NIC must link to its VM and Cloud LAN.');
         verify($bridge ? isset(nicAddresses((int) $nic->GetKey())['10.70.0.8']) : $nic->Get('ipaddress') === '10.70.0.8',
             'The imported NIC must expose its IPv4 address in the installed model.');
+        foreach (['contract' => '10000001', 'user' => 'example-canonical-user'] as $type => $owner) {
+            $bucket = one('SELECT CloudObjectStorageBucket WHERE org_id = :org AND provider_id = :provider'
+                . ' AND name = :name AND owner_type = :type AND owner_identifier = :owner',
+                ['org' => $customer->GetKey(), 'provider' => $provider->GetKey(), 'name' => "fixture-$type-bucket",
+                 'type' => $type, 'owner' => $owner]);
+            verify($bucket->Get('status') === 'production' && (string) $bucket->Get('region') === ($type === 'contract' ? 'eu-central-4' : ''),
+                'Signed inventory must import both owners, even if an individual region lookup is denied.');
+        }
         $renewal = one('SELECT CloudCertificateAutomation WHERE provider_resource_id = :id', ['id' => $automation]);
         $issuer = one('SELECT CloudCertificateProvider WHERE provider_resource_id = :id', ['id' => $certificateProvider]);
         verify((int) $renewal->Get('certificate_provider_id') === (int) $issuer->GetKey(),

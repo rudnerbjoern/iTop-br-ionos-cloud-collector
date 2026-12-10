@@ -42,6 +42,9 @@ final class IonosCollectionPlan extends CollectionPlan
     public static bool $useMongoDb = false;
     public static bool $useValkey = false;
 
+    /** Enable bucket inventory when Object Storage is selected. */
+    public static bool $useBuckets = false;
+
     /** Enable Certificate Manager sources when its API is selected. */
     public static bool $useCertificates = false;
 
@@ -76,6 +79,7 @@ final class IonosCollectionPlan extends CollectionPlan
     public function AddCollectorsToOrchestrator(): bool
     {
         $classes = [
+            'BRIonosObjectStorageBucketCollector' => \BRIonosObjectStorageBucketCollector::class,
             'BRIonosCertificateProviderCollector' => \BRIonosCertificateProviderCollector::class,
             'BRIonosCertificateAutomationCollector' => \BRIonosCertificateAutomationCollector::class,
             'BRIonosCertificateCollector' => \BRIonosCertificateCollector::class,
@@ -146,6 +150,7 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNicIpv6LinkCollector' => \BRIonosNicIpv6LinkCollector::class,
         ];
         $dependencies = [
+            'BRIonosObjectStorageBucketCollector' => [],
             'BRIonosCertificateProviderCollector' => [],
             'BRIonosCertificateAutomationCollector' => ['BRIonosCertificateProviderCollector'],
             'BRIonosCertificateCollector' => ['BRIonosCertificateAutomationCollector'],
@@ -311,6 +316,7 @@ final class IonosCollectionPlan extends CollectionPlan
             $valkey = str_starts_with($name, 'BRIonosValkey') || ($software && self::$useValkey);
             if ($entry['enable'] === 'no' || ($software && !$mariaDb && !$postgreSql && !$mongoDb && !$valkey) || ($vpn && !self::$useVpn) || ($mariaDb && !self::$useMariaDb)
                 || ($certificate && !self::$useCertificates)
+                || ($name === 'BRIonosObjectStorageBucketCollector' && !self::$useBuckets)
                 || (str_starts_with($name, 'BRIonosNfs') && !self::$useNfs)
                 || ($postgreSql && !self::$usePostgreSql)
                 || ($mongoDb && !self::$useMongoDb)

@@ -26,7 +26,13 @@ try {
             throw new InventoryError('invalid_configuration');
         }
         foreach ($xml->children() as $key=>$value) {
-            if (str_starts_with($key,'ionos_')) {
+            if ($key === 'ionos_s3_credentials') {
+                $config[$key] = [];
+                foreach ($value->credential as $profile) {
+                    $config[$key][] = ['owner_type' => (string) $profile->owner_type,
+                        'access_key' => (string) $profile->access_key, 'secret_key' => (string) $profile->secret_key];
+                }
+            } elseif (str_starts_with($key,'ionos_')) {
                 $config[$key] = (string)$value;
             }
         }

@@ -172,6 +172,26 @@ final class Run
         $inventory = new Inventory($api->get(...), $pageSize, (int)($config['ionos_max_pages'] ?? 500));
         $started = gmdate(DATE_ATOM);
         $report = $inventory->collect($products);
+        if (!$syncOnly && isset($products['objectstoragemanagement']) && !empty($config['ionos_s3_credentials'])) {
+            require_once __DIR__ . '/S3BucketInventory.php';
+            $owners = S3BucketInventory::observe($config['ionos_s3_credentials'], $timeout,
+                /**
+                 * Record a redacted coverage error while preserving other owners' observations.
+                 *
+                 * @param string $message Explanation supplied by the credential-safe inventory reader.
+                 */
+                static function (string $message) use (&$report): void {
+                    $report['complete'] = false;
+                    $report['scopes'][] = ['product' => 'objectstoragemanagement', 'template' => 'S3 ListBuckets', 'path' => '/', 'status' => 'incomplete',
+                        'complete' => false, 'pages' => 0, 'items' => [], 'detail' => $message];
+                });
+            foreach ($owners as $owner) {
+                $report['scopes'][] = ['product' => 'objectstoragemanagement', 'template' => 'S3 ListBuckets', 'path' => '/', 'status' => 'ok',
+                    'complete' => true, 'pages' => 1, 'owner_type' => $owner['owner_type'],
+                    'owner_identifier' => $owner['owner_identifier'], 'items' => $owner['buckets']];
+            }
+            $report['finishedAt'] = gmdate(DATE_ATOM);
+        }
         $report['startedAt'] = $started;
         $report['products'] = array_keys($products);
         $report['apiBases'] = array_map(

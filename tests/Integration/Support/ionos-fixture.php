@@ -26,16 +26,45 @@ function serveIonos(string $directory): void
         }
         $request = fgets($client);
         $authenticated = false;
+        $s3Authorization = '';
         $host = '';
         while (($header = fgets($client)) !== false && trim($header) !== '') {
             if (stripos($header, 'Host:') === 0) {
                 $host = strtolower(trim(substr($header, 5)));
+            }
+            if (stripos($header, 'Authorization: AWS4-HMAC-SHA256 ') === 0) {
+                $s3Authorization = trim($header);
             }
             if (trim($header) === 'Authorization: Bearer '.getenv('IONOS_FIXTURE_TOKEN')) {
                 $authenticated = true;
             }
         }
         $url = explode(' ', trim((string) $request))[1] ?? '';
+        if (str_starts_with($url, '/s3-fixture/')) {
+            $type = explode('/', $url)[2];
+            $region = $type === 'contract' ? 'eu-central-3' : 'eu-central-2';
+            $owner = $type === 'contract' ? '10000001' : 'example-canonical-user';
+            $status = preg_match('~Credential=fixture-' . $type . '/[0-9]{8}/' . $region
+                . '/s3/aws4_request,.*Signature=[a-f0-9]{64}~', $s3Authorization) ? 200 : 403;
+            $name = 'fixture-' . $type . '-bucket';
+            $body = '';
+            if ($url === "/s3-fixture/$type/") {
+                $body = "<ListAllMyBucketsResult><Owner><ID>$owner</ID></Owner><Buckets>"
+                    . "<Bucket><Name>$name</Name></Bucket></Buckets></ListAllMyBucketsResult>";
+            } elseif (str_starts_with($url, "/s3-fixture/$type/$name?location")) {
+                if ($type === 'contract') {
+                    $body = '<LocationConstraint>eu-central-4</LocationConstraint>';
+                } else {
+                    $status = 403;
+                }
+            } else {
+                $status = 404;
+            }
+            fwrite($client, "HTTP/1.1 $status Fixture\r\nContent-Type: application/xml\r\nConnection: close\r\nContent-Length: "
+                . strlen($body) . "\r\n\r\n" . $body);
+            fclose($client);
+            continue;
+        }
         parse_str(parse_url($url, PHP_URL_QUERY) ?: '', $query);
         // Keep provider JSON objects distinct from arrays through the fixture transport.
         $pages = (array) json_decode(file_get_contents("$directory/pages.json"), flags: JSON_THROW_ON_ERROR);
@@ -194,6 +223,13 @@ function installFixtureReadPlan(string $directory, string $inputs): void
             'resources' => ['/clusters' => ['offset' => true]],
         ];
     }
+    $fixturePlan['objectstoragemanagement'] = [
+        'bases' => ['https://127.0.0.1:8443'], 'resources' => ['/regions' => ['offset' => true]],
+        's3Endpoints' => [
+            'contract' => ['base' => 'https://127.0.0.1:8443/s3-fixture/contract', 'region' => 'eu-central-3'],
+            'user' => ['base' => 'https://127.0.0.1:8443/s3-fixture/user', 'region' => 'eu-central-2'],
+        ],
+    ];
     $fixturePlan['cert'] = [
         'bases' => ['https://127.0.0.1:8443'],
         'resources' => array_fill_keys(['/providers', '/auto-certificates', '/certificates'],

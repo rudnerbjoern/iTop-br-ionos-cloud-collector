@@ -1,0 +1,100 @@
+<?php
+
+/**
+ * Verify S3 bucket ownership, list coverage and optional placement using synthetic XML.
+ *
+ * @copyright   Copyright (C) 2026 Björn Rudner
+ * @license     https://www.gnu.org/licenses/gpl-3.0.en.html
+ */
+
+declare(strict_types=1);
+
+namespace BR\IonosCloud\Collector\Tests\Unit\Inventory;
+
+use BR\IonosCloud\Collector\InventoryError;
+use BR\IonosCloud\Collector\S3BucketReader;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../../../collectors/src/S3BucketReader.php';
+
+final class S3BucketReaderTest extends TestCase
+{
+    private static function listing(string $owner, string $items, string $extra = ''): string
+    {
+        return '<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+            . "<Owner><ID>$owner</ID></Owner><Buckets>$items</Buckets>$extra</ListAllMyBucketsResult>";
+    }
+
+    public function testListedBucketsRemainVisibleWhenTheirLocationCannotBeRead(): void
+    {
+        $endpoint = 'https://s3.eu-central-3.ionoscloud.com';
+        $list = self::listing('10000000', '<Bucket><Name>archive-example</Name></Bucket>'
+            . '<Bucket><Name>media-example</Name></Bucket>'
+            . '<Bucket><Name>placed-example</Name><BucketRegion>eu-central-3</BucketRegion></Bucket>');
+        $requests = [];
+        $get = static function (string $url) use ($endpoint, $list, &$requests): string {
+            $requests[] = $url;
+            return match ($url) {
+                "$endpoint/" => $list,
+                "$endpoint/archive-example?location=" => '<LocationConstraint>eu-central-4</LocationConstraint>',
+                "$endpoint/media-example?location=" => throw new InventoryError('s3_http_error_403', 403),
+            };
+        };
+        $actual = S3BucketReader::read('contract', 'fixture', 'fixture', get: $get);
+        self::assertSame(['owner_id' => '10000000', 'buckets' => [
+            ['name' => 'archive-example', 'region' => 'eu-central-4'],
+            ['name' => 'media-example', 'region' => null],
+            ['name' => 'placed-example', 'region' => 'eu-central-3'],
+        ]], $actual);
+        self::assertSame(["$endpoint/", "$endpoint/archive-example?location=", "$endpoint/media-example?location="], $requests);
+    }
+
+    public function testWrongRegionRetriesLocationWithNewSigningRegionWithoutRepeatingTheList(): void
+    {
+        $requests = [];
+        $get = static function (string $url, string $region) use (&$requests): string {
+            $requests[] = [$url, $region];
+            return match ($url) {
+                'https://s3.eu-central-3.ionoscloud.com/' => self::listing('10000000', '<Bucket><Name>us-example</Name></Bucket>'),
+                'https://s3.eu-central-3.ionoscloud.com/us-example?location=' => throw new InventoryError('s3_http_error_404', 404),
+                'https://s3.eu-central-4.ionoscloud.com/us-example?location=' => throw new InventoryError('s3_http_error_301', 301),
+                'https://s3.us-central-1.ionoscloud.com/us-example?location=' => '<LocationConstraint>us-central-1</LocationConstraint>',
+            };
+        };
+        $actual = S3BucketReader::read('contract', 'fixture', 'fixture', get: $get);
+        self::assertSame([['name' => 'us-example', 'region' => 'us-central-1']], $actual['buckets']);
+        self::assertSame(['eu-central-3', 'eu-central-3', 'eu-central-4', 'us-central-1'], array_column($requests, 1));
+    }
+
+    public function testOwnerIdentityRemainsAvailableOnAnEmptyUserList(): void
+    {
+        $get = static function (string $url): string {
+            self::assertSame('https://s3.eu-central-2.ionoscloud.com/', $url);
+            return self::listing('example-owner', '');
+        };
+        self::assertSame(['owner_id' => 'example-owner', 'buckets' => []],
+            S3BucketReader::read('user', 'fixture', 'fixture', get: $get));
+    }
+
+    public static function incompleteLists(): array
+    {
+        return [
+            'missing buckets container' => ['<ListAllMyBucketsResult><Owner><ID>1234</ID></Owner></ListAllMyBucketsResult>'],
+            'missing owner' => [self::listing('', '')],
+            'missing bucket name' => [self::listing('1234', '<Bucket/>')],
+            'unexpected bucket member' => [self::listing('1234', '<Other/>')],
+            'truncated list' => [self::listing('1234', '', '<IsTruncated>true</IsTruncated>')],
+            'unknown continuation' => [self::listing('1234', '', '<ContinuationToken>example</ContinuationToken>')],
+            'invalid response' => ['<ListAllMyBucketsResult>'],
+            'error response' => ['<Error><Code>AccessDenied</Code></Error>'],
+        ];
+    }
+
+    #[DataProvider('incompleteLists')]
+    public function testAnUnconfirmedListCannotBeUsedAsAnEmptyInventory(string $body): void
+    {
+        $this->expectException(InventoryError::class);
+        S3BucketReader::read('contract', 'fixture', 'fixture', get: static fn (): string => $body);
+    }
+}

@@ -53,6 +53,10 @@ the full acceptance command, verify that it specifies `-Variant Both` without
 any `-...Only` switch. Use the same command after a correction. Run individual Docker
 scenarios only when the owner explicitly requests them.
 
+## Backlog maintenance
+
+Agents MUST retain [the backlog](docs/backlog.md) and its entry template even when no open items remain. An empty backlog is never grounds for deleting the file.
+
 ## Release notes
 
 - `.github/release-notes.md` MUST contain only general installation instructions. Write them once and update them only when the installation procedure changes.

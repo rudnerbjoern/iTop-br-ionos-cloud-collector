@@ -1,6 +1,6 @@
 # Cloud inventory roadmap
 
-Current implementation work is tracked in the [modeling backlog](modeling-backlog.md).
+Current implementation work is tracked in the [backlog](backlog.md).
 
 ## Future release
 
@@ -9,7 +9,7 @@ These features are planned for a later release. The target version and delivery 
 ### LOG-1 · Flow log configurations
 
 - **Source.** All four Cloud API v6 lists already exist under server NICs, NAT gateways, network load balancers and application load balancers. Add a flow-log projection for `properties.action`, `direction` and `bucket` alongside ID and name. The API describes the traffic filter and destination, including a possible bucket key prefix. It supplies no configuration-level enabled flag. [IONOS flow logs][flow]
-- **Model.** Add a neutral flow-log configuration with one owner. Reuse `LogicalInterface`, `CloudNatGateway` and the shared `CloudManagedLoadBalancer` for the two managed balancers. A NIC inherits from `NetworkInterface`, outside the `FunctionalCI` hierarchy. Use typed owner keys with exactly one populated, following the existing firewall-rule pattern. Show configurations on their owners. Store the reported destination even before S3-1. TeemIP network flows describe communications, while this object configures traffic logging.
+- **Model.** Add a neutral flow-log configuration with one owner. Reuse `LogicalInterface`, `CloudNatGateway` and the shared `CloudManagedLoadBalancer` for the two managed balancers. A NIC inherits from `NetworkInterface`, outside the `FunctionalCI` hierarchy. Use typed owner keys with exactly one populated, following the existing firewall-rule pattern. Show configurations on their owners. Store the reported destination and link it to an inventoried user-owned bucket only when the match is unique. TeemIP network flows describe communications, while this object configures traffic logging.
 - **Acceptance.** Import two equally named configurations on different owners, including an ALB. Verify the distinct provider IDs, action, direction and full destinations. A failed child list preserves its previous configurations. A complete empty list can retire the missing configuration without affecting the owner.
 
 ### DNS-1 · DNS zones and records
@@ -86,6 +86,14 @@ Use the reported FQDN and zone to establish the owner; check DNS label boundarie
 - **Model.** Use a neutral managed event-stream cluster CI with a list of topics. Native `Middleware` is a software installation on a system; `MiddlewareInstance` requires that software. IONOS evidences a managed cluster and a LAN connection, not customer-managed broker hosts. Keep topic identity scoped to its cluster and provider topic UUID. Remove an independently missing topic only after complete coverage and expiry.
 - **Acceptance.** Import identically named topics in two clusters, update partition count and remove one topic. Verify stable identity for the surviving topic. Deny a topic-list page and verify that neither the existing topics nor their LAN relationships are lost.
 
+### OBS-1 · Observability pipelines
+
+- **Source.** Logging, Monitoring and Tracing each expose a regional `/pipelines`. Use product-specific allowlists. Logging exposes configured log inputs and destinations plus service addresses; Monitoring supplies a name and endpoint metadata; Tracing adds a protocol and OTLP endpoint. Store only configured, non-secret endpoint and routing fields. Omit keys, credentials, samples, metrics and traces. A product-specific mapper is necessary because all three use the same path. [Logging API][logging] · [Monitoring API][monitoring] · [Tracing API][tracing]
+- **Model.** Use one neutral pipeline CI with kind, organization/provider, reported location and native status. Retain endpoint region as collection scope, distinguishing it from resource placement. Reconcile within the provider, product and authoritative scope using the pipeline ID. The existing monitoring extension's probes describe monitored targets. A pipeline is the configured ingestion service. Link an independently inventoried destination only on explicit identity.
+- **Acceptance.** Use identical names across products and regions, including a synthetic positive Tracing response. Deny one region and present an empty list in another. Retain previously synchronized pipelines for incomplete sources, and keep independent product sources usable.
+
+In the 26 November inventory, Logging and Monitoring returned empty lists and access to Tracing was denied for the collector account.
+
 ### AUD-1 · iTop audit rules for cloud inventory
 
 Use native iTop audit rules to help CMDB administrators find cloud objects that need attention. Define the scope of each rule, the condition that produces a finding and what the administrator should review.
@@ -110,3 +118,6 @@ One candidate is an [issued certificate](https://github.com/rudnerbjoern/iTop-br
 [gateway]: https://docs.ionos.com/sdk-go-bundle/sdks/apigateway
 [cdn]: https://docs.ionos.com/cloud/api-reference/network-services/cdn/distributions/retrieve-all-distributions
 [kafka]: https://docs.ionos.com/sdk-go-bundle/sdks/kafka
+[logging]: https://docs.ionos.com/cloud/api-reference/observability/logging-service/pipelines/retrieve-all-pipelines
+[monitoring]: https://docs.ionos.com/cloud/api-reference/observability/monitoring-service/pipelines/retrieve-all-pipelines
+[tracing]: https://docs.ionos.com/cloud/api-reference/observability/tracing-service/pipelines/retrieve-all-pipelines
