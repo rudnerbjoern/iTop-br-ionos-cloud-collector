@@ -42,6 +42,12 @@ final class IonosCollectionPlan extends CollectionPlan
     public static bool $useMongoDb = false;
     public static bool $useValkey = false;
 
+    /** Enable Certificate Manager sources when its API is selected. */
+    public static bool $useCertificates = false;
+
+    /** Whether any Certificate Manager source has been registered. */
+    public bool $hasCertificateSources = false;
+
     /** Enable NFS phases for a selected NFS product and the installed storage representation. */
     public static bool $useNfs = false;
     public static bool $useNfsBridge = false;
@@ -70,6 +76,9 @@ final class IonosCollectionPlan extends CollectionPlan
     public function AddCollectorsToOrchestrator(): bool
     {
         $classes = [
+            'BRIonosCertificateProviderCollector' => \BRIonosCertificateProviderCollector::class,
+            'BRIonosCertificateAutomationCollector' => \BRIonosCertificateAutomationCollector::class,
+            'BRIonosCertificateCollector' => \BRIonosCertificateCollector::class,
             'BRIonosNfsClusterCollector' => \BRIonosNfsClusterCollector::class,
             'BRIonosNfsShareCollector' => \BRIonosNfsShareCollector::class,
             'BRIonosDatabaseSoftwareCollector' => \BRIonosDatabaseSoftwareCollector::class,
@@ -137,6 +146,9 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosNicIpv6LinkCollector' => \BRIonosNicIpv6LinkCollector::class,
         ];
         $dependencies = [
+            'BRIonosCertificateProviderCollector' => [],
+            'BRIonosCertificateAutomationCollector' => ['BRIonosCertificateProviderCollector'],
+            'BRIonosCertificateCollector' => ['BRIonosCertificateAutomationCollector'],
             'BRIonosNfsClusterCollector' => ['BRIonosVdcCollector', 'BRIonosLanCollector'],
             'BRIonosNfsShareCollector' => ['BRIonosNfsClusterCollector'],
             'BRIonosDatabaseSoftwareCollector' => [],
@@ -290,6 +302,7 @@ final class IonosCollectionPlan extends CollectionPlan
                 || !ctype_digit((string) $entry['rank'])) {
                 throw new RuntimeException('Invalid entry in collectors_launch_sequence.');
             }
+            $certificate = str_starts_with($name, 'BRIonosCertificate');
             $vpn = str_starts_with($name, 'BRIonosVpn');
             $software = $name === 'BRIonosDatabaseSoftwareCollector';
             $mariaDb = str_starts_with($name, 'BRIonosMariaDb') || ($software && self::$useMariaDb);
@@ -297,6 +310,7 @@ final class IonosCollectionPlan extends CollectionPlan
             $mongoDb = str_starts_with($name, 'BRIonosMongoDb') || ($software && self::$useMongoDb);
             $valkey = str_starts_with($name, 'BRIonosValkey') || ($software && self::$useValkey);
             if ($entry['enable'] === 'no' || ($software && !$mariaDb && !$postgreSql && !$mongoDb && !$valkey) || ($vpn && !self::$useVpn) || ($mariaDb && !self::$useMariaDb)
+                || ($certificate && !self::$useCertificates)
                 || (str_starts_with($name, 'BRIonosNfs') && !self::$useNfs)
                 || ($postgreSql && !self::$usePostgreSql)
                 || ($mongoDb && !self::$useMongoDb)
@@ -324,6 +338,9 @@ final class IonosCollectionPlan extends CollectionPlan
             }
             if (isset($registered[$name]) || array_diff($dependencies[$name], array_keys($registered))) {
                 throw new RuntimeException("Check the order and enabled prerequisites for $name in collectors_launch_sequence.");
+            }
+            if ($certificate) {
+                $this->hasCertificateSources = true;
             }
             if ($vpn) {
                 $this->hasVpnSources = true;

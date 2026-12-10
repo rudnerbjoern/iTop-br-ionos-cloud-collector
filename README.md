@@ -12,6 +12,8 @@ Open **Configuration Management → Cloud infrastructure** after an import. Foll
 
 **MariaDB, PostgreSQL, MongoDB and Valkey** clusters appear as managed database services with a native **DB Server**. Where an engine reports a provisioned database name, it appears as a **Database Schema** on that server. The collector can also report IONOS resources that have no CMDB import. [Full inventory and import coverage](docs/resource-catalog.md)
 
+**Certificate Manager** shows issued and uploaded certificates with DNS names, serial numbers and validity dates. Open a renewal configuration to see its ACME provider and its issued certificates. An expired certificate stays in the inventory while IONOS continues to list it. Select the `cert` product when limiting the import to specific IONOS products.
+
 ## Local inventory
 
 You can try the collector before connecting it to iTop. Extract the [IONOS collector release](https://github.com/rudnerbjoern/iTop-br-ionos-cloud-collector/releases) on a host with PHP 8.3, cURL, JSON and SimpleXML. Copy `conf/params.example.xml` to `conf/params.local.xml` in the extracted directory. Enter your read-capable IONOS API token as the value of `<ionos_token>`. The inventory report needs no iTop credentials. From that directory, run:

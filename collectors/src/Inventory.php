@@ -16,6 +16,7 @@ require_once __DIR__ . '/IpFacts.php';
 require_once __DIR__ . '/SecurityGroupInventory.php';
 require_once __DIR__ . '/VpnConnectionInventory.php';
 require_once __DIR__ . '/NfsInventory.php';
+require_once __DIR__ . '/CertificateInventory.php';
 require_once __DIR__ . '/MariaDbInventory.php';
 require_once __DIR__ . '/PostgreSqlInventory.php';
 require_once __DIR__ . '/MongoDbInventory.php';
@@ -84,6 +85,9 @@ final class Inventory
                     }
                     if ($product === 'nfs' && in_array($template, [NfsInventory::CLUSTERS, NfsInventory::SHARES], true)) {
                         $options['nfsTemplate'] = $template;
+                    }
+                    if ($product === 'cert' && in_array($template, CertificateInventory::PATHS, true)) {
+                        $options['certificateList'] = true;
                     }
                     if ($product === 'vpn') {
                         $protocol = array_search($template, VpnConnectionInventory::TEMPLATES, true);
@@ -165,16 +169,16 @@ final class Inventory
                     throw new InventoryError('offset_mismatch');
                 }
                 $items = $data[$options['items'] ?? 'items'] ?? null;
-                // Database and NFS list schemas may omit an empty items array. Require pagination evidence.
+                // Some provider list schemas may omit an empty items array. Require pagination evidence.
                 $generation = $options['clusterGeneration'] ?? null;
                 $links = $data['_links'] ?? null;
                 $terminalDatabasePage = $generation === 2 && is_array($links) && empty($links['next']);
-                $nfsCollection = isset($options['nfsTemplate']) && is_array($links)
+                $optionalItemsCollection = (isset($options['nfsTemplate']) || isset($options['certificateList'])) && is_array($links)
                     && ($data['type'] ?? null) === 'collection' && VmInventory::uuid($data['id'] ?? null) !== null
                     && in_array($data['href'] ?? null, [$path, $base . $path], true);
                 if (!array_key_exists('items', $data) && ($data['offset'] ?? null) === $offset
                     && is_int($data['limit'] ?? null) && $data['limit'] > 0
-                    && ($nfsCollection || $terminalDatabasePage || ($generation !== null && ($data['total'] ?? null) === $offset))) {
+                    && ($optionalItemsCollection || $terminalDatabasePage || ($generation !== null && ($data['total'] ?? null) === $offset))) {
                     $items = [];
                 }
                 if (!is_array($items) || !array_is_list($items)) {
@@ -392,6 +396,13 @@ final class Inventory
         $properties = $item['properties'] ?? [];
         if (!is_array($properties)) {
             throw new InventoryError('invalid_properties');
+        }
+        if (isset($options['certificateList'])) {
+            $metadata = $item['metadata'] ?? [];
+            if (!is_array($metadata)) {
+                throw new InventoryError('invalid_certificate_metadata');
+            }
+            return CertificateInventory::project($id, $properties, $metadata, $path);
         }
         if (isset($options['vpnConnectionProtocol'])) {
             return VpnConnectionInventory::project($id, $properties, $options['vpnConnectionProtocol']);

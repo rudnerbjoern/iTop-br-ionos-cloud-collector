@@ -119,6 +119,7 @@ final class Run
      * @param list<string> $vpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
      * @param list<string> $securitySources Enabled security group, membership and firewall rule sources.
      * @param bool $includeBackupUnits Read contract-wide units for volume provisioning assignments.
+     * @param bool $includeCertificates Read the three related Certificate Manager lists.
      * @return array<string,mixed> Snapshot including selection and completeness evidence.
      * @throws InventoryError If product selection, timeout, credentials or collection configuration are invalid.
      * @throws \JsonException If the packaged resource catalog cannot be decoded.
@@ -148,13 +149,14 @@ final class Run
         array $vpnConnectionProtocols = [],
         array $securitySources = [],
         bool $includeBackupUnits = false,
+        bool $includeCertificates = false,
     ): array {
         $products = $selectedProducts ?? self::selectedProducts($config);
         if ($syncOnly) {
             $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
                 $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects, $includeNlbRules,
                 $includeClassicBalancers, $includeClassicMemberships, $includeAlbs, $includeAlbRules, $includeTargetGroups,
-                $includeNfs, $includeNfsShares, $vpnConnectionProtocols, $securitySources, $includeBackupUnits);
+                $includeNfs, $includeNfsShares, $vpnConnectionProtocols, $securitySources, $includeBackupUnits, $includeCertificates);
         }
         $pageSize = (int)($config['ionos_page_size'] ?? 100);
         $timeout = (int)($config['ionos_timeout'] ?? 20);
@@ -212,6 +214,7 @@ final class Run
      * @param list<string> $vpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
      * @param list<string> $securitySources Enabled security group, membership and firewall rule sources.
      * @param bool $includeBackupUnits Read contract-wide units for volume provisioning assignments.
+     * @param bool $includeCertificates Read the three related Certificate Manager lists.
      * @return array<string,array> Product plans narrowed to the requested sources and their prerequisites.
      * @throws InventoryError If the compute selection lacks a required route or has other than one API base.
      */
@@ -222,7 +225,7 @@ final class Run
         bool $includeClassicBalancers = false, bool $includeClassicMemberships = false,
         bool $includeAlbs = false, bool $includeAlbRules = false, bool $includeTargetGroups = false,
         bool $includeNfs = false, bool $includeNfsShares = false, array $vpnConnectionProtocols = [],
-        array $securitySources = [], bool $includeBackupUnits = false): array
+        array $securitySources = [], bool $includeBackupUnits = false, bool $includeCertificates = false): array
     {
         $compute = $products['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
@@ -319,9 +322,14 @@ final class Run
         if ($includeValkey) {
             $databases += array_intersect_key($products, ValkeyInventory::PRODUCTS);
         }
+        $cert = $includeCertificates ? ($products['cert'] ?? null) : null;
         $nfs = $products['nfs'] ?? null;
         $vpn = $products['vpn'] ?? null;
         $products = ['compute' => $compute];
+        if ($cert !== null) {
+            $cert['resources'] = array_intersect_key($cert['resources'], array_flip(CertificateInventory::PATHS));
+            $products['cert'] = $cert;
+        }
         if ($vpn !== null) {
             $children = array_intersect_key(VpnConnectionInventory::TEMPLATES, array_flip($vpnConnectionProtocols));
             $paths = ['/ipsecgateways', '/wireguardgateways', ...array_values($children)];

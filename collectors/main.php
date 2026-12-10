@@ -111,6 +111,8 @@ require_once __DIR__ . '/src/PostgreSqlInventory.php';
 require_once __DIR__ . '/src/MongoDbInventory.php';
 require_once __DIR__ . '/src/ValkeyInventory.php';
 require_once __DIR__ . '/src/ManagedDatabaseCollectors.php';
+require_once __DIR__ . '/src/CertificateCollectors.php';
+require_once __DIR__ . '/src/CertificateInventory.php';
 require_once __DIR__ . '/src/NfsCollectors.php';
 require_once __DIR__ . '/src/NfsInventory.php';
 require_once __DIR__ . '/src/LanCollector.php';
@@ -184,6 +186,7 @@ $servers = $vpnGateways = [];
 $report = [];
 require_once __DIR__ . '/src/IonosCollectionPlan.php';
 $products = Run::selectedProducts($config);
+IonosCollectionPlan::$useCertificates = isset($products['cert']);
 IonosCollectionPlan::$useVpn = isset($products['vpn']);
 IonosCollectionPlan::$useMariaDb = isset($products['dbaas/mariadb']) || isset($products['mariadb-v1']);
 IonosCollectionPlan::$usePostgreSql = (bool) array_intersect_key($products, PostgreSqlInventory::PRODUCTS);
@@ -226,6 +229,7 @@ $versionEnabled = ($enabled['BRIonosOSVersionCollector'] ?? 'no') === 'yes';
 $reservationsEnabled = $capabilities['ipam'] && ($enabled['BRIonosReservedIpv4StatusCollector'] ?? 'no') === 'yes';
 $backupUnitsEnabled = ($enabled['BRIonosBackupUnitCollector'] ?? 'no') === 'yes';
 $backupUnits = null;
+$certificates = null;
 $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $nfsEnabled = IonosCollectionPlan::$useNfs && ($enabled['BRIonosNfsClusterCollector'] ?? 'no') === 'yes';
@@ -307,7 +311,21 @@ if (!$configureOnly) {
         includeNlbRules: $nlbRulesEnabled, includeClassicBalancers: $classicEnabled, includeClassicMemberships: $classicMembersEnabled,
         includeAlbs: $albEnabled, includeAlbRules: $albRulesEnabled, includeTargetGroups: $groupsEnabled,
         includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled, vpnConnectionProtocols: array_keys($vpnConnectionSources),
-        securitySources: array_keys($securitySources), includeBackupUnits: $backupUnitsEnabled);
+        securitySources: array_keys($securitySources), includeBackupUnits: $backupUnitsEnabled,
+        includeCertificates: $plan->hasCertificateSources);
+    if ($plan->hasCertificateSources) {
+        $certificates = SourceInventory::prepare(
+            [\BRIonosCertificateProviderCollector::class, \BRIonosCertificateAutomationCollector::class,
+                \BRIonosCertificateCollector::class],
+            /**
+             * Validate the complete issuance inventory before any of its sources can expire replicas.
+             *
+             * @return CertificateInventory Contract-wide providers, automation and issued certificates.
+             * @throws RuntimeException If any required scope or certificate relationship is incomplete.
+             */
+            static fn () => CertificateInventory::fromReport($report, $org, $provider)
+        );
+    }
     if ($backupUnitsEnabled) {
         $backupUnits = SourceInventory::prepare(
             \BRIonosBackupUnitCollector::class,
@@ -650,6 +668,11 @@ if ($lanLinksEnabled) {
     foreach ($lanLinkSources as $linkSource) {
         $linkSource::setContext($linkLans, $links, $sourceScope);
     }
+}
+if ($plan->hasCertificateSources) {
+    \BRIonosCertificateProviderCollector::setContext($certificates->providers ?? [], $sourceScope);
+    \BRIonosCertificateAutomationCollector::setContext($certificates->automations ?? [], $sourceScope);
+    \BRIonosCertificateCollector::setContext($certificates->certificates ?? [], $sourceScope);
 }
 \BRIonosBackupUnitCollector::setContext(array_values($backupUnits ?? []), "IONOS backup units - $sourceScope");
 \BRIonosBlockVolumeCollector::setContext($volumes, "IONOS block volumes - $sourceScope", $resolveCloud);
