@@ -445,6 +445,24 @@
     }
   },
   "objectstoragemanagement": {
+    "s3Endpoints": {
+      "contract": {
+        "base": "https://s3.eu-central-3.ionoscloud.com",
+        "region": "eu-central-3",
+        "locationEndpoints": {
+          "eu-central-4": "https://s3.eu-central-4.ionoscloud.com",
+          "us-central-1": "https://s3.us-central-1.ionoscloud.com"
+        }
+      },
+      "user": {
+        "base": "https://s3.eu-central-2.ionoscloud.com",
+        "region": "eu-central-2",
+        "locationEndpoints": {
+          "de": "https://s3.eu-central-1.ionoscloud.com",
+          "eu-south-2": "https://s3.eu-south-2.ionoscloud.com"
+        }
+      }
+    },
     "bases": [
       "https://s3.ionos.com"
     ],

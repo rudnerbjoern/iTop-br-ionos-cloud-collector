@@ -30,7 +30,7 @@ function inventoryConfig(): array
 {
     $config = [];
     foreach (['ionos_token', 'ionos_contract_number', 'ionos_products', 'ionos_api_bases',
-        'ionos_timeout', 'ionos_page_size', 'ionos_max_pages'] as $key) {
+        'ionos_timeout', 'ionos_page_size', 'ionos_max_pages', 'ionos_s3_credentials'] as $key) {
         $config[$key] = Utils::GetConfigurationValue($key, null);
     }
     return $config;
@@ -112,6 +112,7 @@ require_once __DIR__ . '/src/MongoDbInventory.php';
 require_once __DIR__ . '/src/ValkeyInventory.php';
 require_once __DIR__ . '/src/ManagedDatabaseCollectors.php';
 require_once __DIR__ . '/src/CertificateCollectors.php';
+require_once __DIR__ . '/src/ObjectStorageBucketCollector.php';
 require_once __DIR__ . '/src/CertificateInventory.php';
 require_once __DIR__ . '/src/NfsCollectors.php';
 require_once __DIR__ . '/src/NfsInventory.php';
@@ -186,6 +187,7 @@ $servers = $vpnGateways = [];
 $report = [];
 require_once __DIR__ . '/src/IonosCollectionPlan.php';
 $products = Run::selectedProducts($config);
+IonosCollectionPlan::$useBuckets = isset($products['objectstoragemanagement']);
 IonosCollectionPlan::$useCertificates = isset($products['cert']);
 IonosCollectionPlan::$useVpn = isset($products['vpn']);
 IonosCollectionPlan::$useMariaDb = isset($products['dbaas/mariadb']) || isset($products['mariadb-v1']);
@@ -230,6 +232,7 @@ $reservationsEnabled = $capabilities['ipam'] && ($enabled['BRIonosReservedIpv4St
 $backupUnitsEnabled = ($enabled['BRIonosBackupUnitCollector'] ?? 'no') === 'yes';
 $backupUnits = null;
 $certificates = null;
+$bucketOwners = [];
 $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $nfsEnabled = IonosCollectionPlan::$useNfs && ($enabled['BRIonosNfsClusterCollector'] ?? 'no') === 'yes';
@@ -313,6 +316,9 @@ if (!$configureOnly) {
         includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled, vpnConnectionProtocols: array_keys($vpnConnectionSources),
         securitySources: array_keys($securitySources), includeBackupUnits: $backupUnitsEnabled,
         includeCertificates: $plan->hasCertificateSources);
+    if (IonosCollectionPlan::$useBuckets && ($enabled['BRIonosObjectStorageBucketCollector'] ?? 'no') === 'yes') {
+        $bucketOwners = S3BucketInventory::observe($config['ionos_s3_credentials'], (int) $config['ionos_timeout'], SourceFailures::report(...));
+    }
     if ($plan->hasCertificateSources) {
         $certificates = SourceInventory::prepare(
             [\BRIonosCertificateProviderCollector::class, \BRIonosCertificateAutomationCollector::class,
@@ -656,6 +662,7 @@ if (!$configureOnly) {
         }
     }
 }
+\BRIonosObjectStorageBucketCollector::setOwners($bucketOwners, $org, $provider, $sourceScope);
 VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope");
 \BRIonosPrivateCrossConnectCollector::setContext($crossConnects?->rows ?? [], "IONOS private cross connects - $sourceScope");
 LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);

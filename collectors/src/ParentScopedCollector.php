@@ -34,7 +34,7 @@ final class ParentSourceFiles extends Utils
      * Run one native phase in its parent-specific data directory.
      *
      * @param string $subdirectory Source-specific directory under the configured data path.
-     * @param string $parentId Validated parent UUID.
+     * @param string $parentId Validated parent or owner identifier.
      * @param Closure():bool $operation Base collection or synchronization operation.
      * @return bool Result of the native operation.
      * @throws Throwable If the operation fails.
@@ -65,7 +65,9 @@ final class ParentSourceFiles extends Utils
 abstract class ParentScopedCollector extends InventorySyncCollector
 {
     protected const COMPLETE_FULL_LOAD = true;
-    /** @var array<class-string,array<string,list<array>>> Complete rows by collector and parent UUID. */
+    /** Trusted source/directory identifier format; resource parents normally use provider UUIDs. */
+    protected const PARENT_PATTERN = SourceDefinitions::UUID_PATTERN;
+    /** @var array<class-string,array<string,list<array>>> Complete rows by collector and parent identifier. */
     private static array $groups = [];
     /** @var array<class-string,string> Organization and provider scope of each collector. */
     private static array $scopes = [];
@@ -76,7 +78,7 @@ abstract class ParentScopedCollector extends InventorySyncCollector
     /**
      * Bind only verified child lists, including authoritative empty lists.
      *
-     * @param array<string,list<array>> $rowsByParent Complete snapshots keyed by parent UUID.
+     * @param array<string,list<array>> $rowsByParent Complete snapshots keyed by parent identifier.
      * @param string $scope Organization and provider scope of the source.
      * @return void
      */
@@ -90,22 +92,22 @@ abstract class ParentScopedCollector extends InventorySyncCollector
      * Create workers from verified inventory or, in configuration-only mode, existing source names.
      *
      * @return void
-     * @throws RuntimeException If a parent UUID is invalid.
+     * @throws RuntimeException If a parent identifier is invalid.
      */
     protected function initializeSource(): void
     {
         $prefix = static::SOURCE_LABEL . ' - ';
         $suffix = ' - ' . self::$scopes[static::class];
         $parents = Utils::ReadBooleanParameter('configure_only', false)
-            ? SourceDefinitions::parentIds($prefix, $suffix)
+            ? SourceDefinitions::parentIds($prefix, $suffix, static::PARENT_PATTERN)
             : array_keys(self::$groups[static::class]);
-        foreach ($parents as $uuid) {
-            if (!is_string($uuid) || VmInventory::uuid($uuid) !== $uuid) {
-                throw new RuntimeException('Invalid parent UUID for ' . static::SOURCE_LABEL . '.');
+        foreach ($parents as $parentKey) {
+            if (!is_string($parentKey) || preg_match('/^' . static::PARENT_PATTERN . '$/D', $parentKey) !== 1) {
+                throw new RuntimeException('Invalid parent identity for ' . static::SOURCE_LABEL . '.');
             }
             $worker = new static();
-            $worker->parentId = $uuid;
-            $this->workers[$uuid] = $worker;
+            $worker->parentId = $parentKey;
+            $this->workers[$parentKey] = $worker;
         }
         $this->eachParent('initialization');
     }
@@ -152,14 +154,14 @@ abstract class ParentScopedCollector extends InventorySyncCollector
      */
     private function eachParent(string $phase, mixed $argument = null): bool
     {
-        foreach ($this->workers as $uuid => $worker) {
+        foreach ($this->workers as $parentKey => $worker) {
             try {
                 if (!$worker->nativePhase($phase, $argument)) {
                     throw new RuntimeException('Native operation failed.');
                 }
             } catch (Throwable $error) {
-                unset($this->workers[$uuid]);
-                SourceFailures::report(static::SOURCE_LABEL . " $uuid $phase: " . $error->getMessage());
+                unset($this->workers[$parentKey]);
+                SourceFailures::report(static::SOURCE_LABEL . " $parentKey $phase: " . $error->getMessage());
             }
         }
         return true;
@@ -175,9 +177,9 @@ abstract class ParentScopedCollector extends InventorySyncCollector
      */
     private function nativePhase(string $phase, mixed $argument): bool
     {
-        $uuid = $this->parentId;
-        $name = static::SOURCE_LABEL . " - $uuid - " . self::$scopes[static::class];
-        static::setSnapshot(self::$groups[static::class][$uuid] ?? [], $name);
+        $parentKey = $this->parentId;
+        $name = static::SOURCE_LABEL . " - $parentKey - " . self::$scopes[static::class];
+        static::setSnapshot(self::$groups[static::class][$parentKey] ?? [], $name);
         if ($phase === 'initialization') {
             parent::initializeSource();
             return true;
@@ -185,7 +187,7 @@ abstract class ParentScopedCollector extends InventorySyncCollector
         if ($phase === 'configuration') {
             return parent::configureDataSource($argument);
         }
-        return ParentSourceFiles::forParent(static::DATA_DIRECTORY, $uuid,
+        return ParentSourceFiles::forParent(static::DATA_DIRECTORY, $parentKey,
             /**
              * Run the Base operation with this parent's CSV path.
              *

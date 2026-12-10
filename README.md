@@ -47,6 +47,22 @@ php exec.php
 
 A regular run creates a synchronization source when an enabled feature first has records. If that inventory later becomes empty, the source remains so its withdrawal policy can take effect. Schedule the import more frequently than `json_placeholders/full_load_interval` (seven days by default). Check the exit code: independent sources can finish even when one service fails. Keep logs private, especially at `console_log_level=7`, where the Base can print credentials.
 
+### Import Object Storage buckets
+
+To see contract-owned or user-owned buckets under **Cloud infrastructure → Storage and backup**, add S3 credentials to the private `conf/params.local.xml`. Bucket collection requires PHP DOM and cURL with AWS Signature Version 4 support. Keep `objectstoragemanagement` selected when narrowing `ionos_products`. The usual IONOS token continues to serve the management API.
+
+```xml
+<ionos_s3_credentials type="array">
+    <credential>
+        <owner_type>contract</owner_type>
+        <access_key>YOUR_ACCESS_KEY</access_key>
+        <secret_key>YOUR_SECRET_KEY</secret_key>
+    </credential>
+</ionos_s3_credentials>
+```
+
+A single contract user can list the contract-owned buckets. To also inventory personal buckets, add a `credential` with `owner_type` set to `user` for each owner you want to cover. One key pair can serve both roles. Key rotation preserves the bucket records. If access fails or a credential is removed, the existing owner inventory is preserved. A successful empty list can retire that owner's previous buckets after the synchronization interval. Bucket contents stay private. [IONOS bucket ownership](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/concepts/bucket-types)
+
 ### Prepare IPv4 blocks for each virtual datacenter
 
 To import LAN subnets into TeemIP, create or reuse covering IPv4 blocks in the address organization and link them under **IP blocks and subnets** on the owning Cloud. A missing block produces a warning and the LAN still imports. Once you link the block, the next run uses it automatically.
