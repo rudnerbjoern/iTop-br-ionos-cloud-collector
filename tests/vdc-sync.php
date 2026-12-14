@@ -169,6 +169,14 @@ try {
             'name' => 'Application NIC', 'mac' => '02:00:5e:10:00:01', 'lan' => 1,
             'ips' => ['10.70.0.8'], 'ipv6Ips' => [],
         ])]);
+        $gpuIds = ['693b46fc-e0f2-459b-b7ad-9a7b36061734', 'c5b0679a-a726-447b-9174-fe12c972eec5'];
+        $gpuRows = [];
+        foreach ($gpuIds as $gpuId) {
+            $gpuRows[] = ['id' => $gpuId, 'type' => 'gpu', 'properties' => [
+                'name' => 'Compute card', 'vendor' => 'NVIDIA', 'model' => 'A100', 'type' => 'passthrough',
+            ]];
+        }
+        setEndpoint($directory, "$servers/".VM_A.'/gpus', $gpuRows);
         $certificateProvider = 'aa100001-2ad0-46ed-940a-8426d3f97859';
         $automation = 'aa100002-2ad0-46ed-940a-8426d3f97859';
         $issued = 'aa100003-2ad0-46ed-940a-8426d3f97859';
@@ -192,6 +200,35 @@ try {
         $cloud = one($lookup, ['uuid' => $uuid, 'provider' => $provider->GetKey()]);
         $lan = one($lanLookup, ['cloud' => $cloud->GetKey()]);
         $vm = vmByIdentity((int) $cloud->GetKey(), VM_A);
+        $gpuCiIds = [];
+        foreach ($gpuIds as $gpuId) {
+            $card = one('SELECT CloudGpu WHERE virtualmachine_id = :vm AND provider_resource_id = :card',
+                ['vm' => $vm->GetKey(), 'card' => $gpuId]);
+            verify($card->Get('name') === 'Compute card' && $card->Get('vendor') === 'NVIDIA'
+                && $card->Get('model') === 'A100' && $card->Get('attachment_mode') === 'passthrough'
+                && $card->Get('status') === 'production', 'GPU inventory must preserve each card and its attachment mode.');
+            $gpuCiIds[] = (int) $card->GetKey();
+        }
+        // Exercise the same native source and staging trigger without another full collector run.
+        $sourceId = (int) fixtureReplicas('CloudGpu', $gpuCiIds[0])->Fetch()->Get('sync_source_id');
+        $source = MetaModel::GetObject('SynchroDataSource', $sourceId);
+        \UserRights::Login('admin');
+        expireFixtureReplica('CloudGpu', $gpuCiIds[1], (int) $source->Get('full_load_periodicity'));
+        $log = (new \SynchroExecution($source))->Process();
+        verify($log->GetErrorCount() === 0 && $log->Get('status') === 'completed'
+            && one('SELECT CloudGpu WHERE id = :id', ['id' => $gpuCiIds[0]])->Get('status') === 'production'
+            && one('SELECT CloudGpu WHERE id = :id', ['id' => $gpuCiIds[1]])->Get('status') === 'obsolete',
+            'Only the expired missing card should become obsolete. '.$log->Get('last_error'));
+        // An identical row submitted again fires the native before-update trigger in the fixture staging table.
+        \CMDBSource::Query('UPDATE `'.$source->GetDataTable().'` SET `primary_key` = `primary_key` WHERE `primary_key` = '
+            .\CMDBSource::Quote($gpuIds[1], true));
+        $log = (new \SynchroExecution($source))->Process();
+        verify($log->GetErrorCount() === 0 && $log->Get('status') === 'completed'
+            && one('SELECT CloudGpu WHERE id = :id', ['id' => $gpuCiIds[1]])->Get('status') === 'production',
+            'A returning GPU must reactivate on the same CI. '.$log->Get('last_error'));
+        sort($gpuCiIds, SORT_NUMERIC);
+        verify(linkedFixtureIds('VirtualMachine', (int) $vm->GetKey(), 'cloud_gpus_list', 'id') === $gpuCiIds,
+            'Both identical-model cards must appear on their VM.');
         $nic = nicObject(NIC_A);
         verify((int) $nic->Get('virtualmachine_id') === (int) $vm->GetKey()
             && (int) $nic->Get('cloud_lan_id') === (int) $lan->GetKey(), 'The imported NIC must link to its VM and Cloud LAN.');

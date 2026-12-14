@@ -71,6 +71,8 @@ To import LAN subnets into TeemIP, create or reuse covering IPv4 blocks in the a
 
 An existing VM reservation can be adopted on first import when its name, customer and hosting Cloud match uniquely. Boot image information can fill empty operating system fields while preserving values your team already maintains.
 
+Open the VM’s **GPU cards** tab to see individual cards, their vendor, model and attachment mode. Two cards of the same model have distinct provider IDs. A complete GPU list can retire a missing card after the synchronization interval. An incomplete list preserves that VM’s previous inventory.
+
 ### Server interfaces and host addresses
 
 Open a VM's **Network Interfaces** tab to follow its NICs to their LANs. With TeemIP, you can also open their IP address records. TeemIP IPv6 Management enables IPv6 hosts and allocations.

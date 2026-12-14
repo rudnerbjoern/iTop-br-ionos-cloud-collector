@@ -437,5 +437,10 @@
             <enable>yes</enable>
             <rank>69</rank>
         </collector>
+        <collector>
+            <name>BRIonosGpuCollector</name>
+            <enable>yes</enable>
+            <rank>70</rank>
+        </collector>
     </collectors_launch_sequence>
 </parameters>

@@ -52,15 +52,15 @@ not apply, state why. If evidence is missing, record what would resolve the gap.
 
 ## Compute, storage and managed services
 
-### VM-2 · Auto Scaling groups and GPUs
+### VM-2 · Auto Scaling groups and VM membership
 
-- **Status.** Proposed. Verify that native group membership can reconcile both endpoints on the installed iTop model. The GPU import can proceed independently of that check.
-- **CMDB scope.** Infrastructure operators need to see a scaling group's VDC, replica limits and current VMs, and which GPU cards are attached to each VM.
-- **Pre-qualification — IONOS.** The token needs read access to the relevant groups, VDCs and servers. The read plan already selects the Auto Scaling lists at `/groups` and `/groups/{groupId}/servers`, and the Cloud API v6 GPU list at `/datacenters/{datacenterId}/servers/{serverId}/gpus`. The reviewed inventory had no positive examples. Use API-shaped fixtures to check the group ID, `properties.datacenter.id`, `minReplicaCount`, `maxReplicaCount` and the member's **`properties.datacenterServer.id`**. The top-level member ID identifies the scaling membership. For GPUs, retain the card ID and `properties.name/type`, and add `properties.vendor/model` to the projection. Read attachment mode from the properties.
-- **Pre-qualification — iTop.** Native `Group` and `lnkGroupToCI` support VM membership. `Farm` groups hypervisors. Prefer a specialized Group with provider ID, Cloud and scaling bounds. Check reconciliation on each link endpoint's declared base class, since a key on a subclass alone may be unavailable. A hardware catalog model cannot identify two card instances of the same model on one VM. Use a neutral attached-GPU record under the existing `VirtualMachine`.
-- **Implementation and dependencies.** Extend the neutral model and collector. Import Cloud and VM parents first. Reconcile groups and VMs by provider ID, membership by group and Compute VM, and attached cards by their provider ID under the observed VM. The provider owns the scaling limits and reported assignments. Apply the shared withdrawal rules only to a fully observed scope. A failed child read preserves previous assignments. Group withdrawal or membership expiry preserves the VM. Both installation profiles use the same mapping.
-- **Acceptance.** Use different membership and Compute IDs for the same VM. Import a group and a separate VM with two identical-model cards. Repeat and verify stable group, link and card identities. Move or remove the membership and verify that the VM remains. Withhold an unresolved membership and preserve previous assignments on an incomplete child list.
-- **References.** [IONOS Auto Scaling operations][scaling] · [Cloud Compute GPU operations][compute] · [Read plan](../collectors/resources.json) · [Inventory projection](../collectors/src/Inventory.php) · [Native configuration model][itop-config] · [Shared reconciliation rules][concepts].
+- **Status.** Proposed. Verify that iTop can reconcile both endpoints of the native membership link.
+- **CMDB scope.** Infrastructure operators need to see which VDC hosts a scaling group, its minimum and maximum replica counts, and which VMs currently belong to it.
+- **Pre-qualification — IONOS.** The token needs read access to the groups, VDCs and servers. The read plan selects `/groups` and `/groups/{groupId}/servers`. The reviewed inventory had no positive example. Use a synthetic response to verify the group ID, `properties.datacenter.id`, `minReplicaCount` and `maxReplicaCount`. On each membership, `properties.datacenterServer.id` identifies the Compute VM. The top-level ID identifies the membership itself.
+- **Pre-qualification — iTop.** Native `Group` and `lnkGroupToCI` support VM membership. `Farm` groups hypervisors. Prefer a specialized Group carrying the provider ID, Cloud and scaling bounds. Check which reconciliation keys are available on each external key's declared class.
+- **Implementation and dependencies.** Extend the neutral model and collector. Import the Cloud and VMs first, then groups and membership links. Resolve groups and VMs by their provider IDs and identify each link by its group and Compute VM. IONOS owns the replica limits and observed memberships. Apply withdrawal only after complete coverage and interval expiry. Withdrawing a group or link preserves the VM. Bare and Bridge use the same mapping.
+- **Acceptance.** Use distinct membership and Compute IDs for the same VM. Verify that the link resolves to the existing VM and that a repeat import preserves group and link IDs. Move or remove the membership and confirm the VM remains. Withhold an unresolved link and preserve previous assignments on an incomplete member list.
+- **References.** [IONOS Auto Scaling operations][scaling] · [Read plan](../collectors/resources.json) · [Inventory projection](../collectors/src/Inventory.php) · [Native configuration model][itop-config] · [Shared reconciliation rules][concepts].
 
 Provider locations, hardware templates, public images, supported engine versions and AI Model Hub entries serve as reference data. Backup plans, protected workloads and recovery activity need separate backup-service evidence before they can be added to the backlog as implementation issues.
 
@@ -76,5 +76,4 @@ Provider locations, hardware templates, public images, supported engine versions
 [itop-virtual]: https://github.com/Combodo/iTop/blob/3.3.0/datamodels/2.x/itop-virtualization-mgmt/datamodel.itop-virtualization-mgmt.xml
 [lifecycle]: https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/06_runtime_view.adoc#collector-import-lifecycle
 [concepts]: https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/08_concepts.adoc
-[compute]: https://github.com/ionos-cloud/sdk-go
 [scaling]: https://pkg.go.dev/github.com/ionos-cloud/sdk-go-bundle/products/vmautoscaling/v2

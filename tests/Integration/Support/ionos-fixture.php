@@ -89,7 +89,7 @@ function serveIonos(string $directory): void
         $status = $authenticated ? ($offset > 0 ? ($response['pageTwoStatus'] ?? $response['status']) : $response['status']) : 403;
         $rows = str_ends_with($path, '/networkloadbalancers') ? $response['items']
             : array_slice($response['items'], $offset, isset($query['limit']) ? (int) $query['limit'] : null);
-        $advertisesNext = str_ends_with($path, '/balancednics')
+        $advertisesNext = str_ends_with($path, '/balancednics') || str_ends_with($path, '/gpus')
             || (str_contains($path, '/applicationloadbalancers/') && str_ends_with($path, '/forwardingrules'));
         if ($advertisesNext) {
             $rows = array_slice($response['items'], $offset, 1);
@@ -152,6 +152,7 @@ function setEndpoint(string $directory, string $path, array $items, int $status 
     }
     if (str_ends_with($path, '/servers')) {
         foreach ($items as $item) {
+            $pages[$path.'/'.$item['id'].'/gpus'] ??= ['status' => 200, 'items' => []];
             $pages[$path.'/'.$item['id'].'/nics'] ??= ['status' => 200, 'items' => []];
             $pages[$path.'/'.$item['id'].'/volumes'] ??= ['status' => 200, 'items' => []];
         }
@@ -204,6 +205,7 @@ function installFixtureReadPlan(string $directory, string $inputs): void
             '/datacenters/{datacenterId}/securitygroups/{securityGroupId}/rules'=>$listOptions,
             '/datacenters/{datacenterId}/volumes'=>$listOptions,
             '/datacenters/{datacenterId}/servers'=>$listOptions,
+            '/datacenters/{datacenterId}/servers/{serverId}/gpus'=>['offset'=>false, 'depth'=>1, 'nextOffset'=>true],
             '/datacenters/{datacenterId}/servers/{serverId}/nics'=>$listOptions,
             '/datacenters/{datacenterId}/servers/{serverId}/nics/{nicId}/firewallrules'=>$listOptions,
             '/datacenters/{datacenterId}/servers/{serverId}/volumes'=>$listOptions]]];

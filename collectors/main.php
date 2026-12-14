@@ -136,6 +136,7 @@ require_once __DIR__ . '/src/VpnConnectionCollectors.php';
 require_once __DIR__ . '/src/VmOperatingSystems.php';
 require_once __DIR__ . '/src/OSCatalogCollectors.php';
 require_once __DIR__ . '/src/VmCollector.php';
+require_once __DIR__ . '/src/GpuCollector.php';
 require_once __DIR__ . '/src/NicCollectors.php';
 
 $org = filter_var(Utils::GetConfigurationValue('ionos_org_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
@@ -233,6 +234,8 @@ $backupUnitsEnabled = ($enabled['BRIonosBackupUnitCollector'] ?? 'no') === 'yes'
 $backupUnits = null;
 $certificates = null;
 $bucketOwners = [];
+$gpusEnabled = ($enabled['BRIonosGpuCollector'] ?? 'no') === 'yes';
+$gpus = [];
 $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
 $nfsEnabled = IonosCollectionPlan::$useNfs && ($enabled['BRIonosNfsClusterCollector'] ?? 'no') === 'yes';
@@ -315,7 +318,7 @@ if (!$configureOnly) {
         includeAlbs: $albEnabled, includeAlbRules: $albRulesEnabled, includeTargetGroups: $groupsEnabled,
         includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled, vpnConnectionProtocols: array_keys($vpnConnectionSources),
         securitySources: array_keys($securitySources), includeBackupUnits: $backupUnitsEnabled,
-        includeCertificates: $plan->hasCertificateSources);
+        includeCertificates: $plan->hasCertificateSources, includeGpus: $gpusEnabled);
     if (IonosCollectionPlan::$useBuckets && ($enabled['BRIonosObjectStorageBucketCollector'] ?? 'no') === 'yes') {
         $bucketOwners = S3BucketInventory::observe($config['ionos_s3_credentials'], (int) $config['ionos_timeout'], SourceFailures::report(...));
     }
@@ -409,6 +412,17 @@ if (!$configureOnly) {
     );
     $vmCatalogInputsValid = $vmCatalogInputsValid && $servers !== null;
     $servers ??= [];
+    if ($gpusEnabled && $vmCatalogInputsValid) {
+        $gpus = SourceInventory::prepare(
+            \BRIonosGpuCollector::class,
+            /**
+             * Prepare GPU rows for each VM with a verified card list.
+             *
+             * @return array<string,list<array>> Native rows keyed by server UUID.
+             */
+            static fn (): array => GpuInventory::byServer($report, $servers, $org, SourceFailures::report(...))
+        ) ?? [];
+    }
     if ($classicEnabled) {
         $classicBalancers = SourceInventory::prepare(
             \BRIonosClassicLoadBalancerCollector::class,
@@ -663,6 +677,7 @@ if (!$configureOnly) {
     }
 }
 \BRIonosObjectStorageBucketCollector::setOwners($bucketOwners, $org, $provider, $sourceScope);
+\BRIonosGpuCollector::setServers($gpus, $sourceScope);
 VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope");
 \BRIonosPrivateCrossConnectCollector::setContext($crossConnects?->rows ?? [], "IONOS private cross connects - $sourceScope");
 LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
