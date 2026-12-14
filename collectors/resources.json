@@ -99,6 +99,7 @@
       },
       "/datacenters/{datacenterId}/servers/{serverId}/gpus": {
         "offset": false,
+        "nextOffset": true,
         "depth": 1
       },
       "/datacenters/{datacenterId}/loadbalancers/{loadbalancerId}/balancednics": {

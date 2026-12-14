@@ -13,6 +13,7 @@ namespace BR\IonosCloud\Collector;
 
 use Closure;
 require_once __DIR__ . '/IpFacts.php';
+require_once __DIR__ . '/GpuInventory.php';
 require_once __DIR__ . '/SecurityGroupInventory.php';
 require_once __DIR__ . '/VpnConnectionInventory.php';
 require_once __DIR__ . '/NfsInventory.php';
@@ -85,6 +86,9 @@ final class Inventory
                     }
                     if ($product === 'nfs' && in_array($template, [NfsInventory::CLUSTERS, NfsInventory::SHARES], true)) {
                         $options['nfsTemplate'] = $template;
+                    }
+                    if ($product === 'compute' && $template === GpuInventory::TEMPLATE) {
+                        $options['gpuCard'] = true;
                     }
                     if ($product === 'cert' && in_array($template, CertificateInventory::PATHS, true)) {
                         $options['certificateList'] = true;
@@ -196,6 +200,9 @@ final class Inventory
                         throw new InventoryError('invalid_item');
                     }
                     $id = $item['id'] ?? null;
+                    if ($options['gpuCard'] ?? false) {
+                        $id = VmInventory::uuid($id);
+                    }
                     if ((!is_string($id) && !is_int($id)) || (string)$id === '' || isset($seen[$id])) {
                         throw new InventoryError('missing_or_repeated_id');
                     }
@@ -396,6 +403,9 @@ final class Inventory
         $properties = $item['properties'] ?? [];
         if (!is_array($properties)) {
             throw new InventoryError('invalid_properties');
+        }
+        if ($options['gpuCard'] ?? false) {
+            return GpuInventory::project($id, $item['properties'] ?? null);
         }
         if (isset($options['certificateList'])) {
             $metadata = $item['metadata'] ?? [];

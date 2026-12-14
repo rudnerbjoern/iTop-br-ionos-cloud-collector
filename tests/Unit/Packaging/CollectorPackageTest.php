@@ -117,7 +117,7 @@ final class CollectorPackageTest extends TestCase
                 'BRIonosCertificateProviderCollector' => 66,
                 'BRIonosCertificateAutomationCollector' => 67,
                 'BRIonosCertificateCollector' => 68,
-                'BRIonosObjectStorageBucketCollector' => 69,
+                'BRIonosObjectStorageBucketCollector' => 69, 'BRIonosGpuCollector' => 70,
             ], $ranks);
             $settings[$path] = array_keys((array) $template);
             foreach (['itop_login', 'itop_password', 'itop_token'] as $key) {
