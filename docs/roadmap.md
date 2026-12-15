@@ -8,9 +8,41 @@ These features are planned for a later release. The target version and delivery 
 
 ### LOG-1 · Flow log configurations
 
-- **Source.** All four Cloud API v6 lists already exist under server NICs, NAT gateways, network load balancers and application load balancers. Add a flow-log projection for `properties.action`, `direction` and `bucket` alongside ID and name. The API describes the traffic filter and destination, including a possible bucket key prefix. It supplies no configuration-level enabled flag. [IONOS flow logs][flow]
-- **Model.** Add a neutral flow-log configuration with one owner. Reuse `LogicalInterface`, `CloudNatGateway` and the shared `CloudManagedLoadBalancer` for the two managed balancers. A NIC inherits from `NetworkInterface`, outside the `FunctionalCI` hierarchy. Use typed owner keys with exactly one populated, following the existing firewall-rule pattern. Show configurations on their owners. Store the reported destination and link it to an inventoried user-owned bucket only when the match is unique. TeemIP network flows describe communications, while this object configures traffic logging.
-- **Acceptance.** Import two equally named configurations on different owners, including an ALB. Verify the distinct provider IDs, action, direction and full destinations. A failed child list preserves its previous configurations. A complete empty list can retire the missing configuration without affecting the owner.
+The collector already inventories the four Cloud API v6 flow log lists. [IONOS allows one configuration per NIC, NAT gateway, network load balancer or application load balancer](https://learn.cloud.ionos.com/foundational/products/Network_Services/flow-logs.html). Import the configuration without reading individual log records.
+
+Keep the provider ID and name alongside [the reported properties][flow]. The action filter selects `ACCEPTED`, `REJECTED` or `ALL` traffic. Direction selects `INGRESS`, `EGRESS` or `BIDIRECTIONAL` traffic at the monitored resource. Even for ingress alone, the log files travel **from the monitored resource to the bucket**. The API supplies no configuration-level enabled flag.
+
+#### DataFlow options
+
+| Option | Benefit | Limitation |
+| --- | --- | --- |
+| Use native `DataFlow` unchanged | Provides incoming and outgoing lists and a graph of log delivery. | Requires two `FunctionalCI` endpoints. A NIC cannot be the source, and the bucket must already exist in iTop. There are no dedicated fields for configuration UUID, action or direction. |
+| Derive `CloudFlowLog` from `DataFlow` | Adds structured provider identity and traffic filters. | Inherits the endpoint restrictions and mandatory status and frequency. The configuration supplies neither a delivery schedule nor a reliable activity status. |
+| Store the settings on each monitored object | Fits the current IONOS limit of one configuration per resource. | Repeats fields across interfaces, gateways and managed balancers. The configuration loses its independent identity and lifecycle. |
+| Keep a separate `CloudFlowLog` with an optional DataFlow bridge | Preserves all four owner types and the full destination, even without S3 inventory. | Showing the export in the native graph would require an additional synchronized record. |
+
+#### Recommended model
+
+Follow the `CloudFirewallRule` pattern. Derive a neutral `CloudFlowLog` from `cmdbAbstractObject` with `provider_resource_id`, `name`, `action`, `direction` and `destination`. Populate exactly one owner key and show the configuration on that owner.
+
+- `logicalinterface_id` references the monitored `LogicalInterface`.
+- `nat_gateway_id` references a `CloudNatGateway`.
+- `managed_load_balancer_id` references the shared `CloudManagedLoadBalancer` for NLBs and ALBs.
+
+Preserve the complete `properties.bucket` value, including any key prefix. Set optional `bucket_id` only when the bucket name and ownership context identify one inventoried user-owned `CloudObjectStorageBucket`. Missing S3 access or an ambiguous match must leave the configuration visible. TeemIP network flows describe communications and do not capture this logging policy.
+
+#### Open decision on the optional bridge
+
+Decide whether the native graph justifies a separate `br-cloud-datamodel-bridge-for-dataflow` module and synchronization source. With [iTop 3.3 Flow Map](https://github.com/Combodo/iTop/blob/3.3.0/datamodels/2.x/itop-flow-map/datamodel.itop-flow-map.xml) installed, a `DataFlow` of type **Network Flow Log** could represent a gateway or managed balancer exporting to a uniquely resolved bucket. Set both impact flags to `no` by default. A logging outage alone does not establish a service outage.
+
+Keep NIC configurations on the exact interface. Using the VM as a substitute would hide which interface is monitored. Before enabling automatic export records, decide how to populate the mandatory status and frequency. The native defaults of active and daily are not provider observations.
+
+#### Acceptance
+
+- Import equally named configurations on different owners, including an ALB. Verify distinct provider IDs, filters, full destinations and owner lists across all four resource types.
+- Verify that a missing or ambiguous bucket leaves the destination intact. A unique match links the bucket without losing its prefix.
+- Preserve previous configurations after a failed child list. A complete empty list can retire the missing configuration without affecting the owner.
+- If the bridge is adopted, verify the same inventory with and without Flow Map. Check that an ingress filter still produces an export toward the bucket and that no substitute VM or placeholder bucket is created.
 
 ### DNS-1 · DNS zones and records
 
@@ -96,9 +128,18 @@ In the 26 November inventory, Logging and Monitoring returned empty lists and ac
 
 ### AUD-1 · iTop audit rules for cloud inventory
 
-Use native iTop audit rules to help CMDB administrators find cloud objects that need attention. Define the scope of each rule, the condition that produces a finding and what the administrator should review.
+These are ideas for [native iTop audit rules](https://www.itophub.io/wiki/page?id=3_3_0:admin:audit#managing_audit_rules). Each finding should give an administrator a specific reason to review an inventoried object. Apply policy checks only where the organization has defined a requirement.
 
-One candidate is an [issued certificate](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#cloud-certificates) whose validity has ended. Evaluate its validity end time when the audit runs. Once that time passes, the next audit should flag the certificate even if the collector has not run again. Its CMDB lifecycle status stays independent of the audit finding.
+#### Operating systems and database software
+
+- **Unsupported VM operating system.** Review production cloud VMs whose recorded OS version has a known support end date before today. Confirm the installed version with the operator before planning an upgrade.
+- **Unsupported database software.** Review active `DBServer` instances on production managed database services when the linked software catalog entry has passed its known support end date.
+- **Inconsistent VM operating system.** When both fields are set, flag a version belonging to a different OS family. The [initial OS import](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/09_architecture_decisions.adoc#vm-boot-image-os) can fill either field independently.
+
+#### Security and compliance
+
+- **IONOS datacenter protection.** For IONOS datacenters requiring additional authentication, review an explicit `ionos_sec_auth_protection = 'no'`. Exclude `unknown`.
+- **Database backup retention.** Compare a known `backup_retention_days` value with the organization's minimum for that service. The setting describes retention policy and gives no evidence of successful backups.
 
 [lifecycle]: https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/adoc/06_runtime_view.adoc#collector-import-lifecycle
 [dns]: https://docs.ionos.com/sdk-go-bundle/sdks/dns
