@@ -14,7 +14,7 @@ namespace BR\IonosCloud\Collector;
 use RuntimeException;
 use Throwable;
 
-require_once __DIR__ . '/VdcResolver.php';
+require_once __DIR__.'/VdcResolver.php';
 
 /**
  * Target capability detection and VDC synchronization mapping.
@@ -35,9 +35,9 @@ final class VdcSync
      * @return bool True when both the Cloud IP bridge and IPv6 management module are present.
      * @throws RuntimeException If the installation metadata or a required module cannot be validated.
      */
-    public static function canSyncIpv6Links(callable $get): bool
+    public static function CanSyncIpv6Links(callable $get): bool
     {
-        $caps = self::targetCapabilities($get);
+        $caps = self::TargetCapabilities($get);
         return $caps['ipam'] && $caps['ipv6'];
     }
 
@@ -45,10 +45,11 @@ final class VdcSync
      * Read the current module installation and determine which Cloud integration profiles are available.
      *
      * @param callable $get RestClient::Get-compatible callable for module installation metadata.
-     * @return array{ipam:bool,ipv6:bool,storage:bool,storageBridge:bool} Optional capabilities on the current, validated target installation.
+     * @return array{ipam:bool,ipv6:bool,storage:bool,storageBridge:bool} Optional capabilities on the current,
+     *     validated target installation.
      * @throws RuntimeException If metadata is unreadable, inconsistent, incomplete or reports an incompatible module.
      */
-    public static function targetCapabilities(callable $get): array
+    public static function TargetCapabilities(callable $get): array
     {
         $base = 'br-cloud-datamodel';
         $ionos = 'br-ionos-cloud-datamodel';
@@ -56,17 +57,24 @@ final class VdcSync
         $storage = 'br-cloud-datamodel-storage';
         $storageBridge = 'br-cloud-datamodel-storage-bridge-for-teemip';
         $ipv6 = 'teemip-ipv6-mgmt';
-        $installs = self::modules($get, ['name' => 'datamodel'], 'installed', 1);
+        $installs = self::Modules($get, ['name' => 'datamodel'], 'installed', 1);
         $latest = reset($installs);
         $date = $latest['fields']['installed'] ?? '';
         if (!is_string($date) || !preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $date)) {
             throw new RuntimeException('Cannot identify the current iTop installation.');
         }
-        $query = "SELECT ModuleInstallation WHERE installed = '$date' AND name IN ('$base', '$ionos', '$bridge', '$ipv6', '$storage', '$storageBridge')";
+        $query = "SELECT ModuleInstallation WHERE installed = '$date'"
+            ." AND name IN ('$base', '$ionos', '$bridge', '$ipv6', '$storage', '$storageBridge')";
         $names = [];
-        foreach (self::modules($get, $query, 'name,version') as $object) {
+        foreach (self::Modules($get, $query, 'name,version') as $object) {
             $name = $object['fields']['name'] ?? '';
-            if (!in_array($name, [$base, $ionos, $bridge, $ipv6, $storage, $storageBridge], true) || isset($names[$name])) {
+            if (
+                !in_array(
+                    $name,
+                    [$base, $ionos, $bridge, $ipv6, $storage, $storageBridge],
+                    true
+                ) || isset($names[$name])
+            ) {
                 throw new RuntimeException('Ambiguous IONOS module installation records.');
             }
             $version = $object['fields']['version'] ?? '';
@@ -75,8 +83,10 @@ final class VdcSync
                 $ipv6 => '0.1.0',
                 default => '0.4.0',
             };
-            if (!is_string($version) || !preg_match('/^\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?$/D', $version)
-                || version_compare($version, $minimum, '<')) {
+            if (
+                !is_string($version) || !preg_match('/^\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?$/D', $version)
+                || version_compare($version, $minimum, '<')
+            ) {
                 throw new RuntimeException("Incompatible iTop module $name. Version $minimum or later is required.");
             }
             $names[$name] = true;
@@ -95,15 +105,15 @@ final class VdcSync
      *
      * @param callable $get RestClient::Get-compatible callable that reads ModuleInstallation records.
      * @param array<string,string>|string $key REST search key or OQL.
-     * @param string $fields Comma-separated installation fields to return.
-     * @param int $limit Maximum number of matching records, or zero for no limit.
-     * @return array<string,array> Validated installation records.
+     * @param string $sFields Comma-separated installation fields to return.
+     * @param int $iLimit Maximum number of matching records, or zero for no limit.
+     * @return array<string,array<array-key, mixed>> Validated installation records.
      * @throws RuntimeException If the read fails or its records do not describe successful module installations.
      */
-    private static function modules(callable $get, array|string $key, string $fields, int $limit = 0): array
+    private static function Modules(callable $get, array|string $key, string $sFields, int $iLimit = 0): array
     {
         try {
-            $response = $get('ModuleInstallation', $key, $fields, $limit);
+            $response = $get('ModuleInstallation', $key, $sFields, $iLimit);
         } catch (Throwable) {
             throw new RuntimeException('Cannot read iTop module installations.');
         }
@@ -121,20 +131,23 @@ final class VdcSync
     /**
      * Resolve every row before the Base configures a source or uploads any batch.
      *
-     * @param array<string,mixed> $report Fresh inventory starting with the compute /datacenters endpoint.
+     * @param array<string,mixed> $aReport Fresh inventory starting with the compute /datacenters endpoint.
      * @param VdcResolver $resolver Target resolver for provider-owned Location records.
-     * @param int $org iTop organization ID owning the resulting Cloud rows.
-     * @param int $provider iTop provider organization ID.
+     * @param int $iOrg iTop organization ID owning the resulting Cloud rows.
+     * @param int $iProvider iTop provider organization ID.
      * @return list<array<string,int|string|null>> CSV rows with the fields present on this target.
-     * @throws RuntimeException If VDC coverage, identifying properties, protection flags or a required location cannot be verified.
+     * @throws RuntimeException If VDC coverage, identifying properties, protection flags or a required location cannot
+     *     be verified.
      */
-    public static function rows(array $report, VdcResolver $resolver, int $org, int $provider): array
+    public static function Rows(array $aReport, VdcResolver $resolver, int $iOrg, int $iProvider): array
     {
-        $scopes = $report['scopes'] ?? [];
+        $scopes = $aReport['scopes'] ?? [];
         $scope = $scopes[0] ?? [];
-        if (($report['complete'] ?? false) !== true || ($scope['complete'] ?? false) !== true
+        if (
+            ($aReport['complete'] ?? false) !== true || ($scope['complete'] ?? false) !== true
             || ($scope['product'] ?? '') !== 'compute' || ($scope['template'] ?? '') !== '/datacenters'
-            || !is_array($scope['items'] ?? null)) {
+            || !is_array($scope['items'] ?? null)
+        ) {
             throw new RuntimeException('The VDC or LAN inventory is incomplete. Synchronization stopped.');
         }
         $rows = [];
@@ -143,15 +156,17 @@ final class VdcSync
             $attributes = $item['attributes'];
             $name = $attributes['name'] ?? null;
             $location = $attributes['location'] ?? null;
-            if (!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $uuid)
-                || !is_string($name) || trim($name) === '' || !is_string($location)) {
+            if (
+                !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $uuid)
+                || !is_string($name) || trim($name) === '' || !is_string($location)
+            ) {
                 throw new RuntimeException('A VDC lacks a valid UUID, name or location.');
             }
             $access = $attributes['secAuthProtection'] ?? null;
             $row = [
                 'primary_key' => $uuid, 'provider_resource_id' => $uuid, 'name' => $name,
-                'org_id' => $org, 'provider_id' => $provider,
-                'location_id' => $resolver->location($provider, $location),
+                'org_id' => $iOrg, 'provider_id' => $iProvider,
+                'location_id' => $resolver->Location($iProvider, $location),
                 'ionos_sec_auth_protection' => match ($access) {
                     true => 'yes', false => 'no', null => 'unknown',
                     default => throw new RuntimeException('Invalid VDC access protection value.'),
@@ -165,16 +180,18 @@ final class VdcSync
     /**
      * Read the seen count from a complete native allocation import and execution summary.
      *
-     * @param string $response Native HTML or text summary from the combined import and execution endpoint.
-     * @param int $sourceId Expected native synchronization source ID.
-     * @param int $expectedRows Expected number of submitted CSV data rows.
+     * @param string $sResponse Native HTML or text summary from the combined import and execution endpoint.
+     * @param int $iSourceId Expected native synchronization source ID.
+     * @param int $iExpectedRows Expected number of submitted CSV data rows.
      * @return int Replica count reported as touched since the last synchronization.
      * @throws RuntimeException If the summary is incomplete, contains errors or describes another source or row count.
      */
-    public static function fullLoadRowsSeen(string $response, int $sourceId, int $expectedRows): int
+    public static function FullLoadRowsSeen(string $sResponse, int $iSourceId, int $iExpectedRows): int
     {
         // iTop's CLI-like web page wraps its statistics in HTML and indents individual lines.
-        $lines = preg_split('~<br\s*/?>|\R~i', $response);
+        $lines = preg_split('~<br\s*/?>|\R~i', $sResponse) ?: throw new RuntimeException(
+            'Cannot parse the synchronization response.'
+        );
         $summary = implode("\n", array_map(
             /**
              * Normalize one line of the native synchronization summary before matching statistics.
@@ -185,12 +202,14 @@ final class VdcSync
             static fn (string $line): string => trim(strip_tags($line)),
             $lines
         ));
-        if (!preg_match('/^#Data Source: ' . $sourceId . '$/m', $summary)
-            || !preg_match('/^#Data Lines: ' . $expectedRows . '$/m', $summary)
+        if (
+            !preg_match('/^#Data Source: '.$iSourceId.'$/m', $summary)
+            || !preg_match('/^#Data Lines: '.$iExpectedRows.'$/m', $summary)
             || !preg_match('/^#Replica disappeared, no action taken: \d+$/m', $summary)
             || !preg_match('/^#Replicas touched since last synchro: (\d+)$/m', $summary, $matches)
-            || str_contains($summary, 'ERROR:')) {
-            throw new RuntimeException("Incomplete or unsuccessful native full-load summary for source $sourceId.");
+            || str_contains($summary, 'ERROR:')
+        ) {
+            throw new RuntimeException("Incomplete or unsuccessful native full-load summary for source $iSourceId.");
         }
         return (int) $matches[1];
     }
@@ -198,14 +217,14 @@ final class VdcSync
     /**
      * Validate the observed allocations without depending on existing iTop blocks.
      *
-     * @param list<array> $items Items from the complete VDC scope validated by rows().
+     * @param list<array<array-key, mixed>> $aItems Items from the complete VDC scope validated by rows().
      * @return array<string,?string> VDC UUID to canonical IPv6 /56, or null for an explicit release.
      * @throws RuntimeException If the allocation property is omitted or a reported prefix is invalid.
      */
-    public static function ipv6Allocations(array $items): array
+    public static function Ipv6Allocations(array $aItems): array
     {
         $allocations = [];
-        foreach ($items as $item) {
+        foreach ($aItems as $item) {
             if (!array_key_exists('ipv6CidrBlock', $item['attributes'])) {
                 throw new RuntimeException('The VDC response omitted its IPv6 allocation.');
             }
@@ -214,8 +233,8 @@ final class VdcSync
                 if (!is_string($prefix)) {
                     throw new RuntimeException('Invalid IPv6 allocation in VDC inventory.');
                 }
-                [$first] = VdcResolver::ipv6Bounds($prefix);
-                $prefix = inet_ntop(inet_pton($first)) . '/56';
+                [$first] = VdcResolver::Ipv6Bounds($prefix);
+                $prefix = VdcResolver::CompressIpv6($first).'/56';
             }
             $allocations[$item['id']] = $prefix;
         }

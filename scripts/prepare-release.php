@@ -9,24 +9,24 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/release-version.php';
+require_once __DIR__.'/release-version.php';
 
 /**
  * Validate the release transition before updating the version file.
  *
- * @param string $current Current X.Y.Z release version.
- * @param string $next Proposed X.Y.Z release version.
+ * @param string $sCurrent Current X.Y.Z release version.
+ * @param string $sNext Proposed X.Y.Z release version.
  * @return string Validated new version.
  * @throws RuntimeException If either version has invalid syntax or the new version is not strictly greater.
  */
-function nextReleaseVersion(string $current, string $next): string
+function NextReleaseVersion(string $sCurrent, string $sNext): string
 {
-    validateVersion($current);
-    validateVersion($next);
-    if (!version_compare($next, $current, '>')) {
-        throw new RuntimeException('Release version must be newer than ' . $current);
+    ValidateVersion($sCurrent);
+    ValidateVersion($sNext);
+    if (!version_compare($sNext, $sCurrent, '>')) {
+        throw new RuntimeException('Release version must be newer than '.$sCurrent);
     }
-    return $next;
+    return $sNext;
 }
 
 if (realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
@@ -34,11 +34,11 @@ if (realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
         throw new RuntimeException('Usage: php scripts/prepare-release.php X.Y.Z');
     }
     $root = dirname(__DIR__);
-    $path = $root . '/VERSION';
-    $next = nextReleaseVersion(trim(file_get_contents($path)), $argv[1]);
-    if (file_put_contents($path, $next . "\n", LOCK_EX) !== strlen($next) + 1) {
+    $path = $root.'/VERSION';
+    $next = NextReleaseVersion(trim(file_get_contents($path)), $argv[1]);
+    if (file_put_contents($path, $next."\n", LOCK_EX) !== strlen($next) + 1) {
         throw new RuntimeException('Could not update VERSION.');
     }
-    passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tests/run.php'), $status);
+    passthru('composer --working-dir='.escapeshellarg($root).' test', $status);
     exit($status);
 }

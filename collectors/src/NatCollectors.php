@@ -17,7 +17,7 @@ namespace BR\IonosCloud\Collector {
     use BRIonosNatGatewayRuleCollector;
     use RuntimeException;
 
-    require_once __DIR__ . '/NetworkInventoryCollector.php';
+    require_once __DIR__.'/NetworkInventoryCollector.php';
 
     /**
      * Source configuration for the NAT gateway inventory.
@@ -33,21 +33,27 @@ namespace BR\IonosCloud\Collector {
         /**
          * Prepare the source contexts, including empty contexts for Base configuration-only runs.
          *
-         * @param list<array> $gateways Validated NAT gateways and their observed addresses.
-         * @param string $scope Organization and provider scope appended to native source names.
-         * @param int $org Native organization ID of the customer that owns the cloud resources.
-         * @param int $provider Native organization ID of the IONOS provider.
-         * @param bool $ipam True when the target uses TeemIP address references, false for literal addresses.
-         * @param list<array> $rules Validated NAT translation rule rows.
+         * @param list<array<array-key, mixed>> $aGateways Validated NAT gateways and their observed addresses.
+         * @param string $sScope Organization and provider scope appended to native source names.
+         * @param int $iOrg Native organization ID of the customer that owns the cloud resources.
+         * @param int $iProvider Native organization ID of the IONOS provider.
+         * @param bool $bIpam True when the target uses TeemIP address references, false for literal addresses.
+         * @param list<array<array-key, mixed>> $aRules Validated NAT translation rule rows.
          * @param string|null $ruleError Reason the rule inventory was withheld, or null when it succeeded.
          * @return void
          */
-        public static function setContext(array $gateways, string $scope, int $org, int $provider, bool $ipam,
-            array $rules = [], ?string $ruleError = null): void
-        {
+        public static function SetContext(
+            array $aGateways,
+            string $sScope,
+            int $iOrg,
+            int $iProvider,
+            bool $bIpam,
+            array $aRules = [],
+            ?string $ruleError = null
+        ): void {
             $gatewayRows = $attachments = $private = $public = [];
-            $addressField = $ipam ? 'ipaddress_id' : 'address';
-            foreach ($gateways as $gateway) {
+            $addressField = $bIpam ? 'ipaddress_id' : 'address';
+            foreach ($aGateways as $gateway) {
                 $vdc = strtolower($gateway['cloud_resource_id']);
                 $uuid = $gateway['provider_resource_id'];
                 $gatewayKey = "$vdc/$uuid";
@@ -68,11 +74,42 @@ namespace BR\IonosCloud\Collector {
                     }
                 }
             }
-            BRIonosNatGatewayCollector::configure($gatewayRows, "IONOS NAT gateways - $scope", $org, $provider, $ipam);
-            BRIonosNatGatewayLanCollector::configure($attachments, "IONOS NAT LAN attachments - $scope", $org, $provider, $ipam);
-            BRIonosNatGatewayLanAddressCollector::configure($private, "IONOS NAT LAN addresses - $scope", $org, $provider, $ipam);
-            BRIonosNatGatewayPublicAddressCollector::configure($public, "IONOS NAT public addresses - $scope", $org, $provider, $ipam);
-            BRIonosNatGatewayRuleCollector::configure($rules, "IONOS NAT rules - $scope", $org, $provider, $ipam, $ruleError);
+            BRIonosNatGatewayCollector::Configure(
+                $gatewayRows,
+                "IONOS NAT gateways - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            BRIonosNatGatewayLanCollector::Configure(
+                $attachments,
+                "IONOS NAT LAN attachments - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            BRIonosNatGatewayLanAddressCollector::Configure(
+                $private,
+                "IONOS NAT LAN addresses - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            BRIonosNatGatewayPublicAddressCollector::Configure(
+                $public,
+                "IONOS NAT public addresses - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            BRIonosNatGatewayRuleCollector::Configure(
+                $aRules,
+                "IONOS NAT rules - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam,
+                $ruleError
+            );
         }
     }
 
@@ -90,41 +127,44 @@ namespace BR\IonosCloud\Collector {
         /**
          * Resolve the gateway, LAN, attachment and host used by this NAT row.
          *
-         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
-         * @param int $cloud Native iTop ID of the owning Cloud.
-         * @param list<string> $path Provider identifiers from the VDC through the row's parent.
+         * @param array<string,mixed> $aRow Source row, updated in place with reconciled references.
+         * @param int $iCloud Native iTop ID of the owning Cloud.
+         * @param list<string> $aPath Provider identifiers from the VDC through the row's parent.
          * @return void
          * @throws \RuntimeException If a required parent or translation address cannot be reconciled.
          */
-        protected function resolveReferences(array &$row, int $cloud, array $path): void
+        protected function ResolveReferences(array &$aRow, int $iCloud, array $aPath): void
         {
             if (static::PARENT === 'cloud_id') {
-                $row['cloud_id'] = $cloud;
+                $aRow['cloud_id'] = $iCloud;
                 return;
             }
-            $gateway = $this->resource('CloudNatGateway', $cloud, $path[1]);
-            $row[static::PARENT] = $gateway;
+            $gateway = $this->Resource('CloudNatGateway', $iCloud, $aPath[1]);
+            $aRow[static::PARENT] = $gateway;
             if (static::IDENTITY === 'cloud_lan_id') {
-                $row['cloud_lan_id'] = $this->lan($cloud, $row['cloud_lan_id']);
+                $aRow['cloud_lan_id'] = $this->Lan($iCloud, $aRow['cloud_lan_id']);
             } elseif (static::PARENT === 'attachment_id') {
-                $lan = $this->lan($cloud, $path[2]);
-                $row['attachment_id'] = $this->ids["attachment/$gateway/$lan"] ??= NetworkLookup::id(
+                $lan = $this->Lan($iCloud, $aPath[2]);
+                $aRow['attachment_id'] = $this->aIds["attachment/$gateway/$lan"] ??= NetworkLookup::Id(
                     "SELECT CloudNatGatewayLan WHERE nat_gateway_id = $gateway AND cloud_lan_id = $lan"
                 );
             }
-            if (isset($row['public_address_id'])) {
-                $host = IpFacts::parse($row['public_address_id']);
+            if (isset($aRow['public_address_id'])) {
+                $host = IpFacts::Parse($aRow['public_address_id']);
                 if ($host === null || $host['prefix'] !== null) {
                     throw new RuntimeException('Invalid NAT rule translation address.');
                 }
                 $ip = $host['address'];
                 $class = $host['family'] === 4 ? 'IPv4Address' : 'IPv6Address';
-                $oql = self::$ipam
-                    ? "SELECT CloudNatGatewayPublicAddress AS a JOIN $class AS h ON a.ipaddress_id = h.id WHERE a.nat_gateway_id = $gateway AND h.ip = '$ip'"
+                $oql = self::$bIpam
+                    ? "SELECT CloudNatGatewayPublicAddress AS a"
+                        ." JOIN $class AS h ON a.ipaddress_id = h.id"
+                        ." WHERE a.nat_gateway_id = $gateway"
+                        ." AND h.ip = '$ip'"
                     : "SELECT CloudNatGatewayPublicAddress WHERE nat_gateway_id = $gateway AND address = '$ip'";
-                $row['public_address_id'] = $this->ids["public/$gateway/$ip"] ??= NetworkLookup::id($oql);
+                $aRow['public_address_id'] = $this->aIds["public/$gateway/$ip"] ??= NetworkLookup::Id($oql);
             }
-            $this->resolveHost($row, $cloud, static::PARENT === 'attachment_id');
+            $this->ResolveHost($aRow, $iCloud, static::PARENT === 'attachment_id');
         }
     }
 }

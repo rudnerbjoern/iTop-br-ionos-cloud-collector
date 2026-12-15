@@ -10,8 +10,8 @@
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
-    require_once __DIR__ . '/AlbInventory.php';
-    require_once __DIR__ . '/NetworkInventoryCollector.php';
+    require_once __DIR__.'/AlbInventory.php';
+    require_once __DIR__.'/NetworkInventoryCollector.php';
 
     /**
      * Source configuration for application load balancers and their addresses.
@@ -27,43 +27,68 @@ namespace BR\IonosCloud\Collector {
         /**
          * Bind each address role independently so an unavailable list preserves that role.
          *
-         * @param array $balancers Validated load balancers from the compute inventory.
-         * @param string $scope Customer and provider scope appended to the native source name.
-         * @param int $org Native organization ID owning the imported CIs.
-         * @param int $provider Native organization ID of the cloud provider.
-         * @param bool $ipam Whether to use TeemIP address references in place of literal addresses.
-         * @param bool $ipv6 Whether the installed TeemIP profile supports IPv6 hosts.
+         * @param list<array<string,mixed>> $aBalancers Validated load balancers from the compute inventory.
+         * @param string $sScope Customer and provider scope appended to the native source name.
+         * @param int $iOrg Native organization ID owning the imported CIs.
+         * @param int $iProvider Native organization ID of the cloud provider.
+         * @param bool $bIpam Whether to use TeemIP address references in place of literal addresses.
+         * @param bool $bIpv6 Whether the installed TeemIP profile supports IPv6 hosts.
          * @return void
          */
-        public static function setContext(array $balancers, string $scope, int $org, int $provider, bool $ipam, bool $ipv6 = true): void
-        {
-            [$rows, $listeners, $backends] = ManagedLoadBalancerInventory::sourceRows($balancers, $ipam);
+        public static function SetContext(
+            array $aBalancers,
+            string $sScope,
+            int $iOrg,
+            int $iProvider,
+            bool $bIpam,
+            bool $bIpv6 = true
+        ): void {
+            [$rows, $listeners, $backends] = ManagedLoadBalancerInventory::SourceRows($aBalancers, $bIpam);
             foreach ($rows as &$row) {
                 $row['status'] = 'production';
             }
             unset($row);
-            \BRIonosAlbCollector::configure($rows, "IONOS application load balancers - $scope", $org, $provider, $ipam);
-            foreach ([['listener_ips', 'listener', \BRIonosAlbListenerAddressCollector::class, $listeners],
-                ['backend_ips', 'backend', \BRIonosAlbBackendAddressCollector::class, $backends]] as [$field, $role, $source, $rows]) {
+            \BRIonosAlbCollector::Configure(
+                $rows,
+                "IONOS application load balancers - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            foreach (
+                [
+                    ['listener_ips', 'listener', \BRIonosAlbListenerAddressCollector::class, $listeners],
+                    ['backend_ips', 'backend', \BRIonosAlbBackendAddressCollector::class, $backends]
+                ] as [$field, $role, $source, $rows]
+            ) {
                 $errors = [];
-                foreach ($balancers as $balancer) {
+                foreach ($aBalancers as $balancer) {
                     if (isset($balancer['address_errors'][$field])) {
                         $errors[] = $balancer['address_errors'][$field];
-                    } elseif ($ipam && !$ipv6 && array_filter(
-                        $balancer[$field],
-                        /**
-                         * Check whether this ALB address needs IPv6 support.
-                         *
-                         * @param string $ip Listener or backend address to test for IPv6.
-                         * @return bool True for an IPv6 literal.
-                         */
-                        static fn ($ip) => str_contains($ip, ':')
-                    )) {
-                        $errors[] = "ALB {$balancer['provider_resource_id']} has $role addresses requiring TeemIP IPv6.";
+                    } elseif (
+                        $bIpam && !$bIpv6 && array_filter(
+                            $balancer[$field],
+                            /**
+                            * Check whether this ALB address needs IPv6 support.
+                            *
+                            * @param string $ip Listener or backend address to test for IPv6.
+                            * @return bool True for an IPv6 literal.
+                            */
+                            static fn ($ip) => str_contains($ip, ':')
+                        )
+                    ) {
+                        $errors[] =
+                            "ALB {$balancer['provider_resource_id']} has $role addresses requiring TeemIP IPv6.";
                     }
                 }
-                $source::configure($rows, "IONOS ALB $role addresses - $scope", $org, $provider, $ipam,
-                    $errors === [] ? null : implode("\n", $errors));
+                $source::Configure(
+                    $rows,
+                    "IONOS ALB $role addresses - $sScope",
+                    $iOrg,
+                    $iProvider,
+                    $bIpam,
+                    $errors === [] ? null : implode("\n", $errors)
+                );
             }
         }
     }
@@ -82,25 +107,26 @@ namespace BR\IonosCloud\Collector {
         /**
          * Resolve the numeric LAN in its VDC or the shared TeemIP host in its configured address space.
          *
-         * @param array $row Balancer or address assignment row updated in place with native references.
-         * @param int $cloud Native ID of the owning Cloud.
-         * @param array $path Components of the provider-scoped replica key.
+         * @param array<array-key, mixed> $aRow Balancer or address assignment row updated in place with native
+         *     references.
+         * @param int $iCloud Native ID of the owning Cloud.
+         * @param array<array-key, mixed> $aPath Components of the provider-scoped replica key.
          * @return void
          * @throws \RuntimeException A parent LAN, balancer or scoped TeemIP host cannot be resolved uniquely.
          */
-        protected function resolveReferences(array &$row, int $cloud, array $path): void
+        protected function ResolveReferences(array &$aRow, int $iCloud, array $aPath): void
         {
             if (static::PARENT === 'cloud_id') {
-                $row['cloud_id'] = $cloud;
-                $row['listener_lan_id'] = $this->lan($cloud, $row['listener_lan_id']);
-                $row['backend_lan_id'] = $this->lan($cloud, $row['backend_lan_id']);
+                $aRow['cloud_id'] = $iCloud;
+                $aRow['listener_lan_id'] = $this->Lan($iCloud, $aRow['listener_lan_id']);
+                $aRow['backend_lan_id'] = $this->Lan($iCloud, $aRow['backend_lan_id']);
                 return;
             }
-            $row['load_balancer_id'] = $this->resource('CloudApplicationLoadBalancer', $cloud, $path[1]);
-            $private = static::class === \BRIonosAlbBackendAddressCollector::class || ($path[2] ?? '') === 'private';
-            if (isset($row['ipaddress_id'])) {
-                NetworkIpSources::assertServiceHostScope($private ? $path[0] : 'public', $row['ipaddress_id']);
-                $this->resolveHost($row, $cloud, $private);
+            $aRow['load_balancer_id'] = $this->Resource('CloudApplicationLoadBalancer', $iCloud, $aPath[1]);
+            $private = static::class === \BRIonosAlbBackendAddressCollector::class || ($aPath[2] ?? '') === 'private';
+            if (isset($aRow['ipaddress_id'])) {
+                NetworkIpSources::AssertServiceHostScope($private ? $aPath[0] : 'public', $aRow['ipaddress_id']);
+                $this->ResolveHost($aRow, $iCloud, $private);
             }
         }
     }
@@ -176,28 +202,28 @@ namespace {
         /**
          * Exclude the nested target list, which is consumed independently by the member source.
          *
-         * @param array $groups Target group rows with the reported member lists.
-         * @param string $sourceName Full name of the native synchronization source.
+         * @param list<array<string,mixed>> $aGroups Target group rows with the reported member lists.
+         * @param string $sSourceName Full name of the native synchronization source.
          * @return void
          */
-        public static function setContext(array $groups, string $sourceName): void
+        public static function SetContext(array $aGroups, string $sSourceName): void
         {
-            foreach ($groups as &$group) {
+            foreach ($aGroups as &$group) {
                 unset($group['targets']);
             }
             unset($group);
-            parent::setSnapshot($groups, $sourceName);
+            parent::SetSnapshot($aGroups, $sSourceName);
         }
 
         /**
          * A group's provider UUID identifies its replica throughout its lifecycle.
          *
-         * @param array $row Target group row containing the provider UUID.
+         * @param array<array-key, mixed> $aRow Target group row containing the provider UUID.
          * @return string|null Canonical group UUID, or null for an invalid identity.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return VmInventory::uuid($row['provider_resource_id']);
+            return VmInventory::Uuid($aRow['provider_resource_id']);
         }
 
         /**
@@ -207,7 +233,7 @@ namespace {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/AlbTargetGroupCollector.json';
+            return dirname(__DIR__).'/json/AlbTargetGroupCollector.json';
         }
     }
 }

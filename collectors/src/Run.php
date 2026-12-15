@@ -11,19 +11,19 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-require_once __DIR__ . '/IonosApi.php';
-require_once __DIR__ . '/Inventory.php';
-require_once __DIR__ . '/Summary.php';
-require_once __DIR__ . '/VmBootImages.php';
-require_once __DIR__ . '/NicInventory.php';
-require_once __DIR__ . '/VolumeInventory.php';
-require_once __DIR__ . '/ClassicLoadBalancerInventory.php';
-require_once __DIR__ . '/SecurityGroupInventory.php';
-require_once __DIR__ . '/NatInventory.php';
-require_once __DIR__ . '/AlbInventory.php';
-require_once __DIR__ . '/AlbRoutingInventory.php';
-require_once __DIR__ . '/NlbForwardingInventory.php';
-require_once __DIR__ . '/VpnConnectionInventory.php';
+require_once __DIR__.'/IonosApi.php';
+require_once __DIR__.'/Inventory.php';
+require_once __DIR__.'/Summary.php';
+require_once __DIR__.'/VmBootImages.php';
+require_once __DIR__.'/NicInventory.php';
+require_once __DIR__.'/VolumeInventory.php';
+require_once __DIR__.'/ClassicLoadBalancerInventory.php';
+require_once __DIR__.'/SecurityGroupInventory.php';
+require_once __DIR__.'/NatInventory.php';
+require_once __DIR__.'/AlbInventory.php';
+require_once __DIR__.'/AlbRoutingInventory.php';
+require_once __DIR__.'/NlbForwardingInventory.php';
+require_once __DIR__.'/VpnConnectionInventory.php';
 
 /**
  * Inventory entry point shared by the standalone CLI and Combodo Base.
@@ -40,43 +40,50 @@ final class Run
     /**
      * Collect the selected product inventory and write its local coverage and JSON reports.
      *
-     * @param string $root Private installation or checkout containing local configuration and output.
-     * @param array<string,mixed> $config Settings from the collector parameter files, including the IONOS credential.
+     * @param string $sRoot Private installation or checkout containing local configuration and output.
+     * @param array<string,mixed> $aConfig Settings from the collector parameter files, including the IONOS credential.
      * @return bool True only when all selected scopes were read completely.
      * @throws InventoryError On invalid configuration or persistence failure.
      * @throws \JsonException If the resource catalog cannot be decoded or the report cannot be encoded.
      * @throws \Random\RandomException If the random report directory suffix cannot be generated.
      */
-    public static function execute(string $root, #[\SensitiveParameter] array $config): bool
+    public static function Execute(string $sRoot, #[\SensitiveParameter] array $aConfig): bool
     {
-        $report = self::read($config);
-        return self::save($root, $report);
+        $report = self::Read($aConfig);
+        return self::Save($sRoot, $report);
     }
 
     /**
      * Return the resource plans whose products and API bases match the operator configuration.
      *
-     * @param array<string,mixed> $config Collector settings selecting products and API bases, with "all" as the default for either.
-     * @return array<string,array> Resource plans keyed by product with only the selected bases.
+     * @param array<string,mixed> $aConfig Collector settings selecting products and API bases, with "all" as the
+     *     default for either.
+     * @return array<string,array<array-key, mixed>> Resource plans keyed by product with only the selected bases.
      * @throws InventoryError If a requested product or API base is unknown.
      * @throws \JsonException If the packaged resource catalog contains invalid JSON.
      */
-    public static function selectedProducts(array $config): array
+    public static function SelectedProducts(array $aConfig): array
     {
-        $all = json_decode(file_get_contents(__DIR__ . '/../resources.json'), true, flags: JSON_THROW_ON_ERROR);
-        $selection = trim((string)($config['ionos_products'] ?? 'all'));
+        $all = json_decode(
+            file_get_contents(__DIR__.'/../resources.json') ?: throw new \RuntimeException(
+                'Cannot read the collector definition.'
+            ),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        );
+        $selection = trim((string)($aConfig['ionos_products'] ?? 'all'));
         $products = $all;
         if ($selection !== 'all') {
-            $names = array_map('trim',explode(',',$selection));
-            if (array_diff($names,array_keys($all))) {
+            $names = array_map('trim', explode(',', $selection));
+            if (array_diff($names, array_keys($all))) {
                 throw new InventoryError('unknown_product');
             }
-            $products = array_intersect_key($all,array_flip($names));
+            $products = array_intersect_key($all, array_flip($names));
         }
-        $baseSelection = trim((string) ($config['ionos_api_bases'] ?? 'all'));
+        $baseSelection = trim((string) ($aConfig['ionos_api_bases'] ?? 'all'));
         if ($baseSelection !== 'all') {
             $requested = array_map('trim', explode(',', $baseSelection));
-            $known = array_merge(...array_values(array_column($products, 'bases')));
+            $known = array_values(array_merge(...array_column($products, 'bases')));
             if (array_diff($requested, $known)) {
                 throw new InventoryError('unknown_api_base');
             }
@@ -95,88 +102,120 @@ final class Run
     /**
      * Collect inventory, optionally narrowing it to the endpoints used for synchronization.
      *
-     * @param array<string,mixed> $config Inventory configuration shared by both entry points.
-     * @param bool $syncOnly Restrict API reads to enabled synchronization inputs when true, or use the full selection when false.
-     * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
-     * @param array|null $selectedProducts Plans previously selected from the packaged resource catalog.
-     * @param bool $includeReservations Read contract IPv4 reservations for TeemIP synchronization.
-     * @param bool $includeVolumes Read attached and detached volumes for their own CI source.
-     * @param bool $includeAttachments Read the volume memberships of every observed server.
-     * @param bool $includeMariaDb Read the selected regional MariaDB cluster lists.
-     * @param bool $includePostgreSql Read selected PostgreSQL cluster lists.
-     * @param bool $includeMongoDb Read selected MongoDB v2 cluster lists.
-     * @param bool $includeValkey Read selected Valkey v2 cluster lists.
-     * @param bool $includeNatRules Read the rule list of each observed NAT gateway.
-     * @param bool $includeCrossConnects Read private cross connects for the CI and LAN memberships.
-     * @param bool $includeNlbRules Read the forwarding rules and embedded targets of observed balancers.
-     * @param bool $includeClassicBalancers Read classic load balancers for the CI source.
-     * @param bool $includeClassicMemberships Read balanced NICs for each classic balancer.
-     * @param bool $includeAlbs Read application load balancer network configuration.
-     * @param bool $includeAlbRules Include listeners and ordered HTTP actions.
-     * @param bool $includeTargetGroups Read contract-wide groups and their observed members.
-     * @param bool $includeNfs Read managed NFS clusters on the selected regional API bases.
-     * @param bool $includeNfsShares Read the share lists of those clusters.
-     * @param list<string> $vpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
-     * @param list<string> $securitySources Enabled security group, membership and firewall rule sources.
-     * @param bool $includeBackupUnits Read contract-wide units for volume provisioning assignments.
-     * @param bool $includeCertificates Read the three related Certificate Manager lists.
-     * @param bool $includeGpus Read attached GPU cards for each observed server.
-     * @return array<string,mixed> Snapshot including selection and completeness evidence.
+     * @param array<string,mixed> $aConfig Inventory configuration shared by both entry points.
+     * @param bool $bSyncOnly Restrict API reads to enabled synchronization inputs when true, or use the full selection
+     *     when false.
+     * @param bool $bIncludeOs Read boot-image evidence when OS synchronization is enabled.
+     * @param array<array-key, mixed>|null $selectedProducts Plans previously selected from the packaged resource
+     *     catalog.
+     * @param bool $bIncludeReservations Read contract IPv4 reservations for TeemIP synchronization.
+     * @param bool $bIncludeVolumes Read attached and detached volumes for their own CI source.
+     * @param bool $bIncludeAttachments Read the volume memberships of every observed server.
+     * @param bool $bIncludeMariaDb Read the selected regional MariaDB cluster lists.
+     * @param bool $bIncludePostgreSql Read selected PostgreSQL cluster lists.
+     * @param bool $bIncludeMongoDb Read selected MongoDB v2 cluster lists.
+     * @param bool $bIncludeValkey Read selected Valkey v2 cluster lists.
+     * @param bool $bIncludeNatRules Read the rule list of each observed NAT gateway.
+     * @param bool $bIncludeCrossConnects Read private cross connects for the CI and LAN memberships.
+     * @param bool $bIncludeNlbRules Read the forwarding rules and embedded targets of observed balancers.
+     * @param bool $bIncludeClassicBalancers Read classic load balancers for the CI source.
+     * @param bool $bIncludeClassicMemberships Read balanced NICs for each classic balancer.
+     * @param bool $bIncludeAlbs Read application load balancer network configuration.
+     * @param bool $bIncludeAlbRules Include listeners and ordered HTTP actions.
+     * @param bool $bIncludeTargetGroups Read contract-wide groups and their observed members.
+     * @param bool $bIncludeNfs Read managed NFS clusters on the selected regional API bases.
+     * @param bool $bIncludeNfsShares Read the share lists of those clusters.
+     * @param list<string> $aVpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
+     * @param list<string> $aSecuritySources Enabled security group, membership and firewall rule sources.
+     * @param bool $bIncludeBackupUnits Read contract-wide units for volume provisioning assignments.
+     * @param bool $bIncludeCertificates Read the three related Certificate Manager lists.
+     * @param bool $bIncludeGpus Read attached GPU cards for each observed server.
+     * @return array{startedAt:string,finishedAt:string,complete:bool,scopes:list<array<array-key, mixed>>} Snapshot
+     *     including selection and completeness evidence.
      * @throws InventoryError If product selection, timeout, credentials or collection configuration are invalid.
      * @throws \JsonException If the packaged resource catalog cannot be decoded.
      */
-    public static function read(
-        #[\SensitiveParameter] array $config,
-        bool $syncOnly = false,
-        bool $includeOs = true,
+    public static function Read(
+        #[\SensitiveParameter] array $aConfig,
+        bool $bSyncOnly = false,
+        bool $bIncludeOs = true,
         ?array $selectedProducts = null,
-        bool $includeReservations = false,
-        bool $includeVolumes = false,
-        bool $includeAttachments = false,
-        bool $includeMariaDb = false,
-        bool $includePostgreSql = false,
-        bool $includeMongoDb = false,
-        bool $includeValkey = false,
-        bool $includeNatRules = false,
-        bool $includeCrossConnects = false,
-        bool $includeNlbRules = false,
-        bool $includeClassicBalancers = false,
-        bool $includeClassicMemberships = false,
-        bool $includeAlbs = false,
-        bool $includeAlbRules = false,
-        bool $includeTargetGroups = false,
-        bool $includeNfs = false,
-        bool $includeNfsShares = false,
-        array $vpnConnectionProtocols = [],
-        array $securitySources = [],
-        bool $includeBackupUnits = false,
-        bool $includeCertificates = false,
-        bool $includeGpus = false,
+        bool $bIncludeReservations = false,
+        bool $bIncludeVolumes = false,
+        bool $bIncludeAttachments = false,
+        bool $bIncludeMariaDb = false,
+        bool $bIncludePostgreSql = false,
+        bool $bIncludeMongoDb = false,
+        bool $bIncludeValkey = false,
+        bool $bIncludeNatRules = false,
+        bool $bIncludeCrossConnects = false,
+        bool $bIncludeNlbRules = false,
+        bool $bIncludeClassicBalancers = false,
+        bool $bIncludeClassicMemberships = false,
+        bool $bIncludeAlbs = false,
+        bool $bIncludeAlbRules = false,
+        bool $bIncludeTargetGroups = false,
+        bool $bIncludeNfs = false,
+        bool $bIncludeNfsShares = false,
+        array $aVpnConnectionProtocols = [],
+        array $aSecuritySources = [],
+        bool $bIncludeBackupUnits = false,
+        bool $bIncludeCertificates = false,
+        bool $bIncludeGpus = false,
     ): array {
-        $products = $selectedProducts ?? self::selectedProducts($config);
-        if ($syncOnly) {
-            $products = self::syncProducts($products, $includeOs, $includeReservations, $includeVolumes, $includeAttachments,
-                $includeMariaDb, $includePostgreSql, $includeMongoDb, $includeValkey, $includeNatRules, $includeCrossConnects, $includeNlbRules,
-                $includeClassicBalancers, $includeClassicMemberships, $includeAlbs, $includeAlbRules, $includeTargetGroups,
-                $includeNfs, $includeNfsShares, $vpnConnectionProtocols, $securitySources, $includeBackupUnits, $includeCertificates, $includeGpus);
+        $products = $selectedProducts ?? self::SelectedProducts($aConfig);
+        if ($bSyncOnly) {
+            $products = self::SyncProducts(
+                $products,
+                $bIncludeOs,
+                $bIncludeReservations,
+                $bIncludeVolumes,
+                $bIncludeAttachments,
+                $bIncludeMariaDb,
+                $bIncludePostgreSql,
+                $bIncludeMongoDb,
+                $bIncludeValkey,
+                $bIncludeNatRules,
+                $bIncludeCrossConnects,
+                $bIncludeNlbRules,
+                $bIncludeClassicBalancers,
+                $bIncludeClassicMemberships,
+                $bIncludeAlbs,
+                $bIncludeAlbRules,
+                $bIncludeTargetGroups,
+                $bIncludeNfs,
+                $bIncludeNfsShares,
+                $aVpnConnectionProtocols,
+                $aSecuritySources,
+                $bIncludeBackupUnits,
+                $bIncludeCertificates,
+                $bIncludeGpus
+            );
         }
-        $pageSize = (int)($config['ionos_page_size'] ?? 100);
-        $timeout = (int)($config['ionos_timeout'] ?? 20);
+        $pageSize = (int)($aConfig['ionos_page_size'] ?? 100);
+        $timeout = (int)($aConfig['ionos_timeout'] ?? 20);
         if ($timeout < 1 || $timeout > 120) {
             throw new InventoryError('invalid_timeout');
         }
-        $token = (string) ($config['ionos_token'] ?? '');
+        $token = (string) ($aConfig['ionos_token'] ?? '');
         if ($token === '') {
             throw new InventoryError('token_missing');
         }
-        $contract = trim((string)($config['ionos_contract_number'] ?? ''));
-        $api = new IonosApi($token, array_merge(...array_values(array_column($products, 'bases'))), $timeout, $contract);
-        $inventory = new Inventory($api->get(...), $pageSize, (int)($config['ionos_max_pages'] ?? 500));
+        $contract = trim((string)($aConfig['ionos_contract_number'] ?? ''));
+        $api = new IonosApi(
+            $token,
+            array_values(array_merge(...array_column($products, 'bases'))),
+            $timeout,
+            $contract
+        );
+        $inventory = new Inventory($api->Get(...), $pageSize, (int)($aConfig['ionos_max_pages'] ?? 500));
         $started = gmdate(DATE_ATOM);
-        $report = $inventory->collect($products);
-        if (!$syncOnly && isset($products['objectstoragemanagement']) && !empty($config['ionos_s3_credentials'])) {
-            require_once __DIR__ . '/S3BucketInventory.php';
-            $owners = S3BucketInventory::observe($config['ionos_s3_credentials'], $timeout,
+        $report = $inventory->Collect($products);
+        if (!$bSyncOnly && isset($products['objectstoragemanagement']) && !empty($aConfig['ionos_s3_credentials'])) {
+            require_once __DIR__.'/S3BucketInventory.php';
+            $owners = S3BucketInventory::Observe(
+                $aConfig['ionos_s3_credentials'],
+                $timeout,
                 /**
                  * Record a redacted coverage error while preserving other owners' observations.
                  *
@@ -184,13 +223,30 @@ final class Run
                  */
                 static function (string $message) use (&$report): void {
                     $report['complete'] = false;
-                    $report['scopes'][] = ['product' => 'objectstoragemanagement', 'template' => 'S3 ListBuckets', 'path' => '/', 'status' => 'incomplete',
-                        'complete' => false, 'pages' => 0, 'items' => [], 'detail' => $message];
-                });
+                    $report['scopes'][] = [
+                        'product' => 'objectstoragemanagement',
+                        'template' => 'S3 ListBuckets',
+                        'path' => '/',
+                        'status' => 'incomplete',
+                        'complete' => false,
+                        'pages' => 0,
+                        'items' => [],
+                        'detail' => $message
+                    ];
+                }
+            );
             foreach ($owners as $owner) {
-                $report['scopes'][] = ['product' => 'objectstoragemanagement', 'template' => 'S3 ListBuckets', 'path' => '/', 'status' => 'ok',
-                    'complete' => true, 'pages' => 1, 'owner_type' => $owner['owner_type'],
-                    'owner_identifier' => $owner['owner_identifier'], 'items' => $owner['buckets']];
+                $report['scopes'][] = [
+                    'product' => 'objectstoragemanagement',
+                    'template' => 'S3 ListBuckets',
+                    'path' => '/',
+                    'status' => 'ok',
+                    'complete' => true,
+                    'pages' => 1,
+                    'owner_type' => $owner['owner_type'],
+                    'owner_identifier' => $owner['owner_identifier'],
+                    'items' => $owner['buckets']
+                ];
             }
             $report['finishedAt'] = gmdate(DATE_ATOM);
         }
@@ -207,102 +263,119 @@ final class Run
             $products
         );
         $report['cloudApiContract'] = $contract === '' ? null : $contract;
-        $report['planSha256'] = hash_file('sha256', __DIR__ . '/../resources.json');
+        $report['planSha256'] = hash_file('sha256', __DIR__.'/../resources.json');
         return $report;
     }
 
     /**
      * Select the provider endpoints used by an enabled synchronization phase.
      *
-     * @param array<string,array> $products Selected product resource plans keyed by product name.
-     * @param bool $includeOs Read boot-image evidence when OS synchronization is enabled.
-     * @param bool $includeReservations Read contract IPv4 reservations for TeemIP synchronization.
-     * @param bool $includeVolumes Read attached and detached volumes for their own CI source.
-     * @param bool $includeAttachments Read the volume memberships of every observed server.
-     * @param bool $includeMariaDb Read the selected regional MariaDB cluster lists.
-     * @param bool $includePostgreSql Read selected PostgreSQL cluster lists.
-     * @param bool $includeMongoDb Read selected MongoDB v2 cluster lists.
-     * @param bool $includeValkey Read selected Valkey v2 cluster lists.
-     * @param bool $includeNatRules Read the rule list of each observed NAT gateway.
-     * @param bool $includeCrossConnects Read private cross connects for the CI and LAN memberships.
-     * @param bool $includeNlbRules Read the forwarding rules and embedded targets of observed balancers.
-     * @param bool $includeClassicBalancers Read classic load balancers for the CI source.
-     * @param bool $includeClassicMemberships Read balanced NICs for each classic balancer.
-     * @param bool $includeAlbs Read application load balancer network configuration.
-     * @param bool $includeAlbRules Include listeners and ordered HTTP actions.
-     * @param bool $includeTargetGroups Read contract-wide groups and their observed members.
-     * @param bool $includeNfs Read managed NFS clusters on the selected regional API bases.
-     * @param bool $includeNfsShares Read the share lists of those clusters.
-     * @param list<string> $vpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
-     * @param list<string> $securitySources Enabled security group, membership and firewall rule sources.
-     * @param bool $includeBackupUnits Read contract-wide units for volume provisioning assignments.
-     * @param bool $includeCertificates Read the three related Certificate Manager lists.
-     * @param bool $includeGpus Read attached GPU cards for each observed server.
-     * @return array<string,array> Product plans narrowed to the requested sources and their prerequisites.
+     * @param array<string,array<array-key, mixed>> $aProducts Selected product resource plans keyed by product name.
+     * @param bool $bIncludeOs Read boot-image evidence when OS synchronization is enabled.
+     * @param bool $bIncludeReservations Read contract IPv4 reservations for TeemIP synchronization.
+     * @param bool $bIncludeVolumes Read attached and detached volumes for their own CI source.
+     * @param bool $bIncludeAttachments Read the volume memberships of every observed server.
+     * @param bool $bIncludeMariaDb Read the selected regional MariaDB cluster lists.
+     * @param bool $bIncludePostgreSql Read selected PostgreSQL cluster lists.
+     * @param bool $bIncludeMongoDb Read selected MongoDB v2 cluster lists.
+     * @param bool $bIncludeValkey Read selected Valkey v2 cluster lists.
+     * @param bool $bIncludeNatRules Read the rule list of each observed NAT gateway.
+     * @param bool $bIncludeCrossConnects Read private cross connects for the CI and LAN memberships.
+     * @param bool $bIncludeNlbRules Read the forwarding rules and embedded targets of observed balancers.
+     * @param bool $bIncludeClassicBalancers Read classic load balancers for the CI source.
+     * @param bool $bIncludeClassicMemberships Read balanced NICs for each classic balancer.
+     * @param bool $bIncludeAlbs Read application load balancer network configuration.
+     * @param bool $bIncludeAlbRules Include listeners and ordered HTTP actions.
+     * @param bool $bIncludeTargetGroups Read contract-wide groups and their observed members.
+     * @param bool $bIncludeNfs Read managed NFS clusters on the selected regional API bases.
+     * @param bool $bIncludeNfsShares Read the share lists of those clusters.
+     * @param list<string> $aVpnConnectionProtocols VPN protocols whose gateway child lists are enabled.
+     * @param list<string> $aSecuritySources Enabled security group, membership and firewall rule sources.
+     * @param bool $bIncludeBackupUnits Read contract-wide units for volume provisioning assignments.
+     * @param bool $bIncludeCertificates Read the three related Certificate Manager lists.
+     * @param bool $bIncludeGpus Read attached GPU cards for each observed server.
+     * @return array<string,array<array-key, mixed>> Product plans narrowed to the requested sources and their
+     *     prerequisites.
      * @throws InventoryError If the compute selection lacks a required route or has other than one API base.
      */
-    public static function syncProducts(array $products, bool $includeOs, bool $includeReservations = false,
-        bool $includeVolumes = false, bool $includeAttachments = false, bool $includeMariaDb = false,
-        bool $includePostgreSql = false, bool $includeMongoDb = false, bool $includeValkey = false,
-        bool $includeNatRules = false, bool $includeCrossConnects = false, bool $includeNlbRules = false,
-        bool $includeClassicBalancers = false, bool $includeClassicMemberships = false,
-        bool $includeAlbs = false, bool $includeAlbRules = false, bool $includeTargetGroups = false,
-        bool $includeNfs = false, bool $includeNfsShares = false, array $vpnConnectionProtocols = [],
-        array $securitySources = [], bool $includeBackupUnits = false, bool $includeCertificates = false,
-        bool $includeGpus = false): array
-    {
-        $compute = $products['compute'] ?? [];
+    public static function SyncProducts(
+        array $aProducts,
+        bool $bIncludeOs,
+        bool $bIncludeReservations = false,
+        bool $bIncludeVolumes = false,
+        bool $bIncludeAttachments = false,
+        bool $bIncludeMariaDb = false,
+        bool $bIncludePostgreSql = false,
+        bool $bIncludeMongoDb = false,
+        bool $bIncludeValkey = false,
+        bool $bIncludeNatRules = false,
+        bool $bIncludeCrossConnects = false,
+        bool $bIncludeNlbRules = false,
+        bool $bIncludeClassicBalancers = false,
+        bool $bIncludeClassicMemberships = false,
+        bool $bIncludeAlbs = false,
+        bool $bIncludeAlbRules = false,
+        bool $bIncludeTargetGroups = false,
+        bool $bIncludeNfs = false,
+        bool $bIncludeNfsShares = false,
+        array $aVpnConnectionProtocols = [],
+        array $aSecuritySources = [],
+        bool $bIncludeBackupUnits = false,
+        bool $bIncludeCertificates = false,
+        bool $bIncludeGpus = false
+    ): array {
+        $compute = $aProducts['compute'] ?? [];
         $paths = ['/datacenters', '/datacenters/{datacenterId}/lans', '/datacenters/{datacenterId}/natgateways',
             '/datacenters/{datacenterId}/networkloadbalancers', VmInventory::TEMPLATE, NicInventory::TEMPLATE];
-        if (array_intersect($securitySources, ['groups', 'groupRules', 'vmMemberships', 'nicMemberships'])) {
+        if (array_intersect($aSecuritySources, ['groups', 'groupRules', 'vmMemberships', 'nicMemberships'])) {
             $paths[] = SecurityGroupInventory::GROUPS;
         }
-        if (in_array('groupRules', $securitySources, true)) {
+        if (in_array('groupRules', $aSecuritySources, true)) {
             $paths[] = SecurityGroupInventory::GROUP_RULES;
         }
-        if (in_array('nicRules', $securitySources, true)) {
+        if (in_array('nicRules', $aSecuritySources, true)) {
             $paths[] = SecurityGroupInventory::NIC_RULES;
         }
-        if ($includeAlbs || $includeAlbRules || $includeReservations) {
+        if ($bIncludeAlbs || $bIncludeAlbRules || $bIncludeReservations) {
             $paths[] = AlbInventory::BALANCERS;
         }
-        if ($includeAlbRules) {
+        if ($bIncludeAlbRules) {
             $paths[] = AlbRoutingInventory::RULES;
         }
-        if ($includeTargetGroups) {
+        if ($bIncludeTargetGroups) {
             $paths[] = AlbInventory::GROUPS;
         }
-        if ($includeClassicBalancers || $includeClassicMemberships || $includeReservations) {
+        if ($bIncludeClassicBalancers || $bIncludeClassicMemberships || $bIncludeReservations) {
             $paths[] = ClassicLoadBalancerInventory::BALANCERS;
         }
-        if ($includeClassicMemberships) {
+        if ($bIncludeClassicMemberships) {
             $paths[] = ClassicLoadBalancerInventory::MEMBERSHIPS;
         }
-        if ($includeGpus) {
+        if ($bIncludeGpus) {
             $paths[] = GpuInventory::TEMPLATE;
         }
-        if ($includeBackupUnits) {
+        if ($bIncludeBackupUnits) {
             $paths[] = '/backupunits';
         }
-        if ($includeCrossConnects) {
+        if ($bIncludeCrossConnects) {
             $paths[] = '/pccs';
         }
-        if ($includeNatRules) {
+        if ($bIncludeNatRules) {
             $paths[] = NatInventory::RULES;
         }
-        if ($includeNlbRules) {
+        if ($bIncludeNlbRules) {
             $paths[] = NlbForwardingInventory::RULES;
         }
-        if ($includeReservations) {
+        if ($bIncludeReservations) {
             $paths[] = Ipv4Reservations::TEMPLATE;
         }
-        if ($includeOs) {
+        if ($bIncludeOs) {
             $paths[] = VmBootImages::IMAGES;
         }
-        if ($includeOs || $includeVolumes || $includeAttachments) {
+        if ($bIncludeOs || $bIncludeVolumes || $bIncludeAttachments) {
             $paths[] = VmBootImages::VOLUMES;
         }
-        if ($includeAttachments) {
+        if ($bIncludeAttachments) {
             $paths[] = VolumeInventory::ATTACHMENTS;
         }
         if (count($compute['bases'] ?? []) !== 1 || array_diff($paths, array_keys($compute['resources'] ?? []))) {
@@ -310,8 +383,13 @@ final class Run
         }
         $compute['resources'] = array_intersect_key($compute['resources'], array_flip($paths));
         $compute['resources'][VmInventory::TEMPLATE]['serverSync'] = true;
-        foreach (['vmMemberships' => VmInventory::TEMPLATE, 'nicMemberships' => NicInventory::TEMPLATE] as $source => $template) {
-            if (in_array($source, $securitySources, true)) {
+        foreach (
+            [
+            'vmMemberships' => VmInventory::TEMPLATE,
+            'nicMemberships' => NicInventory::TEMPLATE
+            ] as $source => $template
+        ) {
+            if (in_array($source, $aSecuritySources, true)) {
                 $compute['resources'][$template]['depth'] = 3;
                 $compute['resources'][$template]['securityMemberships'] = true;
             }
@@ -327,83 +405,84 @@ final class Run
         if (isset($compute['resources'][ClassicLoadBalancerInventory::BALANCERS])) {
             $compute['resources'][ClassicLoadBalancerInventory::BALANCERS]['classicBalancerSync'] = true;
         }
-        if ($includeNatRules) {
+        if ($bIncludeNatRules) {
             $compute['resources'][NatInventory::RULES]['natRuleSync'] = true;
         }
-        if ($includeNlbRules) {
+        if ($bIncludeNlbRules) {
             $compute['resources'][NlbForwardingInventory::RULES]['nlbRuleSync'] = true;
         }
-        if ($includeAlbRules) {
+        if ($bIncludeAlbRules) {
             $compute['resources'][AlbRoutingInventory::RULES]['albRuleSync'] = true;
         }
-        if ($includeTargetGroups) {
+        if ($bIncludeTargetGroups) {
             $compute['resources'][AlbInventory::GROUPS]['targetGroupSync'] = true;
         }
-        $databases = $includeMariaDb ? array_intersect_key($products, MariaDbInventory::PRODUCTS) : [];
-        if ($includePostgreSql) {
-            $databases += array_intersect_key($products, PostgreSqlInventory::PRODUCTS);
+        $databases = $bIncludeMariaDb ? array_intersect_key($aProducts, MariaDbInventory::PRODUCTS) : [];
+        if ($bIncludePostgreSql) {
+            $databases += array_intersect_key($aProducts, PostgreSqlInventory::PRODUCTS);
         }
-        if ($includeMongoDb) {
-            $databases += array_intersect_key($products, MongoDbInventory::PRODUCTS);
+        if ($bIncludeMongoDb) {
+            $databases += array_intersect_key($aProducts, MongoDbInventory::PRODUCTS);
         }
-        if ($includeValkey) {
-            $databases += array_intersect_key($products, ValkeyInventory::PRODUCTS);
+        if ($bIncludeValkey) {
+            $databases += array_intersect_key($aProducts, ValkeyInventory::PRODUCTS);
         }
-        $cert = $includeCertificates ? ($products['cert'] ?? null) : null;
-        $nfs = $products['nfs'] ?? null;
-        $vpn = $products['vpn'] ?? null;
-        $products = ['compute' => $compute];
+        $cert = $bIncludeCertificates ? ($aProducts['cert'] ?? null) : null;
+        $nfs = $aProducts['nfs'] ?? null;
+        $vpn = $aProducts['vpn'] ?? null;
+        $aProducts = ['compute' => $compute];
         if ($cert !== null) {
             $cert['resources'] = array_intersect_key($cert['resources'], array_flip(CertificateInventory::PATHS));
-            $products['cert'] = $cert;
+            $aProducts['cert'] = $cert;
         }
         if ($vpn !== null) {
-            $children = array_intersect_key(VpnConnectionInventory::TEMPLATES, array_flip($vpnConnectionProtocols));
+            $children = array_intersect_key(VpnConnectionInventory::TEMPLATES, array_flip($aVpnConnectionProtocols));
             $paths = ['/ipsecgateways', '/wireguardgateways', ...array_values($children)];
             $vpn['resources'] = array_intersect_key($vpn['resources'], array_flip($paths));
-            $products['vpn'] = $vpn;
+            $aProducts['vpn'] = $vpn;
         }
-        if ($nfs !== null && ($includeNfs || $includeNfsShares)) {
-            $paths = $includeNfsShares ? [NfsInventory::CLUSTERS, NfsInventory::SHARES] : [NfsInventory::CLUSTERS];
+        if ($nfs !== null && ($bIncludeNfs || $bIncludeNfsShares)) {
+            $paths = $bIncludeNfsShares ? [NfsInventory::CLUSTERS, NfsInventory::SHARES] : [NfsInventory::CLUSTERS];
             $nfs['resources'] = array_intersect_key($nfs['resources'], array_flip($paths));
-            $products['nfs'] = $nfs;
+            $aProducts['nfs'] = $nfs;
         }
         foreach ($databases as $product => $plan) {
             $plan['resources'] = array_intersect_key($plan['resources'], [DatabaseClusterInventory::CLUSTERS => true]);
-            $products[$product] = $plan;
+            $aProducts[$product] = $plan;
         }
-        return $products;
+        return $aProducts;
     }
 
     /**
      * Persist a private snapshot and report whether all its scopes were read.
      *
-     * @param string $root Collector root under which the private .tmp/inventory report directory is created.
-     * @param array<string,mixed> $report Collected inventory, scope statuses and timing metadata.
+     * @param string $sRoot Collector root under which the private .tmp/inventory report directory is created.
+     * @param array{startedAt:string,finishedAt:string,complete:bool,scopes:list<array<array-key, mixed>>} $aReport
+     *     Collected inventory, scope statuses and timing metadata.
      * @return bool True for a complete inventory, false when any selected scope was incomplete.
      * @throws InventoryError If the output directory or either report cannot be written.
      * @throws \JsonException If the report or scope counts cannot be encoded.
      * @throws \Random\RandomException If the random report directory suffix cannot be generated.
      */
-    private static function save(string $root, array $report): bool
+    private static function Save(string $sRoot, array $aReport): bool
     {
-        $directory = $root . '/.tmp/inventory/' . gmdate('Ymd\THis\Z') . '-' . bin2hex(random_bytes(5));
+        $directory = $sRoot.'/.tmp/inventory/'.gmdate('Ymd\THis\Z').'-'.bin2hex(random_bytes(5));
         if (!mkdir($directory, 0700, true)) {
             throw new InventoryError('output_directory_failed');
         }
-        $json = json_encode($report,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES) . "\n";
-        $tmp = $directory . '/inventory.tmp';
-        $summary = Summary::markdown($report);
-        if (file_put_contents($directory . '/coverage.md', $summary, LOCK_EX) !== strlen($summary)) {
+        $json = json_encode($aReport, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
+        $tmp = $directory.'/inventory.tmp';
+        $summary = Summary::Markdown($aReport);
+        if (file_put_contents($directory.'/coverage.md', $summary, LOCK_EX) !== strlen($summary)) {
             throw new InventoryError('coverage_write_failed');
         }
-        if (file_put_contents($tmp,$json,LOCK_EX) !== strlen($json) || !rename($tmp,$directory.'/inventory.json')) {
+        if (file_put_contents($tmp, $json, LOCK_EX) !== strlen($json) || !rename($tmp, $directory.'/inventory.json')) {
             throw new InventoryError('inventory_write_failed');
         }
         echo 'Inventory report: .tmp/inventory/', basename($directory), "/inventory.json\n";
-        $counts = array_count_values(array_column($report['scopes'],'status'));
+        $counts = array_count_values(array_column($aReport['scopes'], 'status'));
         ksort($counts);
-        echo 'Scope results: ', json_encode($counts,JSON_THROW_ON_ERROR), "\n";
-        return $report['complete'];
+        echo 'Scope results: ', json_encode($counts, JSON_THROW_ON_ERROR), "\n";
+        return $aReport['complete'];
     }
 }

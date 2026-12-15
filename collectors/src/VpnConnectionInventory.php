@@ -11,8 +11,8 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-require_once __DIR__ . '/IpFacts.php';
-require_once __DIR__ . '/VmInventory.php';
+require_once __DIR__.'/IpFacts.php';
+require_once __DIR__.'/VmInventory.php';
 
 /**
  * Inventory of VPN connections belonging to observed protocol-specific gateways.
@@ -34,34 +34,42 @@ final class VpnConnectionInventory
     /**
      * Select and validate connection fields before any snapshot can be written.
      *
-     * @param string $id Provider connection UUID.
-     * @param array $properties Raw provider properties, possibly including authentication material.
-     * @param string $protocol Protocol identified by the requested resource template.
-     * @return array Safe projected row with its normalized provider UUID and no IPAM observations.
+     * @param string $sId Provider connection UUID.
+     * @param array<array-key, mixed> $aProperties Raw provider properties, possibly including authentication material.
+     * @param string $sProtocol Protocol identified by the requested resource template.
+     * @return array{id:string,attributes:array<string,mixed>,ipFacts:list<array<string,mixed>>} Safe projected row with
+     *     its normalized provider UUID and no IPAM observations.
      * @throws InventoryError If a required field is missing or a reported value is malformed.
      */
-    public static function project(string $id, array $properties, string $protocol): array
+    public static function Project(string $sId, array $aProperties, string $sProtocol): array
     {
-        $uuid = VmInventory::uuid($id);
-        $name = $properties['name'] ?? null;
-        $description = $properties['description'] ?? null;
-        if ($uuid === null || !is_string($name) || trim($name) === '' || ($description !== null && !is_string($description))) {
+        $uuid = VmInventory::Uuid($sId);
+        $name = $aProperties['name'] ?? null;
+        $description = $aProperties['description'] ?? null;
+        if (
+            $uuid === null
+            || !is_string($name)
+            || trim($name) === ''
+            || ($description !== null && !is_string($description))
+        ) {
             throw new InventoryError('invalid_vpn_connection_identity_or_description');
         }
         $fields = ['name' => $name, 'description' => $description];
-        if ($protocol === 'wireguard') {
-            $endpoint = $properties['endpoint'] ?? null;
-            if ($endpoint !== null && (!is_array($endpoint) || !is_int($endpoint['port'] ?? null)
-                || $endpoint['port'] < 1 || $endpoint['port'] > 65535)) {
+        if ($sProtocol === 'wireguard') {
+            $endpoint = $aProperties['endpoint'] ?? null;
+            if (
+                $endpoint !== null && (!is_array($endpoint) || !is_int($endpoint['port'] ?? null)
+                || $endpoint['port'] < 1 || $endpoint['port'] > 65535)
+            ) {
                 throw new InventoryError('invalid_vpn_peer_endpoint');
             }
-            $fields['endpoint_host'] = $endpoint === null ? null : self::host($endpoint['host'] ?? null);
+            $fields['endpoint_host'] = $endpoint === null ? null : self::Host($endpoint['host'] ?? null);
             $fields['endpoint_port'] = $endpoint['port'] ?? null;
-            $fields['remote_cidrs'] = self::prefixes($properties['allowedIPs'] ?? null);
+            $fields['remote_cidrs'] = self::Prefixes($aProperties['allowedIPs'] ?? null);
         } else {
-            $fields['endpoint_host'] = self::host($properties['remoteHost'] ?? null);
-            $fields['local_cidrs'] = self::prefixes($properties['cloudNetworkCIDRs'] ?? null);
-            $fields['remote_cidrs'] = self::prefixes($properties['peerNetworkCIDRs'] ?? null);
+            $fields['endpoint_host'] = self::Host($aProperties['remoteHost'] ?? null);
+            $fields['local_cidrs'] = self::Prefixes($aProperties['cloudNetworkCIDRs'] ?? null);
+            $fields['remote_cidrs'] = self::Prefixes($aProperties['peerNetworkCIDRs'] ?? null);
         }
         return ['id' => $uuid, 'attributes' => $fields, 'ipFacts' => []];
     }
@@ -69,16 +77,18 @@ final class VpnConnectionInventory
     /**
      * Accept a reported IPv4 address or DNS hostname without resolving it.
      *
-     * @param mixed $value Reported endpoint host.
+     * @param mixed $Value Reported endpoint host.
      * @return string Validated host text.
      * @throws InventoryError If the value is absent or not a valid host.
      */
-    private static function host(mixed $value): string
+    private static function Host(mixed $Value): string
     {
-        if (is_string($value) && (filter_var($value, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
-            || (filter_var($value, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
-                && !preg_match('/^[0-9.]+$/D', $value)))) {
-            return $value;
+        if (
+            is_string($Value) && (filter_var($Value, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+            || (filter_var($Value, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+                && !preg_match('/^[0-9.]+$/D', $Value)))
+        ) {
+            return $Value;
         }
         throw new InventoryError('invalid_vpn_connection_host');
     }
@@ -86,28 +96,28 @@ final class VpnConnectionInventory
     /**
      * Normalize IPv4 and IPv6 selectors to sorted, unique network prefixes.
      *
-     * @param mixed $values Required provider array of CIDRs.
+     * @param mixed $Values Required provider array of CIDRs.
      * @return string One canonical CIDR per line, or an empty string for a reported empty list.
      * @throws InventoryError If the list is missing or contains an invalid CIDR.
      */
-    private static function prefixes(mixed $values): string
+    private static function Prefixes(mixed $Values): string
     {
-        if (!is_array($values) || !array_is_list($values)) {
+        if (!is_array($Values) || !array_is_list($Values)) {
             throw new InventoryError('invalid_vpn_connection_cidrs');
         }
         $networks = [];
-        foreach ($values as $value) {
-            $host = IpFacts::parse($value);
+        foreach ($Values as $value) {
+            $host = IpFacts::Parse($value);
             if ($host === null || $host['prefix'] === null) {
                 throw new InventoryError('invalid_vpn_connection_cidr');
             }
-            $bytes = inet_pton($host['address']);
+            $bytes = inet_pton($host['address']) ?: throw new \RuntimeException('Invalid VPN network.');
             $prefix = $host['prefix'];
             for ($index = intdiv($prefix, 8); $index < strlen($bytes); ++$index) {
                 $bits = max(0, $prefix - $index * 8);
                 $bytes[$index] = chr(ord($bytes[$index]) & (0xff << (8 - $bits)));
             }
-            $networks[inet_ntop($bytes) . '/' . $prefix] = true;
+            $networks[(inet_ntop($bytes) ?: throw new \RuntimeException('Invalid VPN prefix.')).'/'.$prefix] = true;
         }
         ksort($networks, SORT_STRING);
         return implode("\n", array_keys($networks));
@@ -116,50 +126,61 @@ final class VpnConnectionInventory
     /**
      * Return only independently complete child collections of eligible gateways.
      *
-     * @param array $report Shared inventory including regional gateway child pages.
-     * @param list<array> $gateways Accepted normalized parent rows from VpnInventory.
-     * @param list<string> $protocols Enabled child protocols.
+     * @param array<array-key, mixed> $aReport Shared inventory including regional gateway child pages.
+     * @param list<array<array-key, mixed>> $aGateways Accepted normalized parent rows from VpnInventory.
+     * @param list<string> $aProtocols Enabled child protocols.
      * @param callable(string):void $reportError Record the affected gateway while allowing its siblings to run.
-     * @return list<array{gateway:array,rows:list<array>}> Complete groups, including confirmed empty lists.
+     * @return list<array{gateway:array<array-key, mixed>,rows:list<array<array-key, mixed>>}> Complete groups,
+     *     including confirmed empty lists.
      */
-    public static function snapshot(array $report, array $gateways, array $protocols, callable $reportError): array
+    public static function Snapshot(array $aReport, array $aGateways, array $aProtocols, callable $reportError): array
     {
         $lists = [];
-        foreach ($report['scopes'] as $scope) {
+        foreach ($aReport['scopes'] as $scope) {
             $protocol = array_search($scope['template'], self::TEMPLATES, true);
-            if ($scope['product'] !== 'vpn' || $protocol === false || !in_array($protocol, $protocols, true)) {
+            if ($scope['product'] !== 'vpn' || $protocol === false || !in_array($protocol, $aProtocols, true)) {
                 continue;
             }
             $host = parse_url($scope['base'], PHP_URL_HOST);
             $parts = explode('/', trim($scope['path'], '/'));
-            if (count($parts) !== 3 || !is_string($host) || !preg_match('/^vpn\.([a-z]{2}-[a-z]{3})\./D', $host, $region)) {
+            if (
+                count($parts) !== 3 || !is_string($host) || !preg_match(
+                    '/^vpn\.([a-z]{2}-[a-z]{3})\./D',
+                    $host,
+                    $region
+                )
+            ) {
                 continue;
             }
             $path = str_replace('{gatewayId}', $parts[1], self::TEMPLATES[$protocol]);
             if ($path === $scope['path']) {
-                $lists[$region[1] . '/' . $protocol][strtolower(rawurldecode($parts[1]))][] = $scope;
+                $lists[$region[1].'/'.$protocol][strtolower(rawurldecode($parts[1]))][] = $scope;
             }
         }
         $groups = [];
-        $parentCounts = array_count_values(array_column($gateways, 'id'));
-        foreach ($gateways as $gateway) {
-            if (!in_array($gateway['protocol'], $protocols, true)) {
+        $parentCounts = array_count_values(array_column($aGateways, 'id'));
+        foreach ($aGateways as $gateway) {
+            if (!in_array($gateway['protocol'], $aProtocols, true)) {
                 continue;
             }
             $id = $gateway['id'];
             $scopes = $lists[$gateway['scope']][$id] ?? [];
-            $context = 'IONOS VPN ' . $gateway['scope'] . ' connections for ' . $id;
+            $context = 'IONOS VPN '.$gateway['scope'].' connections for '.$id;
             if ($parentCounts[$id] !== 1 || count($scopes) !== 1) {
                 $reportError("$context: Missing or ambiguous gateway collection.");
                 continue;
             }
             $scope = $scopes[0];
             if (!$scope['complete']) {
-                $reportError("$context: Incomplete inventory (" . $scope['status'] . ', ' . $scope['pages'] . ' pages read).');
+                $reportError("$context: Incomplete inventory (".$scope['status'].', '.$scope['pages'].' pages read).');
                 continue;
             }
             $items = $scope['items'] ?? null;
-            if (!is_array($items) || !array_is_list($items) || $scope['status'] !== ($items === [] ? 'empty' : 'present')) {
+            if (
+                !is_array($items)
+                || !array_is_list($items)
+                || $scope['status'] !== ($items === [] ? 'empty' : 'present')
+            ) {
                 $reportError("$context: Inconsistent connection inventory.");
                 continue;
             }

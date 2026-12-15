@@ -27,22 +27,22 @@ final class VdcChildScopes
     /**
      * Index complete child resource lists by the VDC that owns each collection.
      *
-     * @param array<string,mixed> $report Synchronization inventory from the compute endpoint.
-     * @param list<array> $vdcs Validated parent rows.
-     * @param string $resource Compute child collection name below the datacenter route.
-     * @return array<string,list<array>> Child items keyed by their owning VDC's provider ID.
+     * @param array<string,mixed> $aReport Synchronization inventory from the compute endpoint.
+     * @param list<array<array-key, mixed>> $aVdcs Validated parent rows.
+     * @param string $sResource Compute child collection name below the datacenter route.
+     * @return array<string,list<array<array-key, mixed>>> Child items keyed by their owning VDC's provider ID.
      * @throws RuntimeException If a parent, scope, path or child list is missing, duplicated or inconsistent.
      */
-    public static function items(array $report, array $vdcs, string $resource): array
+    public static function Items(array $aReport, array $aVdcs, string $sResource): array
     {
-        if (($report['complete'] ?? null) !== true) {
+        if (($aReport['complete'] ?? null) !== true) {
             throw new RuntimeException('Cannot synchronize an incomplete IONOS inventory.');
         }
-        $template = '/datacenters/{datacenterId}/' . $resource;
+        $template = '/datacenters/{datacenterId}/'.$sResource;
         $pending = [];
-        foreach ($vdcs as $vdc) {
+        foreach ($aVdcs as $vdc) {
             $id = $vdc['provider_resource_id'];
-            $path = '/datacenters/' . $id . '/' . $resource;
+            $path = '/datacenters/'.$id.'/'.$sResource;
             if (isset($pending[$path])) {
                 throw new RuntimeException('Duplicate VDC in synchronization inventory.');
             }
@@ -50,11 +50,13 @@ final class VdcChildScopes
         }
         $items = [];
         $noParents = false;
-        foreach (array_slice($report['scopes'], 1) as $scope) {
-            if (($scope['complete'] ?? null) !== true || ($scope['product'] ?? null) !== 'compute'
+        foreach (array_slice($aReport['scopes'], 1) as $scope) {
+            if (
+                ($scope['complete'] ?? null) !== true || ($scope['product'] ?? null) !== 'compute'
                 || !in_array($scope['template'] ?? null, ['/datacenters/{datacenterId}/lans',
                     '/datacenters/{datacenterId}/natgateways', '/datacenters/{datacenterId}/networkloadbalancers',
-                    '/datacenters/{datacenterId}/applicationloadbalancers'], true)) {
+                    '/datacenters/{datacenterId}/applicationloadbalancers'], true)
+            ) {
                 throw new RuntimeException('Unexpected or incomplete VDC child collection.');
             }
             if ($scope['template'] !== $template) {
@@ -65,7 +67,13 @@ final class VdcChildScopes
                 throw new RuntimeException('Invalid VDC child collection.');
             }
             $path = $scope['path'] ?? '';
-            if ($vdcs === [] && !$noParents && $path === '/datacenters' && $rows === [] && ($scope['status'] ?? null) === 'no_parents') {
+            if (
+                $aVdcs === []
+                && !$noParents
+                && $path === '/datacenters'
+                && $rows === []
+                && ($scope['status'] ?? null) === 'no_parents'
+            ) {
                 $noParents = true;
                 continue;
             }
@@ -75,7 +83,7 @@ final class VdcChildScopes
             $items[$pending[$path]] = $rows;
             unset($pending[$path]);
         }
-        if ($pending !== [] || ($vdcs === [] && !$noParents)) {
+        if ($pending !== [] || ($aVdcs === [] && !$noParents)) {
             throw new RuntimeException('Missing VDC child collection.');
         }
         return $items;

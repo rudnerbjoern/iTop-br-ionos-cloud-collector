@@ -14,8 +14,8 @@ namespace BR\IonosCloud\Collector;
 use Closure;
 use RuntimeException;
 
-require_once __DIR__ . '/CheckedTargetRead.php';
-require_once __DIR__ . '/TeemIpHostQueries.php';
+require_once __DIR__.'/CheckedTargetRead.php';
+require_once __DIR__.'/TeemIpHostQueries.php';
 
 /**
  * Resolution of native LAN and subnet endpoints for the bridge link sources.
@@ -31,79 +31,89 @@ final class LanSubnetLinks
     /**
      * Use customer-owned LANs and subnets from the configured IP address organization.
      *
-     * @param int $customer Native organization ID owning the Cloud LANs.
-     * @param int $ipOrg Native organization ID owning the TeemIP addresses and subnets.
+     * @param int $iCustomer Native organization ID owning the Cloud LANs.
+     * @param int $iIpOrg Native organization ID owning the TeemIP addresses and subnets.
      * @param Closure(string):int $resolveCloud Resolve a provider VDC UUID to its native Cloud ID.
      * @param CheckedTargetRead $read Validated native query reader for network objects and replica bindings.
      * @return void
      */
-    public function __construct(private readonly int $customer, private readonly int $ipOrg,
-        private readonly Closure $resolveCloud, private readonly CheckedTargetRead $read)
-    {
+    public function __construct(
+        private readonly int $iCustomer,
+        private readonly int $iIpOrg,
+        private readonly Closure $resolveCloud,
+        private readonly CheckedTargetRead $read
+    ) {
     }
 
     /**
      * Build one address family's full load from complete VDC/LAN pages.
      * An explicit null withdraws the prefix. Omission or uncertain placement preserves previous pairs.
      *
-     * @param int $family IP address family, either 4 or 6.
-     * @param int $source Native source ID whose existing assignments may be retained.
-     * @param array<string,list<array>> $lans Complete projected LANs grouped by VDC UUID.
-     * @param array<string,array<string,array>> $placements IPv4 networks accepted by the preceding subnet source.
+     * @param int $iFamily IP address family, either 4 or 6.
+     * @param int $iSource Native source ID whose existing assignments may be retained.
+     * @param array<string,list<array<array-key, mixed>>> $aLans Complete projected LANs grouped by VDC UUID.
+     * @param array<string,array<int|string,array<string,mixed>>> $aPlacements IPv4 networks accepted by the preceding
+     *     subnet source.
      * @param callable(string):void $warn Receives a diagnostic when a candidate cannot be placed.
      * @param callable(string):void $error Receives technical lookup failures while other LANs are considered.
-     * @return list<array> Native link rows.
+     * @return list<array<array-key, mixed>> Native link rows.
      * @throws \RuntimeException A required Cloud, LAN or prior replica binding cannot be verified.
      */
-    public function rows(int $family, int $source, array $lans, array $placements, callable $warn, callable $error): array
-    {
+    public function Rows(
+        int $iFamily,
+        int $iSource,
+        array $aLans,
+        array $aPlacements,
+        callable $warn,
+        callable $error
+    ): array {
         $rows = $uncertain = [];
-        $field = "ipv{$family}CidrBlock";
-        foreach ($lans as $uuid => $items) {
+        $field = "ipv{$iFamily}CidrBlock";
+        foreach ($aLans as $uuid => $items) {
             $cloud = null;
             foreach ($items as $item) {
-                $id = CheckedTargetRead::id($item['id'] ?? null);
+                $id = CheckedTargetRead::Id($item['id'] ?? null);
                 $properties = $item['attributes'];
                 if (array_key_exists($field, $properties) && $properties[$field] === null) {
                     continue;
                 }
                 $cloud ??= ($this->resolveCloud)($uuid);
-                $lan = $this->read->uniqueId('CloudLan', "SELECT CloudLan WHERE cloud_id = $cloud"
-                    . " AND org_id = {$this->customer} AND provider_resource_id = '$id'", "LAN $id in VDC $uuid");
+                $lan = $this->read->UniqueId('CloudLan', "SELECT CloudLan WHERE cloud_id = $cloud"
+                    ." AND org_id = {$this->iCustomer} AND provider_resource_id = '$id'", "LAN $id in VDC $uuid");
                 if (!array_key_exists($field, $properties)) {
                     $uncertain[$lan] = true;
                     continue;
                 }
                 try {
-                    if ($family === 4) {
-                        $placed = $placements[$uuid][$id] ?? null;
+                    if ($iFamily === 4) {
+                        $placed = $aPlacements[$uuid][$id] ?? null;
                         if ($placed === null) {
                             // The IPv4 subnet phase has already reported the placement problem.
                             $uncertain[$lan] = true;
                             continue;
                         }
-                        $query = "SELECT IPv4Subnet WHERE org_id = {$this->ipOrg} AND block_id = {$placed['block_id']}"
-                            . " AND ip = '{$placed['ip']}' AND mask = '{$placed['mask']}'";
+                        $query = "SELECT IPv4Subnet WHERE org_id = {$this->iIpOrg} AND block_id = {$placed['block_id']}"
+                            ." AND ip = '{$placed['ip']}' AND mask = '{$placed['mask']}'";
                     } else {
-                        $query = $this->ipv6Query($cloud, $properties[$field]);
+                        $query = $this->Ipv6Query($cloud, $properties[$field]);
                     }
-                    $candidates = $this->read->objects("IPv{$family}Subnet", $query);
+                    $candidates = $this->read->Objects("IPv{$iFamily}Subnet", $query);
                     if (count($candidates) !== 1) {
-                        $warn("LAN $id in VDC $uuid: IPv$family prefix {$properties[$field]} has "
-                            . count($candidates) . ' eligible subnets. Previous LAN assignments retained.');
+                        $warn("LAN $id in VDC $uuid: IPv$iFamily prefix {$properties[$field]} has "
+                            .count($candidates).' eligible subnets. Previous LAN assignments retained.');
                         $uncertain[$lan] = true;
                         continue;
                     }
-                    $row = self::row($lan, array_key_first($candidates));
+                    $row = self::Row($lan, array_key_first($candidates));
                     $rows[$row['primary_key']] = $row;
                 } catch (RuntimeException $exception) {
                     $uncertain[$lan] = true;
-                    $error("Cannot resolve IPv$family subnet for LAN $id in VDC $uuid: " . $exception->getMessage());
+                    $error("Cannot resolve IPv$iFamily subnet for LAN $id in VDC $uuid: ".$exception->getMessage());
                 }
             }
         }
-        if ($source > 0 && $uncertain !== []) {
-            $rows += $this->retained($source, $uncertain);
+        if ($iSource > 0 && $uncertain !== []) {
+            $rows += $this->Retained($iSource, $uncertain);
         }
         return array_values($rows);
     }
@@ -111,49 +121,61 @@ final class LanSubnetLinks
     /**
      * Find only an existing exact IPv6 LAN network within the owning VDC's linked address space.
      *
-     * @param int $cloud Native ID of the owning Cloud.
-     * @param mixed $raw Reported IPv6 LAN prefix, expected to be an aligned /64.
+     * @param int $iCloud Native ID of the owning Cloud.
+     * @param mixed $Raw Reported IPv6 LAN prefix, expected to be an aligned /64.
      * @return string OQL selecting the matching /64 in the Cloud's linked address space.
      * @throws \RuntimeException The reported LAN prefix is not an aligned IPv6 /64.
      */
-    private function ipv6Query(int $cloud, mixed $raw): string
+    private function Ipv6Query(int $iCloud, mixed $Raw): string
     {
-        $host = IpFacts::parse($raw);
-        if ($host === null || $host['family'] !== 6 || $host['prefix'] !== 64
-            || substr(inet_pton($host['address']), 8) !== str_repeat("\0", 8)) {
+        $host = IpFacts::Parse($Raw);
+        if (
+            $host === null || $host['family'] !== 6 || $host['prefix'] !== 64
+            || ($bytes = inet_pton($host['address'])) === false
+                || substr($bytes, 8) !== str_repeat("\0", 8)
+        ) {
             throw new RuntimeException('Invalid IPv6 LAN network; expected an aligned /64.');
         }
-        [, $literal] = TeemIpHostQueries::fieldAndValue($host);
-        $scope = TeemIpHostQueries::subnetScope($this->ipOrg, $cloud, true, 's');
+        [, $literal] = TeemIpHostQueries::FieldAndValue($host);
+        $scope = TeemIpHostQueries::SubnetScope($this->iIpOrg, $iCloud, true, 's');
         return "SELECT IPv6Subnet AS s WHERE $scope AND s.ip_text = '$literal' AND s.mask = '64'";
     }
 
     /**
      * Carry forward only this source's bound pairs for LANs whose provider assignment remains unknown.
      *
-     * @param int $source Native source ID whose existing assignments may be retained.
-     * @param array $uncertain Set of native LAN IDs whose reported assignment could not be verified.
-     * @return array<string,array> Previously bound pairs indexed by their link replica key.
+     * @param int $iSource Native source ID whose existing assignments may be retained.
+     * @param array<array-key, mixed> $aUncertain Set of native LAN IDs whose reported assignment could not be verified.
+     * @return array<string,array<array-key, mixed>> Previously bound pairs indexed by their link replica key.
      * @throws \RuntimeException A retained replica is bound to an invalid or conflicting link destination.
      */
-    private function retained(int $source, array $uncertain): array
+    private function Retained(int $iSource, array $aUncertain): array
     {
         $rows = [];
-        foreach (array_chunk(array_keys($uncertain), 100) as $lans) {
+        foreach (array_chunk(array_keys($aUncertain), 100) as $lans) {
             $lanIds = implode(',', $lans);
-            $links = $this->read->objects('lnkCloudLanToIPSubnet',
-                "SELECT lnkCloudLanToIPSubnet WHERE cloudlan_id IN ($lanIds)", ['cloudlan_id', 'ipsubnet_id']);
+            $links = $this->read->Objects(
+                'lnkCloudLanToIPSubnet',
+                "SELECT lnkCloudLanToIPSubnet WHERE cloudlan_id IN ($lanIds)",
+                ['cloudlan_id', 'ipsubnet_id']
+            );
             foreach (array_chunk($links, 100, true) as $candidates) {
                 $ids = implode(',', array_keys($candidates));
-                $replicas = $this->read->objects('SynchroReplica', "SELECT SynchroReplica WHERE sync_source_id = $source"
-                    . " AND dest_class = 'lnkCloudLanToIPSubnet' AND dest_id IN ($ids)"
-                    . " AND status IN ('synchronized', 'modified')", ['dest_id']);
+                $replicas = $this->read->Objects(
+                    'SynchroReplica',
+                    "SELECT SynchroReplica WHERE sync_source_id = $iSource"
+                        ." AND dest_class = 'lnkCloudLanToIPSubnet' AND dest_id IN ($ids)"
+                        ." AND status IN ('synchronized', 'modified')",
+                    ['dest_id']
+                );
                 foreach ($replicas as $replica) {
-                    $destination = CheckedTargetRead::id($replica['dest_id']);
-                    $link = $candidates[$destination] ?? throw new RuntimeException('Unexpected LAN subnet replica destination.');
-                    $lan = CheckedTargetRead::id($link['cloudlan_id']);
-                    $row = self::row($lan, CheckedTargetRead::id($link['ipsubnet_id']));
-                    if (!isset($uncertain[$lan]) || isset($rows[$row['primary_key']])) {
+                    $destination = CheckedTargetRead::Id($replica['dest_id']);
+                    $link = $candidates[$destination] ?? throw new RuntimeException(
+                        'Unexpected LAN subnet replica destination.'
+                    );
+                    $lan = CheckedTargetRead::Id($link['cloudlan_id']);
+                    $row = self::Row($lan, CheckedTargetRead::Id($link['ipsubnet_id']));
+                    if (!isset($aUncertain[$lan]) || isset($rows[$row['primary_key']])) {
                         throw new RuntimeException('Conflicting native LAN subnet replica.');
                     }
                     $rows[$row['primary_key']] = $row;
@@ -166,12 +188,12 @@ final class LanSubnetLinks
     /**
      * Use the exact resolved endpoints as the native link and replica identity.
      *
-     * @param int $lan Native ID of the Cloud LAN.
-     * @param int $subnet Native ID of the TeemIP subnet.
+     * @param int $iLan Native ID of the Cloud LAN.
+     * @param int $iSubnet Native ID of the TeemIP subnet.
      * @return array{primary_key:string,cloudlan_id:int,ipsubnet_id:int} Native endpoint pair and its replica key.
      */
-    private static function row(int $lan, int $subnet): array
+    private static function Row(int $iLan, int $iSubnet): array
     {
-        return ['primary_key' => "$lan/$subnet", 'cloudlan_id' => $lan, 'ipsubnet_id' => $subnet];
+        return ['primary_key' => "$iLan/$iSubnet", 'cloudlan_id' => $iLan, 'ipsubnet_id' => $iSubnet];
     }
 }

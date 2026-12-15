@@ -29,21 +29,21 @@ final class VmInventory
     /**
      * Return native source rows and report any incomplete scope or ambiguous provider observations.
      *
-     * @param array $report Shared compute inventory containing each VDC server listing.
-     * @param list<array> $vdcs Validated Cloud rows with their provider and organization IDs.
+     * @param array<array-key, mixed> $aReport Shared compute inventory containing each VDC server listing.
+     * @param list<array<array-key, mixed>> $aVdcs Validated Cloud rows with their provider and organization IDs.
      * @param callable(string):void $reportError Receives a diagnostic for each rejected VDC server list.
-     * @return list<array> VM source rows from complete and unambiguous listings.
+     * @return list<array<array-key, mixed>> VM source rows from complete and unambiguous listings.
      */
-    public static function rows(array $report, array $vdcs, callable $reportError): array
+    public static function Rows(array $aReport, array $aVdcs, callable $reportError): array
     {
         $scopes = [];
-        foreach ($report['scopes'] as $scope) {
+        foreach ($aReport['scopes'] as $scope) {
             if ($scope['template'] === self::TEMPLATE && $scope['product'] === 'compute') {
                 $scopes[$scope['path']][] = $scope;
             }
         }
         $result = [];
-        foreach ($vdcs as $vdc) {
+        foreach ($aVdcs as $vdc) {
             $vdcId = $vdc['provider_resource_id'];
             $matches = $scopes["/datacenters/$vdcId/servers"] ?? [];
             $scope = $matches[0] ?? null;
@@ -57,10 +57,10 @@ final class VmInventory
             $names = [];
             try {
                 foreach ($scope['items'] as $item) {
-                    $id = self::uuid($item['id']);
+                    $id = self::Uuid($item['id']);
                     $attributes = $item['attributes'];
-                    $name = self::property($attributes['name'] ?? null);
-                    $type = self::property($attributes['type'] ?? null);
+                    $name = self::Property($attributes['name'] ?? null);
+                    $type = self::Property($attributes['type'] ?? null);
                     if ($id === null || $name === null || $type === null || isset($rows[$id])) {
                         throw new RuntimeException('Invalid or repeated server identity, name or type.');
                     }
@@ -69,12 +69,12 @@ final class VmInventory
                         throw new RuntimeException('Multiple IONOS servers have the same name in this VDC.');
                     }
                     $names[$matchName] = true;
-                    $cpu = self::measurement($attributes['cores'] ?? null);
-                    $ram = self::measurement($attributes['ram'] ?? null);
+                    $cpu = self::Measurement($attributes['cores'] ?? null);
+                    $ram = self::Measurement($attributes['ram'] ?? null);
                     $rows[$id] = [
-                        'primary_key' => $hostId . '/' . $id, 'virtualhost_id' => $hostId,
+                        'primary_key' => $hostId.'/'.$id, 'virtualhost_id' => $hostId,
                         'provider_resource_id' => $id, 'name' => $name, 'status' => 'production',
-                        'hostname' => self::property($attributes['hostname'] ?? null),
+                        'hostname' => self::Property($attributes['hostname'] ?? null),
                         'ionos_server_type' => $type, 'cpu' => $cpu, 'ram' => $ram !== null ? "$ram MB" : null,
                         'org_id' => $vdc['org_id'],
                     ];
@@ -91,42 +91,42 @@ final class VmInventory
     /**
      * Normalize a provider identifier for UUID-based reconciliation.
      *
-     * @param mixed $value Provider value to check against the UUID format.
+     * @param mixed $Value Provider value to check against the UUID format.
      * @return string|null Lowercase UUID, or null if the value is absent or malformed.
      */
-    public static function uuid(mixed $value): ?string
+    public static function Uuid(mixed $Value): ?string
     {
-        return is_string($value) && preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/Di', $value)
-            ? strtolower($value) : null;
+        return is_string($Value) && preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/Di', $Value)
+            ? strtolower($Value) : null;
     }
 
     /**
      * Check that an observed VM property can be represented in a native text field.
      *
-     * @param mixed $value Raw provider text to validate.
+     * @param mixed $Value Raw provider text to validate.
      * @return string|null Original text, or null for empty, oversized, untrimmed or unsafe values.
      */
-    private static function property(mixed $value): ?string
+    private static function Property(mixed $Value): ?string
     {
-        return is_string($value) && $value !== '' && $value !== '<NULL>' && trim($value) === $value
-            && mb_strlen($value) <= 255 && !preg_match('/[\x00-\x1F\x7F]/', $value) ? $value : null;
+        return is_string($Value) && $Value !== '' && $Value !== '<NULL>' && trim($Value) === $Value
+            && mb_strlen($Value) <= 255 && !preg_match('/[\x00-\x1F\x7F]/', $Value) ? $Value : null;
     }
 
     /**
      * Convert an observed CPU count or RAM measurement into a native source cell.
      *
-     * @param mixed $value Provider measurement, or null if it was omitted.
+     * @param mixed $Value Provider measurement, or null if it was omitted.
      * @return string|null Positive integer as decimal text, or null for a missing measurement.
      * @throws RuntimeException If the supplied value is not a positive integer.
      */
-    private static function measurement(mixed $value): ?string
+    private static function Measurement(mixed $Value): ?string
     {
-        if ($value === null) {
+        if ($Value === null) {
             return null;
         }
-        if (!is_int($value) || $value <= 0) {
+        if (!is_int($Value) || $Value <= 0) {
             throw new RuntimeException('Invalid reported CPU or RAM.');
         }
-        return (string) $value;
+        return (string) $Value;
     }
 }

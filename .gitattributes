@@ -1,5 +1,6 @@
-# Normalize text files and use LF in the working tree.
+# Normalize text on check-in and use LF on checkout, including on Windows.
 * text=auto eol=lf
+.githooks/pre-commit text eol=lf
 
 # Extension source, metadata, and project documentation.
 *.php text diff=php

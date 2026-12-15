@@ -13,11 +13,11 @@ namespace BR\IonosCloud\Collector {
     use IgnoredRowException;
     use RuntimeException;
 
-    require_once __DIR__ . '/InventorySyncCollector.php';
-    require_once __DIR__ . '/NetworkLookup.php';
-    require_once __DIR__ . '/TeemIpHostQueries.php';
-    require_once __DIR__ . '/VmInventory.php';
-    require_once __DIR__ . '/NicSync.php';
+    require_once __DIR__.'/InventorySyncCollector.php';
+    require_once __DIR__.'/NetworkLookup.php';
+    require_once __DIR__.'/TeemIpHostQueries.php';
+    require_once __DIR__.'/VmInventory.php';
+    require_once __DIR__.'/NicSync.php';
 
     /**
      * Engine-specific source configuration for managed database inventories.
@@ -30,61 +30,81 @@ namespace BR\IonosCloud\Collector {
      */
     abstract class ManagedDatabaseSources
     {
+        protected const ENGINE = '';
+
         protected const COLLECTORS = [];
 
         /**
          * Bind the observed services, hosted engines and database names to this engine's enabled sources.
          *
-         * @param list<array> $services Validated cluster observations for this engine.
-         * @param string $scope Organization and provider scope appended to native source names.
-         * @param int $org Native organization ID of the customer that owns the cloud resources.
-         * @param int $provider Native organization ID of the IONOS provider.
-         * @param bool $ipam True when the target uses TeemIP address references, false for literal addresses.
-         * @param int $ipOrg Native organization ID that owns the TeemIP addresses.
-         * @param array<string,string> $enabled Configured launch flags indexed by collector name.
+         * @param list<array<array-key, mixed>> $aServices Validated cluster observations for this engine.
+         * @param string $sScope Organization and provider scope appended to native source names.
+         * @param int $iOrg Native organization ID of the customer that owns the cloud resources.
+         * @param int $iProvider Native organization ID of the IONOS provider.
+         * @param bool $bIpam True when the target uses TeemIP address references, false for literal addresses.
+         * @param int $iIpOrg Native organization ID that owns the TeemIP addresses.
+         * @param array<string,string> $aEnabled Configured launch flags indexed by collector name.
          * @return void
          */
-        public static function setContext(array $services, string $scope, int $org, int $provider, bool $ipam, int $ipOrg, array $enabled): void
-        {
+        public static function SetContext(
+            array $aServices,
+            string $sScope,
+            int $iOrg,
+            int $iProvider,
+            bool $bIpam,
+            int $iIpOrg,
+            array $aEnabled
+        ): void {
             $rows = ['services' => [], 'engines' => [], 'databases' => []];
-            $addressField = $ipam ? 'ipaddress_id' : 'address';
-            foreach ($services as $service) {
+            $addressField = $bIpam ? 'ipaddress_id' : 'address';
+            foreach ($aServices as $service) {
                 $id = $service['provider_resource_id'];
                 $connection = $service['connection'];
                 $host = $connection['address'] ?? null;
-                if ($ipam && $host !== null) {
+                if ($bIpam && $host !== null) {
                     $source = str_contains($host, ':') ? 'BRIonosNatIpv6Collector' : 'BRIonosNatIpv4Collector';
-                    if (($enabled[$source] ?? 'no') !== 'yes') {
+                    if (($aEnabled[$source] ?? 'no') !== 'yes') {
                         $host = null;
                     }
                 }
-                $lan = ($enabled['BRIonosLanCollector'] ?? 'no') === 'yes' ? ($connection['lan_id'] ?? null) : null;
-                $cloud = $lan !== null || ($ipam && $host !== null) ? ($connection['cloud_id'] ?? null) : null;
+                $lan = ($aEnabled['BRIonosLanCollector'] ?? 'no') === 'yes' ? ($connection['lan_id'] ?? null) : null;
+                $cloud = $lan !== null || ($bIpam && $host !== null) ? ($connection['cloud_id'] ?? null) : null;
                 $rows['services'][] = ['primary_key' => $id, 'provider_resource_id' => $id, 'name' => $service['name'],
-                    'org_id' => $org, 'provider_id' => $provider, 'engine' => $service['engine'], 'status' => 'production',
-                    'dns_name' => $service['dns_name'] ?? null, 'location_id' => $service['location'], 'ionos_database_version' => $service['version'],
+                    'org_id' => $iOrg,
+                    'provider_id' => $iProvider,
+                    'engine' => $service['engine'],
+                    'status' => 'production',
+                    'dns_name' => $service['dns_name'] ?? null,
+                    'location_id' => $service['location'],
+                    'ionos_database_version' => $service['version'],
                     'ionos_instance_count' => $service['instances'],
                     'backup_location' => $service['backup_location'] ?? null,
                     'backup_retention_days' => $service['backup_retention_days'] ?? null,
                     'snapshot_hours_utc' => $service['snapshot_hours_utc'] ?? null,
-                    'cloud_lan_id' => $cloud === null ? null : $cloud . '/' . ($lan ?? ''),
+                    'cloud_lan_id' => $cloud === null ? null : $cloud.'/'.($lan ?? ''),
                     $addressField => $host];
-                $rows['engines'][] = ['primary_key' => $id, 'system_id' => $id, 'org_id' => $org, 'name' => $service['engine'],
-                    'status' => 'active', 'software_id' => ($enabled['BRIonosDatabaseSoftwareCollector'] ?? 'no') === 'yes'
-                        && \BRIonosDatabaseSoftwareCollector::hasVendor(static::ENGINE) ? $service['version'] : null];
+                $rows['engines'][] = [
+                    'primary_key' => $id,
+                    'system_id' => $id,
+                    'org_id' => $iOrg,
+                    'name' => $service['engine'],
+                    'status' => 'active',
+                    'software_id' => ($aEnabled['BRIonosDatabaseSoftwareCollector'] ?? 'no') === 'yes'
+                        && \BRIonosDatabaseSoftwareCollector::HasVendor(static::ENGINE) ? $service['version'] : null
+                ];
                 foreach ($service['databases'] ?? [] as $database) {
                     // Keep the case-sensitive database name within the native replica key limit.
-                    $key = $id . '/' . hash('sha256', $database['id']);
-                    $rows['databases'][] = ['primary_key' => $key, 'org_id' => $org, 'dbserver_id' => $id,
+                    $key = $id.'/'.hash('sha256', $database['id']);
+                    $rows['databases'][] = ['primary_key' => $key, 'org_id' => $iOrg, 'dbserver_id' => $id,
                         'name' => $database['name']];
                 }
             }
             foreach (static::COLLECTORS as $label => $class) {
-                $name = 'IONOS ' . static::ENGINE . " $label - $scope";
-                $class::configure($rows[$label], $name, $org, $provider, $ipam, $ipOrg);
-                if ($label === 'databases' && $services !== []) {
+                $name = 'IONOS '.static::ENGINE." $label - $sScope";
+                $class::Configure($rows[$label], $name, $iOrg, $iProvider, $bIpam, $iIpOrg);
+                if ($label === 'databases' && $aServices !== []) {
                     // A cluster may omit its provisioned database name. Only positive schema observations are usable.
-                    $class::withholdEmptyLoad();
+                    $class::WithholdEmptyLoad();
                 }
             }
         }
@@ -92,14 +112,14 @@ namespace BR\IonosCloud\Collector {
         /**
          * Report an unavailable optional reference while preserving the other observed attributes.
          *
-         * @param string $engine Database engine name reported for the cluster.
-         * @param string $key Replica key identifying the affected observation.
-         * @param string $reason Reason the observed reference could not be used.
+         * @param string $sEngine Database engine name reported for the cluster.
+         * @param string $sKey Replica key identifying the affected observation.
+         * @param string $sReason Reason the observed reference could not be used.
          * @return void
          */
-        public static function reportReference(string $engine, string $key, string $reason): void
+        public static function ReportReference(string $sEngine, string $sKey, string $sReason): void
         {
-            SourceFailures::report("IONOS $engine $key: $reason");
+            SourceFailures::Report("IONOS $sEngine $sKey: $sReason");
         }
     }
 
@@ -189,34 +209,42 @@ namespace BR\IonosCloud\Collector {
      */
     abstract class ManagedDatabaseCollector extends InventorySyncCollector
     {
+        protected const ENGINE = '';
+
         protected const DEFINITION = '';
-        protected static int $org;
-        protected static int $provider;
-        protected static int $ipOrg;
-        protected static bool $ipam;
+        protected static int $iOrg;
+        protected static int $iProvider;
+        protected static int $iIpOrg;
+        protected static bool $bIpam;
         /** @var list<string> Original Base CSV header, retained while resolving a chunk. */
-        private array $headers = [];
+        private array $aHeaders = [];
         /** @var array<string,int> Scoped parent IDs resolved in this synchronization pass. */
-        protected array $parents = [];
+        protected array $aParents = [];
 
         /**
          * Bind the source rows and the configured ownership of services and IP addresses.
          *
-         * @param list<array<string,mixed>> $rows Validated synchronization rows for this source.
-         * @param string $name Scoped native synchronization source name.
-         * @param int $org Native organization ID of the customer that owns the cloud resources.
-         * @param int $provider Native organization ID of the IONOS provider.
-         * @param bool $ipam True when the target uses TeemIP address references, false for literal addresses.
-         * @param int $ipOrg Native organization ID that owns the TeemIP addresses.
+         * @param list<array<string,mixed>> $aRows Validated synchronization rows for this source.
+         * @param string $sName Scoped native synchronization source name.
+         * @param int $iOrg Native organization ID of the customer that owns the cloud resources.
+         * @param int $iProvider Native organization ID of the IONOS provider.
+         * @param bool $bIpam True when the target uses TeemIP address references, false for literal addresses.
+         * @param int $iIpOrg Native organization ID that owns the TeemIP addresses.
          * @return void
          */
-        public static function configure(array $rows, string $name, int $org, int $provider, bool $ipam, int $ipOrg): void
-        {
-            self::$org = $org;
-            self::$provider = $provider;
-            self::$ipam = $ipam;
-            self::$ipOrg = $ipOrg;
-            parent::setSnapshot($rows, $name);
+        public static function Configure(
+            array $aRows,
+            string $sName,
+            int $iOrg,
+            int $iProvider,
+            bool $bIpam,
+            int $iIpOrg
+        ): void {
+            self::$iOrg = $iOrg;
+            self::$iProvider = $iProvider;
+            self::$bIpam = $bIpam;
+            self::$iIpOrg = $iIpOrg;
+            parent::SetSnapshot($aRows, $sName);
         }
 
         /**
@@ -226,8 +254,8 @@ namespace BR\IonosCloud\Collector {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            $variant = $this instanceof ManagedDatabaseServiceCollector && self::$ipam ? 'TeemIp' : '';
-            return dirname(__DIR__) . '/json/' . static::DEFINITION . $variant . '.json';
+            $variant = $this instanceof ManagedDatabaseServiceCollector && self::$bIpam ? 'TeemIp' : '';
+            return dirname(__DIR__).'/json/'.static::DEFINITION.$variant.'.json';
         }
 
         /**
@@ -247,7 +275,7 @@ namespace BR\IonosCloud\Collector {
          */
         protected function InitProcessBeforeSynchro(): void
         {
-            $this->parents = [];
+            $this->aParents = [];
         }
 
         /**
@@ -262,21 +290,24 @@ namespace BR\IonosCloud\Collector {
         protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
         {
             if ($iLineIndex === 0) {
-                $this->headers = $aLineData;
+                $this->aHeaders = $aLineData;
                 return;
             }
-            $row = array_combine($this->headers, $aLineData);
+            $row = array_combine($this->aHeaders, $aLineData);
             try {
-                $this->resolve($row);
+                $this->Resolve($row);
             } catch (\Exception $error) {
                 // The Base transport's exception can include a full HTTP response.
-                $reason = $error instanceof RuntimeException ? $error->getMessage() : 'The iTop lookup failed.';
+                $reason = $error instanceof RuntimeException ? Diagnostics::Failure($error) : 'The iTop lookup failed.';
                 if ($this instanceof ManagedDatabaseServiceCollector) {
                     // A missing service row could retire an existing cluster during the native full load.
-                    throw new RuntimeException(static::ENGINE . ' service ' . $row['primary_key'] . ': ' . $reason, previous: $error);
+                    throw new RuntimeException(
+                        static::ENGINE.' service '.$row['primary_key'].': '.$reason,
+                        previous: $error
+                    );
                 }
-                ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], $reason);
-                throw new IgnoredRowException('Deferring ' . static::ENGINE . ' row ' . $row['primary_key'] . ': ' . $reason);
+                ManagedDatabaseSources::ReportReference(static::ENGINE, $row['primary_key'], $reason);
+                throw new IgnoredRowException('Deferring '.static::ENGINE.' row '.$row['primary_key'].': '.$reason);
             }
             $aLineData = array_values($row);
         }
@@ -284,32 +315,32 @@ namespace BR\IonosCloud\Collector {
         /**
          * Resolve exactly one logical host in the configured customer, provider and engine.
          *
-         * @param string $id Provider cluster UUID identifying the service.
+         * @param string $sId Provider cluster UUID identifying the service.
          * @return int Positive iTop ID of the managed database service.
          * @throws \RuntimeException If the cluster UUID is invalid or the scoped service cannot be identified uniquely.
          */
-        protected function serviceId(string $id): int
+        protected function ServiceId(string $sId): int
         {
-            if (VmInventory::uuid($id) !== $id) {
+            if (VmInventory::Uuid($sId) !== $sId) {
                 throw new RuntimeException('The managed service is unavailable.');
             }
-            $org = self::$org;
-            $provider = self::$provider;
+            $org = self::$iOrg;
+            $provider = self::$iProvider;
             $engine = static::ENGINE;
-            return $this->parents["service/$id"] ??= NetworkLookup::id(
+            return $this->aParents["service/$sId"] ??= NetworkLookup::Id(
                 "SELECT CloudDatabaseService WHERE org_id = $org AND provider_id = $provider"
-                . " AND engine = '$engine' AND provider_resource_id = '$id'"
+                ." AND engine = '$engine' AND provider_resource_id = '$sId'"
             );
         }
 
         /**
          * Resolve provider references for one validated source row.
          *
-         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @param array<string,mixed> $aRow Source row, updated in place with reconciled references.
          * @return void
          * @throws \RuntimeException If a required parent or location cannot be reconciled.
          */
-        abstract protected function resolve(array &$row): void;
+        abstract protected function Resolve(array &$aRow): void;
     }
 
     /**
@@ -328,12 +359,12 @@ namespace BR\IonosCloud\Collector {
         /**
          * Use the immutable cluster UUID in this organization's provider source.
          *
-         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @param array<string,mixed> $aRow Source column values indexed by attribute code.
          * @return string|null Canonical cluster UUID, or null for an invalid provider ID.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return VmInventory::uuid($row['provider_resource_id']);
+            return VmInventory::Uuid($aRow['provider_resource_id']);
         }
 
         /**
@@ -344,54 +375,71 @@ namespace BR\IonosCloud\Collector {
          */
         public function AttributeIsNullified($sAttCode): bool
         {
-            return in_array($sAttCode, ['dns_name', 'cloud_lan_id', 'address', 'ipaddress_id', 'ionos_database_version', 'ionos_instance_count',
-                'backup_location', 'backup_retention_days', 'snapshot_hours_utc'], true)
+            return in_array(
+                $sAttCode,
+                [
+                    'dns_name',
+                    'cloud_lan_id',
+                    'address',
+                    'ipaddress_id',
+                    'ionos_database_version',
+                    'ionos_instance_count',
+                    'backup_location',
+                    'backup_retention_days',
+                    'snapshot_hours_utc'
+                ],
+                true
+            )
                 || parent::AttributeIsNullified($sAttCode);
         }
 
         /**
          * Resolve the provider location and the independently observed service network properties.
          *
-         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @param array<string,mixed> $aRow Source row, updated in place with reconciled references.
          * @return void
          * @throws \RuntimeException If the provider location code is invalid or fails to resolve uniquely.
          */
-        protected function resolve(array &$row): void
+        protected function Resolve(array &$aRow): void
         {
-            $code = $row['location_id'];
+            $code = $aRow['location_id'];
             if (!preg_match('~^[a-z0-9-]+/[a-z0-9-]+$~D', $code)) {
                 throw new RuntimeException('Invalid provider location code.');
             }
-            $provider = self::$provider;
-            $row['location_id'] = $this->parents["location/$code"] ??= NetworkLookup::id(
+            $provider = self::$iProvider;
+            $aRow['location_id'] = $this->aParents["location/$code"] ??= NetworkLookup::Id(
                 "SELECT Location WHERE org_id = $provider AND name = '$code'"
             );
-            $this->resolveConnection($row);
+            $this->ResolveConnection($aRow);
         }
 
         /**
          * Keep an unresolved optional LAN or IP from blocking the service and its other attributes.
          *
-         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @param array<string,mixed> $aRow Source row, updated in place with reconciled references.
          * @return void
          */
-        private function resolveConnection(array &$row): void
+        private function ResolveConnection(array &$aRow): void
         {
-            $reference = $row['cloud_lan_id'];
-            $row['cloud_lan_id'] = NULL_VALUE;
-            $ip = $row['ipaddress_id'] ?? NULL_VALUE;
-            if (self::$ipam) {
-                $row['ipaddress_id'] = NULL_VALUE;
+            $reference = $aRow['cloud_lan_id'];
+            $aRow['cloud_lan_id'] = NULL_VALUE;
+            $ip = $aRow['ipaddress_id'] ?? NULL_VALUE;
+            if (self::$bIpam) {
+                $aRow['ipaddress_id'] = NULL_VALUE;
             }
             if ($reference === NULL_VALUE) {
                 return;
             }
             [$vdc, $lan] = array_pad(explode('/', $reference, 2), 2, '');
-            $org = self::$org;
+            $org = self::$iOrg;
             try {
-                $cloud = $this->parents["cloud/$vdc"] ??= NetworkLookup::cloud($org, self::$provider, $vdc);
+                $cloud = $this->aParents["cloud/$vdc"] ??= NetworkLookup::Cloud($org, self::$iProvider, $vdc);
             } catch (\Exception) {
-                ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], 'Cannot resolve the observed VDC.');
+                ManagedDatabaseSources::ReportReference(
+                    static::ENGINE,
+                    $aRow['primary_key'],
+                    'Cannot resolve the observed VDC.'
+                );
                 return;
             }
             if ($lan !== '') {
@@ -399,26 +447,36 @@ namespace BR\IonosCloud\Collector {
                     if (!preg_match('/^[1-9][0-9]*$/D', $lan)) {
                         throw new RuntimeException('Invalid LAN identifier.');
                     }
-                    $row['cloud_lan_id'] = $this->parents["lan/$vdc/$lan"] ??= NetworkLookup::id(
+                    $aRow['cloud_lan_id'] = $this->aParents["lan/$vdc/$lan"] ??= NetworkLookup::Id(
                         "SELECT CloudLan WHERE cloud_id = $cloud AND org_id = $org AND provider_resource_id = '$lan'"
                     );
                 } catch (\Exception) {
-                    ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], "Cannot resolve LAN $reference.");
+                    ManagedDatabaseSources::ReportReference(
+                        static::ENGINE,
+                        $aRow['primary_key'],
+                        "Cannot resolve LAN $reference."
+                    );
                 }
             }
             if ($ip === NULL_VALUE) {
                 return;
             }
             try {
-                $host = NicSync::hostText($ip);
-                [$scoped] = TeemIpHostQueries::forHost(self::$ipOrg, $cloud, $host, true);
-                if (NetworkLookup::value("$scoped AND a.friendlyname = '$host'", 'org_id') !== self::$ipOrg
-                    || NetworkLookup::value("SELECT IPAddress WHERE friendlyname = '$host'", 'org_id') !== self::$ipOrg) {
+                $host = NicSync::HostText($ip);
+                [$scoped] = TeemIpHostQueries::ForHost(self::$iIpOrg, $cloud, $host, true);
+                if (
+                    NetworkLookup::Value("$scoped AND a.friendlyname = '$host'", 'org_id') !== self::$iIpOrg
+                    || NetworkLookup::Value("SELECT IPAddress WHERE friendlyname = '$host'", 'org_id') !== self::$iIpOrg
+                ) {
                     throw new RuntimeException('The host is unavailable or ambiguous.');
                 }
-                $row['ipaddress_id'] = $host;
+                $aRow['ipaddress_id'] = $host;
             } catch (\Exception) {
-                ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], 'Cannot uniquely resolve the observed TeemIP address.');
+                ManagedDatabaseSources::ReportReference(
+                    static::ENGINE,
+                    $aRow['primary_key'],
+                    'Cannot uniquely resolve the observed TeemIP address.'
+                );
             }
         }
     }
@@ -439,12 +497,12 @@ namespace BR\IonosCloud\Collector {
         /**
          * The logical engine follows its cluster across renames and scaling.
          *
-         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @param array<string,mixed> $aRow Source column values indexed by attribute code.
          * @return string|null Canonical cluster UUID, or null for an invalid hosting service identifier.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return VmInventory::uuid($row['system_id']);
+            return VmInventory::Uuid($aRow['system_id']);
         }
 
         /**
@@ -461,21 +519,25 @@ namespace BR\IonosCloud\Collector {
         /**
          * Resolve the service and its version-qualified software product after their native imports.
          *
-         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @param array<string,mixed> $aRow Source row, updated in place with reconciled references.
          * @return void
          * @throws \RuntimeException If the required hosting service cannot be resolved.
          */
-        protected function resolve(array &$row): void
+        protected function Resolve(array &$aRow): void
         {
-            $row['system_id'] = $this->serviceId($row['system_id']);
-            $version = $row['software_id'];
+            $aRow['system_id'] = $this->ServiceId($aRow['system_id']);
+            $version = $aRow['software_id'];
             if ($version !== NULL_VALUE) {
                 try {
-                    $row['software_id'] = $this->parents["software/$version"]
-                        ??= NetworkLookup::id(\BRIonosDatabaseSoftwareCollector::parentQuery(static::ENGINE, $version));
+                    $aRow['software_id'] = $this->aParents["software/$version"]
+                        ??= NetworkLookup::Id(\BRIonosDatabaseSoftwareCollector::ParentQuery(static::ENGINE, $version));
                 } catch (\Exception) {
-                    $row['software_id'] = NULL_VALUE;
-                    ManagedDatabaseSources::reportReference(static::ENGINE, $row['primary_key'], 'Cannot uniquely resolve the database software.');
+                    $aRow['software_id'] = NULL_VALUE;
+                    ManagedDatabaseSources::ReportReference(
+                        static::ENGINE,
+                        $aRow['primary_key'],
+                        'Cannot uniquely resolve the database software.'
+                    );
                 }
             }
         }
@@ -495,29 +557,29 @@ namespace BR\IonosCloud\Collector {
         /**
          * The digest of the database identity identifies its replica within the observed cluster.
          *
-         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @param array<string,mixed> $aRow Source column values indexed by attribute code.
          * @return string|null Cluster UUID and schema digest, or null when the row's parent or digest is invalid.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            $cluster = VmInventory::uuid($row['dbserver_id']);
-            [$parent, $database] = array_pad(explode('/', $row['primary_key'], 2), 2, '');
+            $cluster = VmInventory::Uuid($aRow['dbserver_id']);
+            [$parent, $database] = array_pad(explode('/', $aRow['primary_key'], 2), 2, '');
             return $cluster !== null && $parent === $cluster && preg_match('/^[0-9a-f]{64}$/D', $database)
-                ? $row['primary_key'] : null;
+                ? $aRow['primary_key'] : null;
         }
 
         /**
          * Resolve the required DBServer by the same customer and host used by the engine source.
          *
-         * @param array<string,mixed> $row Source row, updated in place with reconciled references.
+         * @param array<string,mixed> $aRow Source row, updated in place with reconciled references.
          * @return void
          * @throws \RuntimeException If the service or hosted DBServer cannot be resolved uniquely.
          */
-        protected function resolve(array &$row): void
+        protected function Resolve(array &$aRow): void
         {
-            $service = $this->serviceId($row['dbserver_id']);
-            $org = self::$org;
-            $row['dbserver_id'] = $this->parents["server/$service"] ??= NetworkLookup::id(
+            $service = $this->ServiceId($aRow['dbserver_id']);
+            $org = self::$iOrg;
+            $aRow['dbserver_id'] = $this->aParents["server/$service"] ??= NetworkLookup::Id(
                 "SELECT DBServer WHERE org_id = $org AND system_id = $service"
             );
         }
@@ -547,50 +609,63 @@ namespace {
     final class BRIonosDatabaseSoftwareCollector extends InventorySyncCollector
     {
         /** @var array<string,string> Configured vendor of each selected database engine. */
-        private static array $vendors = [];
+        private static array $aVendors = [];
         /** Whether the selected engines all supplied their cluster inventories. */
-        private static bool $complete = true;
+        private static bool $bComplete = true;
 
         /**
          * Prepare distinct versioned database products for the native Software catalog.
          *
-         * @param list<array> $services Validated cluster observations from the selected database engines.
-         * @param callable(string):?string $mapVendor Native Base mapping from engine name to catalog vendor.
-         * @param string $sourceName Scoped native synchronization source name.
-         * @param bool $complete Whether the selected engines all returned a complete cluster inventory.
+         * @param list<array<array-key, mixed>> $aServices Validated cluster observations from the selected database
+         *     engines.
+         * @param callable(string):mixed $mapVendor Native Base mapping from engine name to catalog vendor.
+         * @param string $sSourceName Scoped native synchronization source name.
+         * @param bool $bComplete Whether the selected engines all returned a complete cluster inventory.
          * @return void
          * @throws \RuntimeException If a configured vendor is invalid for the native Software catalog.
          */
-        public static function setContext(array $services, callable $mapVendor, string $sourceName, bool $complete = true): void
-        {
-            self::$vendors = [];
-            self::$complete = $complete;
-            foreach (array_unique(array_column($services, 'engine')) as $engine) {
+        public static function SetContext(
+            array $aServices,
+            callable $mapVendor,
+            string $sSourceName,
+            bool $bComplete = true
+        ): void {
+            self::$aVendors = [];
+            self::$bComplete = $bComplete;
+            foreach (array_unique(array_column($aServices, 'engine')) as $engine) {
                 $vendor = $mapVendor($engine);
                 if ($vendor === null) {
                     continue;
                 }
-                if (!is_string($vendor) || $vendor === '' || $vendor !== trim($vendor) || $vendor === '<NULL>'
-                    || mb_strlen($vendor) > 255 || preg_match('/[\x00-\x1f\x7f]/', $vendor)) {
+                if (
+                    !is_string($vendor) || $vendor === '' || $vendor !== trim($vendor) || $vendor === '<NULL>'
+                    || mb_strlen($vendor) > 255 || preg_match('/[\x00-\x1f\x7f]/', $vendor)
+                ) {
                     throw new RuntimeException("Invalid configured software vendor for $engine.");
                 }
-                self::$vendors[$engine] = $vendor;
+                self::$aVendors[$engine] = $vendor;
             }
             $rows = [];
-            foreach ($services as $service) {
-                if ($service['version'] === null || !self::hasVendor($service['engine'])) {
+            foreach ($aServices as $service) {
+                if ($service['version'] === null || !self::HasVendor($service['engine'])) {
                     continue;
                 }
                 $name = $service['engine'];
-                $vendor = self::$vendors[$name];
+                $vendor = self::$aVendors[$name];
                 $version = $service['version'];
-                $key = self::productKey($name, $version, $vendor);
-                $rows[$key] = ['primary_key' => $key, 'name' => $name, 'version' => $version, 'vendor' => $vendor, 'type' => 'DBServer'];
+                $key = self::ProductKey($name, $version, $vendor);
+                $rows[$key] = [
+                    'primary_key' => $key,
+                    'name' => $name,
+                    'version' => $version,
+                    'vendor' => $vendor,
+                    'type' => 'DBServer'
+                ];
             }
-            parent::setSnapshot(array_values($rows), $sourceName);
-            if (!$complete || $services !== []) {
+            parent::SetSnapshot(array_values($rows), $sSourceName);
+            if (!$bComplete || $aServices !== []) {
                 // A failed region, unknown version or unmapped vendor cannot confirm an empty software catalog.
-                self::withholdEmptyLoad();
+                self::WithholdEmptyLoad();
             }
         }
 
@@ -599,59 +674,62 @@ namespace {
          *
          * @return bool True when all selected engine inventories were complete.
          */
-        protected function canCreateSource(): bool
+        protected function CanCreateSource(): bool
         {
-            return self::$complete;
+            return self::$bComplete;
         }
 
         /**
          * Whether the engine has a matching vendor rule for catalog synchronization.
          *
-         * @param string $engine Database engine name reported for the cluster.
+         * @param string $sEngine Database engine name reported for the cluster.
          * @return bool True if the engine has a configured, validated vendor mapping.
          */
-        public static function hasVendor(string $engine): bool
+        public static function HasVendor(string $sEngine): bool
         {
-            return isset(self::$vendors[$engine]);
+            return isset(self::$aVendors[$sEngine]);
         }
 
         /**
          * Return the scoped parent lookup for a specific observed product and configured vendor.
          *
-         * @param string $engine Database engine name reported for the cluster.
-         * @param string $version Observed database software version.
+         * @param string $sEngine Database engine name reported for the cluster.
+         * @param string $sVersion Observed database software version.
          * @return string OQL matching the DBServer software product by name, version and vendor.
          */
-        public static function parentQuery(string $engine, string $version): string
+        public static function ParentQuery(string $sEngine, string $sVersion): string
         {
-            $vendor = addslashes(self::$vendors[$engine]);
-            $name = addslashes($engine);
-            $version = addslashes($version);
-            return "SELECT Software WHERE type = 'DBServer' AND name = '$name' AND version = '$version' AND vendor = '$vendor'";
+            $vendor = addslashes(self::$aVendors[$sEngine]);
+            $name = addslashes($sEngine);
+            $sVersion = addslashes($sVersion);
+            return "SELECT Software WHERE type = 'DBServer' AND name = '$name'"
+                ." AND version = '$sVersion' AND vendor = '$vendor'";
         }
 
         /**
          * Keep the case-insensitive catalog identity bounded even with long vendor and version strings.
          *
-         * @param string $name Software product name for the database engine.
-         * @param string $version Observed database software version.
-         * @param string $vendor Mapped software catalog vendor.
+         * @param string $sName Software product name for the database engine.
+         * @param string $sVersion Observed database software version.
+         * @param string $sVendor Mapped software catalog vendor.
          * @return string SHA-256 digest of the normalized name, version and vendor.
          */
-        private static function productKey(string $name, string $version, string $vendor): string
+        private static function ProductKey(string $sName, string $sVersion, string $sVendor): string
         {
-            return hash('sha256', mb_strtolower($name . "\0" . $version . "\0" . $vendor));
+            return hash('sha256', mb_strtolower($sName."\0".$sVersion."\0".$sVendor));
         }
 
         /**
          * The fixed product type restricts this source to native DBServer products.
          *
-         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @param array<string,mixed> $aRow Source column values indexed by attribute code.
          * @return string|null Product digest for DBServer software, or null for any other type.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return $row['type'] === 'DBServer' ? self::productKey($row['name'], $row['version'], $row['vendor']) : null;
+            return $aRow['type'] === 'DBServer'
+                ? self::ProductKey($aRow['name'], $aRow['version'], $aRow['vendor'])
+                : null;
         }
 
         /**
@@ -661,7 +739,7 @@ namespace {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/DatabaseSoftwareCollector.json';
+            return dirname(__DIR__).'/json/DatabaseSoftwareCollector.json';
         }
     }
 

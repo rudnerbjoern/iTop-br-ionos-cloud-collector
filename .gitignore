@@ -62,3 +62,11 @@ backups/
 /conf/params.local.xml
 /data/
 /collectors/params.local.xml
+/.dev/collector-base/
+/.dev/runtime/
+/.dev/provision.*/
+/dist/
+params.local.xml
+*.csv
+/.dev/runtime-history/
+/build/

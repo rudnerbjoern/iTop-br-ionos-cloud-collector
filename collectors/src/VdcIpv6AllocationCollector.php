@@ -14,9 +14,9 @@ namespace BR\IonosCloud\Collector {
     use Throwable;
     use Utils;
 
-    require_once __DIR__ . '/InventorySyncCollector.php';
-    require_once __DIR__ . '/VdcSync.php';
-    require_once __DIR__ . '/NetworkLookup.php';
+    require_once __DIR__.'/InventorySyncCollector.php';
+    require_once __DIR__.'/VdcSync.php';
+    require_once __DIR__.'/NetworkLookup.php';
 
     /**
      * Synchronize each observed VDC's complete IPv6 allocation through its own native source.
@@ -26,47 +26,51 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Each source uses the same definition with a separate native replica table.
+     * @phpstan-consistent-constructor
      */
     abstract class VdcIpv6AllocationCollector extends InventorySyncCollector
     {
         /** @var array<string,string|null> Observed VDC UUIDs and their canonical prefix or explicit withdrawal. */
-        private static array $allocations;
-        private static string $scope;
-        private static int $org;
-        private static int $provider;
+        private static array $aAllocations;
+        private static string $sScope;
+        private static int $iOrg;
+        private static int $iProvider;
 
         /** @var array<string,self> Base instances with their individual native source IDs. */
-        private array $sources = [];
-        private bool $ready = false;
+        private array $aSources = [];
+        private bool $bReady = false;
         /** A failed parent withholds dependent shared sources after independent VDCs finish. */
-        private bool $complete = true;
-        private string $uuid;
-        private bool $immediateWithdrawal;
+        private bool $bComplete = true;
+        private string $sUuid;
+        private bool $bImmediateWithdrawal;
 
         /**
          * Bind the snapshot whose VDCs and allocated blocks were validated before source setup.
          *
-         * @param array<string,?string> $allocations VDC UUIDs mapped to their observed IPv6 prefixes, or null for a released prefix.
-         * @param string $scope Full source name prefix shared by per-VDC definitions.
-         * @param int $org ID of the customer organization owning the VDCs and IPv6 blocks.
-         * @param int $provider ID of the Cloud provider organization.
+         * @param array<string,mixed> $aAllocations VDC UUIDs mapped to their observed IPv6 prefixes, or null for a
+         *     released prefix.
+         * @param string $sScope Full source name prefix shared by per-VDC definitions.
+         * @param int $iOrg ID of the customer organization owning the VDCs and IPv6 blocks.
+         * @param int $iProvider ID of the Cloud provider organization.
          * @return void
          * @throws RuntimeException If an allocation has an invalid or duplicate VDC identity or an invalid value type.
          */
-        public static function setContext(array $allocations, string $scope, int $org, int $provider): void
+        public static function SetContext(array $aAllocations, string $sScope, int $iOrg, int $iProvider): void
         {
-            self::$allocations = [];
-            foreach ($allocations as $uuid => $block) {
-                if (!self::isVdcId($uuid) || array_key_exists(strtolower($uuid), self::$allocations)
-                    || ($block !== null && !is_string($block))) {
+            self::$aAllocations = [];
+            foreach ($aAllocations as $uuid => $block) {
+                if (
+                    !self::IsVdcId($uuid) || array_key_exists(strtolower($uuid), self::$aAllocations)
+                    || ($block !== null && !is_string($block))
+                ) {
                     throw new RuntimeException('Invalid or duplicate VDC IPv6 allocation.');
                 }
-                self::$allocations[strtolower($uuid)] = $block;
+                self::$aAllocations[strtolower($uuid)] = $block;
             }
-            self::$scope = $scope;
-            self::$org = $org;
-            self::$provider = $provider;
-            parent::setSnapshot([], $scope);
+            self::$sScope = $sScope;
+            self::$iOrg = $iOrg;
+            self::$iProvider = $iProvider;
+            parent::SetSnapshot([], $sScope);
         }
 
         /**
@@ -76,48 +80,49 @@ namespace BR\IonosCloud\Collector {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/VdcIpv6AllocationCollector.json';
+            return dirname(__DIR__).'/json/VdcIpv6AllocationCollector.json';
         }
 
         /**
          * Keep old and new blocks independently identifiable during replacement.
          *
-         * @param array $row Allocation row containing the TeemIP block reference.
+         * @param array<array-key, mixed> $aRow Allocation row containing the TeemIP block reference.
          * @return string VDC UUID and block ID joined by a slash.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return $this->uuid . '/' . $row['ipobject_id'];
+            return $this->sUuid.'/'.$aRow['ipobject_id'];
         }
 
         /**
          * Prepare observed VDCs, or refresh existing scoped definitions during configuration only.
          *
-         * @param array<string,mixed> $aPlaceholders Base source template substitutions, including the full-load interval.
+         * @param array<string,mixed> $aPlaceholders Base source template substitutions, including the full-load
+         *     interval.
          * @return bool True after all candidate sources have been considered. Per-VDC failures are recorded separately.
          */
-        protected function configureDataSource($aPlaceholders): bool
+        protected function ConfigureDataSource($aPlaceholders): bool
         {
-            $prefix = self::$scope . ' - VDC ';
+            $prefix = self::$sScope.' - VDC ';
             $parents = Utils::ReadBooleanParameter('configure_only', false)
-                ? SourceDefinitions::parentIds($prefix)
-                : array_keys(self::$allocations);
+                ? SourceDefinitions::ParentIds($prefix)
+                : array_keys(self::$aAllocations);
             foreach ($parents as $uuid) {
                 try {
                     $source = new static();
-                    $source->uuid = $uuid;
-                    $source->immediateWithdrawal = (int) $aPlaceholders['$full_load_interval$'] === 0;
-                    parent::setSnapshot([], $prefix . $uuid);
-                    $source->initializeSource();
-                    if (!$source->configureSource($aPlaceholders)) {
+                    $source->sUuid = $uuid;
+                    $source->bImmediateWithdrawal = (int) $aPlaceholders['$full_load_interval$'] === 0;
+                    parent::SetSnapshot([], $prefix.$uuid);
+                    $source->InitializeSource();
+                    if (!$source->ConfigureSource($aPlaceholders)) {
                         throw new RuntimeException('Native source configuration failed.');
                     }
-                    if ($source->iSourceId !== null || isset(self::$allocations[$uuid])) {
-                        $this->sources[$uuid] = $source;
+                    if ($source->iSourceId !== null || isset(self::$aAllocations[$uuid])) {
+                        $this->aSources[$uuid] = $source;
                     }
                 } catch (Throwable $error) {
-                    $this->complete = false;
-                    SourceFailures::report("VDC IPv6 allocation $uuid: " . $error->getMessage());
+                    $this->bComplete = false;
+                    SourceFailures::Report("VDC IPv6 allocation $uuid: ".Diagnostics::Failure($error));
                 }
             }
             return true;
@@ -126,12 +131,12 @@ namespace BR\IonosCloud\Collector {
         /**
          * Initialize this individual source through the Base on its dedicated instance.
          *
-         * @param array<string,mixed> $placeholders Template substitutions for this VDC-specific source.
+         * @param array<string,mixed> $aPlaceholders Template substitutions for this VDC-specific source.
          * @return bool Result of configuring this individual source through the Base.
          */
-        private function configureSource(array $placeholders): bool
+        private function ConfigureSource(array $aPlaceholders): bool
         {
-            return parent::configureDataSource($placeholders);
+            return parent::ConfigureDataSource($aPlaceholders);
         }
 
         /**
@@ -140,9 +145,9 @@ namespace BR\IonosCloud\Collector {
          * @param int $iMaxChunkSize Base chunk limit. Per-VDC allocation loads contain at most one assignment.
          * @return bool True once the fresh allocation snapshot is ready for synchronization.
          */
-        protected function collectSource($iMaxChunkSize = 0): bool
+        protected function CollectSource($iMaxChunkSize = 0): bool
         {
-            $this->ready = true;
+            $this->bReady = true;
             return true;
         }
 
@@ -153,92 +158,98 @@ namespace BR\IonosCloud\Collector {
          * @return bool True when every configured VDC allocation was prepared and synchronized successfully.
          * @throws RuntimeException If synchronization starts without a fresh, configured snapshot.
          */
-        protected function synchronizeSource($iMaxChunkSize = 0): bool
+        protected function SynchronizeSource($iMaxChunkSize = 0): bool
         {
-            if (!$this->ready) {
+            if (!$this->bReady) {
                 throw new RuntimeException('VDC IPv6 synchronization requires a fresh, configured snapshot.');
             }
             $resolver = new VdcResolver();
-            foreach ($this->sources as $uuid => $source) {
+            foreach ($this->aSources as $uuid => $source) {
                 try {
-                    $cloud = NetworkLookup::cloud(self::$org, self::$provider, $uuid);
-                    $prefix = self::$allocations[$uuid];
-                    $block = $prefix === null ? null : $resolver->ipv6Block(self::$org, $prefix);
-                    $source->synchronizeAllocation($cloud, $block);
+                    $cloud = NetworkLookup::Cloud(self::$iOrg, self::$iProvider, $uuid);
+                    $prefix = self::$aAllocations[$uuid];
+                    $block = $prefix === null ? null : $resolver->Ipv6Block(self::$iOrg, $prefix);
+                    $source->SynchronizeAllocation($cloud, $block);
                 } catch (Throwable $error) {
-                    $this->complete = false;
-                    SourceFailures::report("VDC IPv6 allocation $uuid: " . $error->getMessage());
+                    $this->bComplete = false;
+                    SourceFailures::Report("VDC IPv6 allocation $uuid: ".Diagnostics::Failure($error));
                 }
             }
-            return $this->complete;
+            return $this->bComplete;
         }
 
         /**
          * Establish a reported replacement before executing the native withdrawal policy for this VDC.
          *
-         * @param int $cloud Native iTop ID of the Cloud owning the allocation.
+         * @param int $iCloud Native iTop ID of the Cloud owning the allocation.
          * @param int|null $block Native IPv6 block ID, or null to submit an empty allocation for withdrawal.
          * @return void
          * @throws RuntimeException If native collection, loading or confirmation of the expected assignment fails.
          */
-        private function synchronizeAllocation(int $cloud, ?int $block): void
+        private function SynchronizeAllocation(int $iCloud, ?int $block): void
         {
             $csv = "primary_key;cloud_id;ipobject_id\n";
             $expectedRows = 0;
             if ($block !== null) {
-                $row = ['primary_key' => $this->uuid . '/' . $block, 'cloud_id' => $cloud, 'ipobject_id' => $block];
-                $this->setPreparedRows([$row]);
-                if (!parent::collectSource()) {
-                    throw new RuntimeException("Could not establish the IPv6 allocation for VDC {$this->uuid}.");
+                $row = ['primary_key' => $this->sUuid.'/'.$block, 'cloud_id' => $iCloud, 'ipobject_id' => $block];
+                $this->SetPreparedRows([$row]);
+                if (!parent::CollectSource()) {
+                    throw new RuntimeException("Could not establish the IPv6 allocation for VDC {$this->sUuid}.");
                 }
-                $csv = file_get_contents(Utils::GetDataFilePath(get_class($this) . '-1.csv'));
+                $csv = file_get_contents(Utils::GetDataFilePath(get_class($this).'-1.csv'));
                 if ($csv === false || $csv === '') {
                     throw new RuntimeException('The native allocation CSV is missing.');
                 }
                 $expectedRows = 1;
-                $this->activateSource();
-                if ($this->immediateWithdrawal) {
-                    // With interval zero, the Base's separate execution establishes the new link without expiring old ones.
-                    if (!parent::synchronizeSource()) {
-                        throw new RuntimeException("Could not establish the IPv6 allocation for VDC {$this->uuid}.");
+                $this->ActivateSource();
+                if ($this->bImmediateWithdrawal) {
+                    // With interval zero, the Base's separate execution establishes the new link without expiring old
+                    // ones.
+                    if (!parent::SynchronizeSource()) {
+                        throw new RuntimeException("Could not establish the IPv6 allocation for VDC {$this->sUuid}.");
                     }
                 } else {
-                    // iTop expires old links before reconciling new ones. Check the replacement in a native rollback first.
-                    $this->fullLoad($csv, $expectedRows, true);
+                    // iTop expires old links before reconciling new ones. Check the replacement in a native rollback
+                    // first.
+                    $this->FullLoad($csv, $expectedRows, true);
                 }
             }
 
             // With interval zero, last_seen can match the database start time within the same second.
-            $seen = $this->fullLoad($csv, $expectedRows);
-            if ($this->immediateWithdrawal && $seen > $expectedRows) {
+            $seen = $this->FullLoad($csv, $expectedRows);
+            if ($this->bImmediateWithdrawal && $seen > $expectedRows) {
                 sleep(1);
-                $seen = $this->fullLoad($csv, $expectedRows);
+                $seen = $this->FullLoad($csv, $expectedRows);
             }
-            if ($seen < $expectedRows || ($this->immediateWithdrawal && $seen !== $expectedRows)) {
-                throw new RuntimeException("iTop did not confirm the expected IPv6 allocation count for VDC {$this->uuid}.");
+            if ($seen < $expectedRows || ($this->bImmediateWithdrawal && $seen !== $expectedRows)) {
+                throw new RuntimeException(
+                    "iTop did not confirm the expected IPv6 allocation count for VDC {$this->sUuid}."
+                );
             }
         }
 
         /**
          * Run the public combined import/exec endpoint so iTop expires unseen replicas using its own clock.
          *
-         * @param string $csv Native semicolon-separated full-load contents including the header.
-         * @param int $expectedRows Number of data rows submitted, excluding the header.
-         * @param bool $simulate Run the import and execution in simulation mode when true.
+         * @param string $sCsv Native semicolon-separated full-load contents including the header.
+         * @param int $iExpectedRows Number of data rows submitted, excluding the header.
+         * @param bool $bSimulate Run the import and execution in simulation mode when true.
          * @return int Replica count reported as touched since the last synchronization.
          * @throws RuntimeException If the native response or import and execution statistics fail validation.
          */
-        private function fullLoad(string $csv, int $expectedRows, bool $simulate = false): int
+        private function FullLoad(string $sCsv, int $iExpectedRows, bool $bSimulate = false): int
         {
-            $response = self::CallItopViaHttp('/synchro/synchro_import.php?login_mode=' . Utils::GetLoginMode(), [
-                'data_source_id' => $this->iSourceId, 'csvdata' => $csv, 'separator' => ';',
+            $response = self::CallItopViaHttp('/synchro/synchro_import.php?login_mode='.Utils::GetLoginMode(), [
+                'data_source_id' => $this->iSourceId, 'csvdata' => $sCsv, 'separator' => ';',
                 'charset' => $this->GetCharset(), 'synchronize' => '1', 'no_stop_on_import_error' => '0',
-                'output' => 'summary', 'simulate' => $simulate ? '1' : '0',
+                'output' => 'summary', 'simulate' => $bSimulate ? '1' : '0',
             ]);
-            $seen = VdcSync::fullLoadRowsSeen($response, (int) $this->iSourceId, $expectedRows);
-            if (self::ParseSynchroImportOutput(strip_tags($response), true) !== '0'
-                || $this->ParseSynchroExecOutput($response) !== 0) {
-                throw new RuntimeException("Native IPv6 allocation synchronization failed for VDC {$this->uuid}.");
+            $seen = VdcSync::FullLoadRowsSeen($response, (int) $this->iSourceId, $iExpectedRows);
+            if (
+                self::ParseSynchroImportOutput(strip_tags($response), true) !== '0'
+                || $this->ParseSynchroExecOutput($response) !== 0
+            ) {
+                throw new RuntimeException("Native IPv6 allocation synchronization failed for VDC {$this->sUuid}.");
             }
             return $seen;
         }

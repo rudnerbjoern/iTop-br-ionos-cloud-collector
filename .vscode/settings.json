@@ -10,7 +10,7 @@
         "**/*.xml",
         "**/*.xml.dist"
     ],
-    "prettier.ignorePath": ".gitignore",
+    "prettier.ignorePath": ".prettierignore",
     "files.associations": {
         "*.xml.dist": "xml"
     }

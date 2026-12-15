@@ -14,7 +14,7 @@ namespace BR\IonosCloud\Collector;
 use Closure;
 use RuntimeException;
 
-require_once __DIR__ . '/InventorySyncCollector.php';
+require_once __DIR__.'/InventorySyncCollector.php';
 
 /**
  * Parent Cloud resolution for VDC-scoped collectors.
@@ -27,28 +27,34 @@ require_once __DIR__ . '/InventorySyncCollector.php';
  */
 abstract class CloudChildCollector extends InventorySyncCollector
 {
-    /** @var array<class-string,Closure(string):int> Resolve a parent VDC UUID after the Cloud source has synchronized. */
-    private static array $resolvers = [];
+    /**
+     * @var array<class-string,Closure(string):int> Resolve a parent VDC UUID after the Cloud source has synchronized.
+      */
+    private static array $aResolvers = [];
 
     /** @var array<string,int> Resolved iTop Cloud IDs for this run. */
-    private array $clouds = [];
+    private array $aClouds = [];
 
     /** @var int Position of the parent key in the current CSV chunk. */
-    private int $cloudColumn;
+    private int $iCloudColumn;
 
     /**
      * Accept all child rows in the selected VDCs or a configuration-only context.
      *
-     * @param list<array<string,string|int|null>> $rows Source rows with the parent Cloud's IONOS UUID.
-     * @param string $sourceName Full name of the native synchronization source.
+     * @param list<array<string,string|int|null>> $aRows Source rows with the parent Cloud's IONOS UUID.
+     * @param string $sSourceName Full name of the native synchronization source.
      * @param Closure(string):int $resolveCloud Look up one VDC in the configured provider and customer.
      * @param string|null $error Coverage error that blocks native execution of this source.
      * @return void
      */
-    public static function setContext(array $rows, string $sourceName, Closure $resolveCloud, ?string $error = null): void
-    {
-        parent::setSnapshot($rows, $sourceName, $error);
-        self::$resolvers[static::class] = $resolveCloud;
+    public static function SetContext(
+        array $aRows,
+        string $sSourceName,
+        Closure $resolveCloud,
+        ?string $error = null
+    ): void {
+        parent::SetSnapshot($aRows, $sSourceName, $error);
+        self::$aResolvers[static::class] = $resolveCloud;
     }
 
     /**
@@ -64,7 +70,7 @@ abstract class CloudChildCollector extends InventorySyncCollector
     /**
      * Replace the source UUID with the scoped iTop primary key before any CSV chunk is uploaded.
      *
-     * @param array $aLineData Ordered cells in the raw Base CSV chunk.
+     * @param array<int,mixed> $aLineData Ordered cells in the raw Base CSV chunk.
      * @param int $iLineIndex Zero for the header of each chunk.
      * @return void
      * @throws \RuntimeException The CSV omits the parent column or the provider UUID cannot be resolved to a Cloud.
@@ -73,16 +79,16 @@ abstract class CloudChildCollector extends InventorySyncCollector
     {
         if ($iLineIndex === 0) {
             $column = array_search('cloud_id', $aLineData, true);
-            if ($column === false) {
+            if (!is_int($column)) {
                 throw new RuntimeException('The Cloud child import is missing its parent Cloud column.');
             }
-            $this->cloudColumn = $column;
+            $this->iCloudColumn = $column;
             return;
         }
-        $uuid = $aLineData[$this->cloudColumn] ?? null;
-        if (!self::isVdcId($uuid)) {
+        $uuid = $aLineData[$this->iCloudColumn] ?? null;
+        if (!self::IsVdcId($uuid)) {
             throw new RuntimeException('Invalid VDC UUID in the Cloud child import.');
         }
-        $aLineData[$this->cloudColumn] = $this->clouds[$uuid] ??= (self::$resolvers[static::class])($uuid);
+        $aLineData[$this->iCloudColumn] = $this->aClouds[$uuid] ??= (self::$aResolvers[static::class])($uuid);
     }
 }

@@ -10,7 +10,7 @@
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
-    require_once __DIR__ . '/InventorySyncCollector.php';
+    require_once __DIR__.'/InventorySyncCollector.php';
 
     /**
      * Publish the distinct OS classifications observed in the VM snapshot.
@@ -23,6 +23,8 @@ namespace BR\IonosCloud\Collector {
      */
     abstract class OSCatalogCollector extends InventorySyncCollector
     {
+        protected const DEFINITION = '';
+
         /**
          * Base 1.5.1 locates the source through its packaged JSON filename.
          *
@@ -30,19 +32,19 @@ namespace BR\IonosCloud\Collector {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/' . static::DEFINITION . '.json';
+            return dirname(__DIR__).'/json/'.static::DEFINITION.'.json';
         }
 
         /**
          * Supply native catalog rows with the same replica keys as the vSphere reference.
          *
-         * @param list<array<string,mixed>> $rows Validated synchronization rows for this source.
-         * @param string $sourceName Scoped native synchronization source name.
+         * @param list<array<string,mixed>> $aRows Validated synchronization rows for this source.
+         * @param string $sSourceName Scoped native synchronization source name.
          * @return void
          */
-        public static function setContext(array $rows, string $sourceName): void
+        public static function SetContext(array $aRows, string $sSourceName): void
         {
-            parent::setSnapshot($rows, $sourceName);
+            parent::SetSnapshot($aRows, $sSourceName);
         }
     }
 }
@@ -66,12 +68,12 @@ namespace {
         /**
          * The OS family name is both the replica key and the reconciliation attribute.
          *
-         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @param array<string,mixed> $aRow Source column values indexed by attribute code.
          * @return string|null Native OS family name.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return $row['name'];
+            return $aRow['name'];
         }
     }
 
@@ -91,12 +93,12 @@ namespace {
         /**
          * Use the vSphere family and version composite primary key.
          *
-         * @param array<string,mixed> $row Source column values indexed by attribute code.
-         * @return string|null Native family reference and version name joined with an underscore.
+         * @param array<string,mixed> $aRow Source column values indexed by attribute code.
+         * @return string Native family reference and version name joined with an underscore.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): string
         {
-            return $row['osfamily_id'] . '_' . $row['name'];
+            return $aRow['osfamily_id'].'_'.$aRow['name'];
         }
     }
 }

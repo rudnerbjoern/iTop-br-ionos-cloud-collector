@@ -10,8 +10,8 @@
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
-    require_once __DIR__ . '/InventorySyncCollector.php';
-    require_once __DIR__ . '/VdcResolver.php';
+    require_once __DIR__.'/InventorySyncCollector.php';
+    require_once __DIR__.'/VdcResolver.php';
 
     /**
      * Publish the customer IPv6 blocks reported by IONOS virtual datacenters.
@@ -27,39 +27,39 @@ namespace BR\IonosCloud\Collector {
         /**
          * Stage each observed block once, independently of its Cloud assignments.
          *
-         * @param array<string,?string> $allocations VDC UUIDs and their /56 prefixes or explicit withdrawals.
-         * @param string $source Full native source name for the IPv6 block inventory.
-         * @param int $org iTop ID of the organization owning the observed IPv6 blocks.
+         * @param array<string,?string> $aAllocations VDC UUIDs and their /56 prefixes or explicit withdrawals.
+         * @param string $sSource Full native source name for the IPv6 block inventory.
+         * @param int $iOrg iTop ID of the organization owning the observed IPv6 blocks.
          * @return void
          * @throws \RuntimeException If the source name is invalid or a reported prefix is not an aligned IPv6 /56.
          */
-        public static function setContext(array $allocations, string $source, int $org): void
+        public static function SetContext(array $aAllocations, string $sSource, int $iOrg): void
         {
             $rows = [];
-            foreach ($allocations as $cidr) {
+            foreach ($aAllocations as $cidr) {
                 if ($cidr === null) {
                     continue;
                 }
-                [$first, $last] = VdcResolver::ipv6Bounds($cidr);
+                [$first, $last] = VdcResolver::Ipv6Bounds($cidr);
                 // The native TeemIP import attributes reconcile on their compressed SQL representations.
-                $first = inet_ntop(inet_pton($first));
-                $last = inet_ntop(inet_pton($last));
-                $key = $org . '/' . $first . '/56';
-                $rows[$key] = ['primary_key' => $key, 'org_id' => $org, 'firstip' => $first,
-                    'lastip' => $last, 'name' => $first . '/56'];
+                $first = VdcResolver::CompressIpv6($first);
+                $last = VdcResolver::CompressIpv6($last);
+                $key = $iOrg.'/'.$first.'/56';
+                $rows[$key] = ['primary_key' => $key, 'org_id' => $iOrg, 'firstip' => $first,
+                    'lastip' => $last, 'name' => $first.'/56'];
             }
-            parent::setSnapshot(array_values($rows), $source);
+            parent::SetSnapshot(array_values($rows), $sSource);
         }
 
         /**
          * Identify this organization's /56 independently of the name of its existing TeemIP block.
          *
-         * @param array $row IPv6 block row containing the organization ID and first address.
+         * @param array<array-key, mixed> $aRow IPv6 block row containing the organization ID and first address.
          * @return string Organization, first address and prefix length that identify the observed block.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return $row['org_id'] . '/' . $row['firstip'] . '/56';
+            return $aRow['org_id'].'/'.$aRow['firstip'].'/56';
         }
 
         /**
@@ -69,7 +69,7 @@ namespace BR\IonosCloud\Collector {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/VdcIpv6BlockCollector.json';
+            return dirname(__DIR__).'/json/VdcIpv6BlockCollector.json';
         }
     }
 }

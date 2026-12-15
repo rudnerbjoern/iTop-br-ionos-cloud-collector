@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Examples;
+
+class ExampleLookup
+{
+    private array $aValues = [];
+    private int $count = 0; // expect ExtensionStandard.Naming.DeclarationNames.TypePrefix
+
+    public function Contains(string $sValue): bool
+    {
+        return in_array($sValue, $this->aValues, true);
+    }
+
+    public function find(string $sValue): void // expect ExtensionStandard.Naming.DeclarationNames.PascalCase
+    {
+        array_search($sValue, $this->aValues); // expect ExtensionStandard.Functions.StrictSearch.StrictParameterMissing
+        in_array($sValue, $this->aValues, false); // expect ExtensionStandard.Functions.StrictSearch.NonStrictComparison
+        array_keys($this->aValues, $sValue); // expect ExtensionStandard.Functions.StrictSearch.StrictParameterMissing
+        array_keys($this->aValues, $sValue, true);
+        array_keys($this->aValues);
+    }
+}
+
+function SetCount(int $count): void // expect ExtensionStandard.Naming.DeclarationNames.TypePrefix
+{
+}
+
+class FrameworkAdapter extends FrameworkBase
+{
+    #[\Override]
+    public function find(string $needle): void
+    {
+        $this->in_array($needle);
+        $this->delegate?->array_search($needle);
+    }
+}
+
+interface ExternalContract
+{
+    public function onRecord(string $record): void;
+}
+
+class DerivedAdapter extends ExampleLookup implements ExternalContract
+{
+    private int $iTotal = 0;
+    private string $title = ''; // expect ExtensionStandard.Naming.DeclarationNames.TypePrefix
+
+    public function onRecord(string $record): void
+    {
+    }
+
+    public function find(string $sValue): void
+    {
+    }
+
+    public function Normalize(string $sRecord): void
+    {
+    }
+
+    public function customAction(): void // expect ExtensionStandard.Naming.DeclarationNames.PascalCase
+    {
+    }
+
+    public function SetTitle(string $title): void // expect ExtensionStandard.Naming.DeclarationNames.TypePrefix
+    {
+    }
+}
+
+class OtherAdapter implements ExternalContract
+{
+    public function onRecord(string $record): void
+    {
+    }
+
+    public function wrongName(): void // expect ExtensionStandard.Naming.DeclarationNames.PascalCase
+    {
+    }
+}
+
+namespace Provider;
+
+interface Listener
+{
+    public function onChange(string $value): void;
+}
+
+interface Subscriber extends Listener
+{
+}
+
+class BaseHandler
+{
+    protected int $iCount = 0;
+
+    public function Handle(string $sValue): void
+    {
+    }
+}
+
+namespace Consumer;
+
+use Provider\BaseHandler as Service;
+use Provider\Subscriber as Contract;
+
+abstract class Adapter extends Service implements Contract
+{
+}
+
+class Handler extends Adapter
+{
+    public function onChange(string $value): void
+    {
+    }
+
+    public function Handle(string $value): void
+    {
+    }
+
+    public function newAction(): void // expect ExtensionStandard.Naming.DeclarationNames.PascalCase
+    {
+    }
+}
+
+class BaseHandler
+{
+}
+
+class Independent extends BaseHandler
+{
+    public function Handle(string $value): void // expect ExtensionStandard.Naming.DeclarationNames.TypePrefix
+    {
+    }
+}
+
+class Qualified extends \Provider\BaseHandler
+{
+    public function Handle(string $value): void
+    {
+    }
+}
+
+namespace Checks;
+
+use PHPUnit\Framework\TestCase as TestBase;
+
+abstract class SharedTest extends TestBase
+{
+    protected function setUp(): void
+    {
+    }
+}
+
+final class FixtureTest extends SharedTest
+{
+    private int $count; // expect ExtensionStandard.Naming.DeclarationNames.TypePrefix
+
+    public function testStableMapping(string $value): void // expect ExtensionStandard.Naming.DeclarationNames.TypePrefix
+    {
+    }
+
+    protected function tearDown(): void
+    {
+    }
+
+    private function testHelper(): void // expect ExtensionStandard.Naming.DeclarationNames.PascalCase
+    {
+    }
+
+    public function helper(): void // expect ExtensionStandard.Naming.DeclarationNames.PascalCase
+    {
+    }
+}
+
+final class Mapping
+{
+    public function testMapping(): void // expect ExtensionStandard.Naming.DeclarationNames.PascalCase
+    {
+    }
+}

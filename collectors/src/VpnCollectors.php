@@ -18,9 +18,9 @@ namespace BR\IonosCloud\Collector {
     use IgnoredRowException;
     use RuntimeException;
 
-    require_once __DIR__ . '/NetworkInventoryCollector.php';
-    require_once __DIR__ . '/VpnInventory.php';
-    require_once __DIR__ . '/VpnTargetScopes.php';
+    require_once __DIR__.'/NetworkInventoryCollector.php';
+    require_once __DIR__.'/VpnInventory.php';
+    require_once __DIR__.'/VpnTargetScopes.php';
 
     /**
      * Source configuration for VPN gateways and their network assignments.
@@ -42,45 +42,55 @@ namespace BR\IonosCloud\Collector {
         /**
          * Return the native data source name for this protocol and installation.
          *
-         * @param string $protocol Provider VPN protocol (ipsec or wireguard).
-         * @param string $scope Organization and provider scope appended to the source name.
+         * @param string $sProtocol Provider VPN protocol (ipsec or wireguard).
+         * @param string $sScope Organization and provider scope appended to the source name.
          * @return string Stable name used for target discovery and native gateway imports.
          */
-        public static function gatewaySourceName(string $protocol, string $scope): string
+        public static function GatewaySourceName(string $sProtocol, string $sScope): string
         {
-            $label = match ($protocol) {
+            $label = match ($sProtocol) {
                 'ipsec' => 'IPsec',
                 'wireguard' => 'WireGuard',
+                default => throw new \RuntimeException('Unsupported VPN protocol.'),
             };
-            return "IONOS $label gateways - $scope";
+            return "IONOS $label gateways - $sScope";
         }
 
         /**
          * Bind VPN gateways, LAN attachments and addresses to their scoped native sources.
          *
-         * @param list<array> $gateways Validated observations from the regional service lists.
-         * @param string $scope Customer and provider scope appended to source names.
-         * @param int $org iTop organization ID owning the network inventory.
-         * @param int $provider iTop organization ID of the Cloud provider.
-         * @param bool $ipam Use TeemIP references when true, or literal addresses when false.
+         * @param list<array<array-key, mixed>> $aGateways Validated observations from the regional service lists.
+         * @param string $sScope Customer and provider scope appended to source names.
+         * @param int $iOrg iTop organization ID owning the network inventory.
+         * @param int $iProvider iTop organization ID of the Cloud provider.
+         * @param bool $bIpam Use TeemIP references when true, or literal addresses when false.
          * @return void
          */
-        public static function setContext(array $gateways, string $scope, int $org, int $provider, bool $ipam): void
-        {
+        public static function SetContext(
+            array $aGateways,
+            string $sScope,
+            int $iOrg,
+            int $iProvider,
+            bool $bIpam
+        ): void {
             $rows = ['ipsec' => [], 'wireguard' => []];
             $attachments = $lanAddresses = $interfaces = [];
-            $address = $ipam ? 'ipaddress_id' : 'address';
-            $endpoint = $ipam ? 'public_endpoint_id' : 'public_endpoint';
-            foreach ($gateways as $gateway) {
+            $address = $bIpam ? 'ipaddress_id' : 'address';
+            $endpoint = $bIpam ? 'public_endpoint_id' : 'public_endpoint';
+            foreach ($aGateways as $gateway) {
                 $key = $gateway['key'];
                 $cloud = $gateway['cloud'];
                 $rows[$gateway['protocol']][] = $gateway['fields'] + [
-                    'primary_key' => $key, 'cloud_id' => $cloud, 'org_id' => $org,
+                    'primary_key' => $key, 'cloud_id' => $cloud, 'org_id' => $iOrg,
                     'provider_resource_id' => $gateway['id'],
                     $endpoint => $gateway['endpoint'],
                 ];
                 foreach ($gateway['attachments'] as $lan => $hosts) {
-                    $attachments[] = ['primary_key' => "$key/$lan", 'vpn_gateway_id' => $key, 'cloud_lan_id' => (string) $lan];
+                    $attachments[] = [
+                        'primary_key' => "$key/$lan",
+                        'vpn_gateway_id' => $key,
+                        'cloud_lan_id' => (string) $lan
+                    ];
                     foreach ($hosts as $ip) {
                         $lanAddresses[] = ['primary_key' => "$key/$lan/$ip", 'attachment_id' => "$key/$lan",
                             $address => $ip];
@@ -91,11 +101,41 @@ namespace BR\IonosCloud\Collector {
                         $address => $ip];
                 }
             }
-            BRIonosVpnIpsecGatewayCollector::configure($rows['ipsec'], self::gatewaySourceName('ipsec', $scope), $org, $provider, $ipam);
-            BRIonosVpnWireGuardGatewayCollector::configure($rows['wireguard'], self::gatewaySourceName('wireguard', $scope), $org, $provider, $ipam);
-            BRIonosVpnLanCollector::configure($attachments, "IONOS VPN LAN attachments - $scope", $org, $provider, $ipam);
-            BRIonosVpnLanAddressCollector::configure($lanAddresses, "IONOS VPN LAN addresses - $scope", $org, $provider, $ipam);
-            BRIonosVpnInterfaceAddressCollector::configure($interfaces, "IONOS VPN interface addresses - $scope", $org, $provider, $ipam);
+            BRIonosVpnIpsecGatewayCollector::Configure(
+                $rows['ipsec'],
+                self::GatewaySourceName('ipsec', $sScope),
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            BRIonosVpnWireGuardGatewayCollector::Configure(
+                $rows['wireguard'],
+                self::GatewaySourceName('wireguard', $sScope),
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            BRIonosVpnLanCollector::Configure(
+                $attachments,
+                "IONOS VPN LAN attachments - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            BRIonosVpnLanAddressCollector::Configure(
+                $lanAddresses,
+                "IONOS VPN LAN addresses - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            BRIonosVpnInterfaceAddressCollector::Configure(
+                $interfaces,
+                "IONOS VPN interface addresses - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
         }
     }
 
@@ -112,7 +152,7 @@ namespace BR\IonosCloud\Collector {
     {
         protected const GATEWAY_CLASS = 'CloudVpnGateway';
         protected const PROTOCOL = null;
-        private int $keyColumn;
+        private int $iKeyColumn;
 
         /**
          * The optional TeemIP bridge also replaces the public endpoint on the root CI.
@@ -121,8 +161,8 @@ namespace BR\IonosCloud\Collector {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            if (static::PARENT === 'cloud_id' && self::$ipam) {
-                return dirname(__DIR__) . '/json/' . static::DEFINITION . 'TeemIp.json';
+            if (static::PARENT === 'cloud_id' && self::$bIpam) {
+                return dirname(__DIR__).'/json/'.static::DEFINITION.'TeemIp.json';
             }
             return parent::GetSynchroDataSourceDefinitionFile();
         }
@@ -132,24 +172,24 @@ namespace BR\IonosCloud\Collector {
          *
          * @return bool True if every contributing collection for this source has verified coverage.
          */
-        protected function canCreateSource(): bool
+        protected function CanCreateSource(): bool
         {
-            return VpnTargetScopes::complete(static::PROTOCOL);
+            return VpnTargetScopes::Complete(static::PROTOCOL);
         }
 
         /**
          * Existing sources can import verified rows independently of a rejected region.
          *
-         * @param list<array> $rows Candidate VPN rows for this source.
+         * @param list<array<array-key, mixed>> $aRows Candidate VPN rows for this source.
          * @return bool True for verified empty coverage or when at least one row comes from an accepted collection.
          */
-        protected function hasRowsToSynchronize(array $rows): bool
+        protected function HasRowsToSynchronize(array $aRows): bool
         {
-            if ($rows === []) {
-                return VpnTargetScopes::complete(static::PROTOCOL);
+            if ($aRows === []) {
+                return VpnTargetScopes::Complete(static::PROTOCOL);
             }
-            foreach ($rows as $row) {
-                if (VpnTargetScopes::acceptsRow($row['primary_key'])) {
+            foreach ($aRows as $row) {
+                if (VpnTargetScopes::AcceptsRow($row['primary_key'])) {
                     return true;
                 }
             }
@@ -159,7 +199,7 @@ namespace BR\IonosCloud\Collector {
         /**
          * Skip a rejected scope before attempting any parent or host lookups for the row.
          *
-         * @param array $aLineData CSV header or data cells for the Base to preprocess in place.
+         * @param array<array-key, mixed> $aLineData CSV header or data cells for the Base to preprocess in place.
          * @param int $iLineIndex Zero for the header, otherwise the data row index.
          * @return void
          * @throws IgnoredRowException If the row belongs to a rejected VPN collection.
@@ -168,10 +208,10 @@ namespace BR\IonosCloud\Collector {
         protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
         {
             if ($iLineIndex === 0) {
-                $this->keyColumn = array_flip($aLineData)['primary_key'];
+                $this->iKeyColumn = array_flip($aLineData)['primary_key'];
             } else {
-                $key = $aLineData[$this->keyColumn];
-                if (!VpnTargetScopes::acceptsRow($key)) {
+                $key = $aLineData[$this->iKeyColumn];
+                if (!VpnTargetScopes::AcceptsRow($key)) {
                     throw new IgnoredRowException("Skipping VPN row $key from a rejected collection.");
                 }
             }
@@ -181,36 +221,37 @@ namespace BR\IonosCloud\Collector {
         /**
          * Resolve each assignment's gateway, LAN and TeemIP address within its hosting VDC.
          *
-         * @param array $row Source row whose parent and host references are resolved in place.
-         * @param int $cloud Native iTop Cloud ID for the gateway.
-         * @param list<string> $path Provider identity components of the parent path, starting with the VDC UUID.
+         * @param array<array-key, mixed> $aRow Source row whose parent and host references are resolved in place.
+         * @param int $iCloud Native iTop Cloud ID for the gateway.
+         * @param non-empty-list<string> $aPath Provider identity components of the parent path, starting with the VDC
+         *     UUID.
          * @return void
          * @throws \RuntimeException If a required gateway, LAN, attachment or host cannot be resolved uniquely.
          */
-        protected function resolveReferences(array &$row, int $cloud, array $path): void
+        protected function ResolveReferences(array &$aRow, int $iCloud, array $aPath): void
         {
             if (static::PARENT === 'cloud_id') {
-                $row['cloud_id'] = $cloud;
-                $this->resolveHost($row, $cloud, false, 'public_endpoint_id');
+                $aRow['cloud_id'] = $iCloud;
+                $this->ResolveHost($aRow, $iCloud, false, 'public_endpoint_id');
                 return;
             }
-            $id = $path[1];
+            $id = $aPath[1];
             $class = static::GATEWAY_CLASS;
-            $gateway = $this->ids["gateway/$cloud/$id"] ??= NetworkLookup::id(
-                "SELECT $class WHERE cloud_id = $cloud AND provider_resource_id = '$id'"
+            $gateway = $this->aIds["gateway/$iCloud/$id"] ??= NetworkLookup::Id(
+                "SELECT $class WHERE cloud_id = $iCloud AND provider_resource_id = '$id'"
             );
             if (static::PARENT === 'attachment_id') {
-                $lan = $this->lan($cloud, end($path));
-                $row['attachment_id'] = $this->ids["attachment/$gateway/$lan"] ??= NetworkLookup::id(
+                $lan = $this->Lan($iCloud, $aPath[array_key_last($aPath)]);
+                $aRow['attachment_id'] = $this->aIds["attachment/$gateway/$lan"] ??= NetworkLookup::Id(
                     "SELECT CloudVpnGatewayLan WHERE vpn_gateway_id = $gateway AND cloud_lan_id = $lan"
                 );
             } else {
-                $row['vpn_gateway_id'] = $gateway;
+                $aRow['vpn_gateway_id'] = $gateway;
                 if (static::IDENTITY === 'cloud_lan_id') {
-                    $row['cloud_lan_id'] = $this->lan($cloud, $row['cloud_lan_id']);
+                    $aRow['cloud_lan_id'] = $this->Lan($iCloud, $aRow['cloud_lan_id']);
                 }
             }
-            $this->resolveHost($row, $cloud, true);
+            $this->ResolveHost($aRow, $iCloud, true);
         }
     }
 }

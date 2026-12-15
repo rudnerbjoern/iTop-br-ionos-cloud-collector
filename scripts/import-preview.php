@@ -17,13 +17,13 @@ use RuntimeException;
 /**
  * Read literal environment assignments for the local preview. Matching outer quotes are stripped.
  *
- * @param string $file Path to a readable dotenv file.
+ * @param string $sFile Path to a readable dotenv file.
  * @return array<string,string> Values keyed by variable name. Later assignments replace earlier ones.
  */
-function readPreviewSettings(string $file): array
+function ReadPreviewSettings(string $sFile): array
 {
     $settings = [];
-    foreach (file($file, FILE_IGNORE_NEW_LINES) as $line) {
+    foreach (file($sFile, FILE_IGNORE_NEW_LINES) as $line) {
         $line = trim(str_replace("\xEF\xBB\xBF", '', $line));
         if (preg_match('/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/D', $line, $match)) {
             $value = trim($match[2]);
@@ -39,21 +39,21 @@ function readPreviewSettings(string $file): array
 /**
  * Recursively copy the checkout's runtime files into the preview installation.
  *
- * @param string $source Readable source directory.
- * @param string $destination Destination directory, created if needed.
+ * @param string $sSource Readable source directory.
+ * @param string $sDestination Destination directory, created if needed.
  * @return void
  * @throws RuntimeException If a destination directory cannot be created or a file cannot be copied.
  * @throws \UnexpectedValueException If a source directory cannot be opened.
  */
-function copyPreviewDirectory(string $source, string $destination): void
+function CopyPreviewDirectory(string $sSource, string $sDestination): void
 {
-    if (!is_dir($destination) && !mkdir($destination) && !is_dir($destination)) {
-        throw new RuntimeException("Cannot create preview directory $destination.");
+    if (!is_dir($sDestination) && !mkdir($sDestination) && !is_dir($sDestination)) {
+        throw new RuntimeException("Cannot create preview directory $sDestination.");
     }
-    foreach (new \FilesystemIterator($source) as $entry) {
-        $target = $destination . '/' . $entry->getFilename();
+    foreach (new \FilesystemIterator($sSource) as $entry) {
+        $target = $sDestination.'/'.$entry->getFilename();
         if ($entry->isDir()) {
-            copyPreviewDirectory($entry->getPathname(), $target);
+            CopyPreviewDirectory($entry->getPathname(), $target);
         } elseif (!copy($entry->getPathname(), $target)) {
             throw new RuntimeException("Cannot copy collector file to $target.");
         }
@@ -62,10 +62,10 @@ function copyPreviewDirectory(string $source, string $destination): void
 
 $root = dirname(__DIR__);
 try {
-    if ($argc !== 1 || !is_readable($root . '/.env')) {
+    if ($argc !== 1 || !is_readable($root.'/.env')) {
         throw new RuntimeException('Run without arguments and configure the repository-root .env.');
     }
-    $env = readPreviewSettings($root . '/.env');
+    $env = ReadPreviewSettings($root.'/.env');
     foreach (['PREVIEW_BASE_PATH', 'ITOP_URL', 'IONOS_TOKEN', 'IONOS_ORG_ID', 'IONOS_PROVIDER_ID'] as $key) {
         if (($env[$key] ?? '') === '') {
             throw new RuntimeException("Set $key in .env.");
@@ -76,7 +76,7 @@ try {
     }
     chdir($root);
     $base = realpath($env['PREVIEW_BASE_PATH']);
-    if ($base === false || !is_file($base . '/exec.php') || !is_file($base . '/collectors/main.php')) {
+    if ($base === false || !is_file($base.'/exec.php') || !is_file($base.'/collectors/main.php')) {
         throw new RuntimeException('Set PREVIEW_BASE_PATH to a Base installation containing the IONOS collector.');
     }
     if (!extension_loaded('curl') || !extension_loaded('openssl')) {
@@ -93,7 +93,7 @@ try {
         throw new RuntimeException('Set SYNCHRO_USER to the iTop synchronization account in .env.');
     }
 
-    require_once $base . '/core/parameters.class.inc.php';
+    require_once $base.'/core/parameters.class.inc.php';
     $parameters = new Parameters();
     foreach (['ITOP_URL', 'IONOS_ORG_ID', 'IONOS_PROVIDER_ID', 'IONOS_IP_ORG_ID', 'IONOS_CONTRACT_NUMBER'] as $key) {
         $parameters->Set(strtolower($key), $env[$key] ?? '');
@@ -111,7 +111,7 @@ try {
     $parameters->Set('syslog_log_level', -1);
     $parameters->Set('eventissue_log_level', -1);
 
-    $private = realpath($root . '/.tmp');
+    $private = realpath($root.'/.tmp');
     if ($private === false || !is_writable($private)) {
         throw new RuntimeException('The local .tmp directory must be writable.');
     }
@@ -125,27 +125,22 @@ try {
          *
          * @return void
          */
-        static function () use ($config): void { unlink($config); }
+        static function () use ($config): void {
+            unlink($config);
+        }
     );
     if (dirname($config) !== $private || file_put_contents($config, $parameters->Dump()) === false) {
         throw new RuntimeException('Cannot write the temporary parameters under .tmp.');
     }
-    copyPreviewDirectory($root . '/collectors', $base . '/collectors');
-    if (!copy($root . '/VERSION', $base . '/collectors/VERSION')) {
+    CopyPreviewDirectory($root.'/collectors', $base.'/collectors');
+    if (!copy($root.'/VERSION', $base.'/collectors/VERSION')) {
         throw new RuntimeException('Cannot copy the collector VERSION to the preview installation.');
     }
-    $argv[] = '--config_file=' . $config;
+    $argv[] = '--config_file='.$config;
     chdir($base);
-    // Base prints its merged XML at debug level. Keep preview credentials out of the console.
-    $secrets = array_filter([$env['IONOS_TOKEN'], $token, $password], 'strlen');
-    $redactions = [];
-    foreach ($secrets as $secret) {
-        $redactions[$secret] = '[redacted]';
-        $redactions[htmlspecialchars($secret, ENT_XML1 | ENT_NOQUOTES, 'UTF-8')] = '[redacted]';
-    }
-    ob_start(static fn (string $output): string => strtr($output, $redactions), 1);
-    require $base . '/exec.php';
+    require $base.'/exec.php';
 } catch (RuntimeException $error) {
-    fwrite(STDERR, $error->getMessage() . PHP_EOL);
+    $message = class_exists(Diagnostics::class, false) ? Diagnostics::Failure($error) : $error->getMessage();
+    fwrite(STDERR, $message.PHP_EOL);
     exit(1);
 }

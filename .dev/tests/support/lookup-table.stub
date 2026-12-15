@@ -1,0 +1,15 @@
+<?php
+
+// Base 1.5.1 documents the CSV cells as "hash". Lookup reads and updates an indexed PHP array.
+class LookupTable
+{
+    /**
+     * @param array<int,mixed> $aLineData
+     * @param list<string> $aLookupFields
+     * @param string $sDestField
+     * @param int $iLineIndex
+     * @param bool $bSkipIfEmpty
+     * @return bool
+     */
+    public function Lookup(&$aLineData, $aLookupFields, $sDestField, $iLineIndex, $bSkipIfEmpty = false) {}
+}

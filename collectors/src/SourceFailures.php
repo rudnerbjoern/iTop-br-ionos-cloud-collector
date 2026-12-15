@@ -15,6 +15,8 @@ use RuntimeException;
 use Throwable;
 use Utils;
 
+require_once __DIR__.'/Diagnostics.php';
+
 /**
  * Failure tracking for a dependency-ordered synchronization run.
  *
@@ -27,108 +29,109 @@ use Utils;
  */
 final class SourceFailures
 {
-    /** @var array<class-string,list<class-string>> Registered sources in their actual launch order. */
-    private static array $dependencies = [];
-    /** @var array<class-string,true> Sources that cannot safely submit this inventory. */
-    private static array $blocked = [];
+    /** @var array<string,list<string>> Registered sources in their actual launch order. */
+    private static array $aDependencies = [];
+    /** @var array<string,true> Sources that cannot safely submit this inventory. */
+    private static array $aBlocked = [];
     /** @var array<string,true> Distinct errors from failed sources and partially available inventories. */
-    private static array $errors = [];
+    private static array $aErrors = [];
 
     /**
      * Register the ordered source dependencies and clear failures from the previous run.
      *
-     * @param array<string,list<string>> $dependencies Ordered collector names mapped to their prerequisite collectors.
+     * @param array<string,list<string>> $aDependencies Ordered collector names mapped to their prerequisite collectors.
      * @return void
      */
-    public static function configure(array $dependencies): void
+    public static function Configure(array $aDependencies): void
     {
-        self::$dependencies = $dependencies;
-        self::$blocked = self::$errors = [];
+        self::$aDependencies = $aDependencies;
+        self::$aBlocked = self::$aErrors = [];
     }
 
     /**
      * Report partial coverage while allowing the source to submit its verified scopes.
      *
-     * @param string $message Diagnostic to log and include in the final run result.
+     * @param string $sMessage Diagnostic to log and include in the final run result.
      * @return void
      */
-    public static function report(string $message): void
+    public static function Report(string $sMessage): void
     {
-        if (!isset(self::$errors[$message])) {
-            self::$errors[$message] = true;
-            Utils::Log(LOG_ERR, $message);
+        $sMessage = Diagnostics::Filter($sMessage);
+        if (!isset(self::$aErrors[$sMessage])) {
+            self::$aErrors[$sMessage] = true;
+            Utils::Log(LOG_ERR, $sMessage);
         }
     }
 
     /**
      * Withhold a source and remember why its dependants must skip this run.
      *
-     * @param string $source Name of the collector to withhold.
-     * @param string $reason Diagnostic explaining why its native phase cannot proceed.
+     * @param string $sSource Name of the collector to withhold.
+     * @param string $sReason Diagnostic explaining why its native phase cannot proceed.
      * @return void
      */
-    public static function block(string $source, string $reason): void
+    public static function Block(string $sSource, string $sReason): void
     {
-        if (isset(self::$dependencies[$source])) {
-            self::$blocked[$source] = true;
-            self::report("$source: $reason");
+        if (isset(self::$aDependencies[$sSource])) {
+            self::$aBlocked[$sSource] = true;
+            self::Report("$sSource: $sReason");
         }
     }
 
     /**
      * Whether an input source was withheld during this run.
      *
-     * @param string $source Collector name in the active execution plan.
+     * @param string $sSource Collector name in the active execution plan.
      * @return bool True when a previous failure has blocked this source.
      */
-    public static function isBlocked(string $source): bool
+    public static function IsBlocked(string $sSource): bool
     {
-        return isset(self::$blocked[$source]);
+        return isset(self::$aBlocked[$sSource]);
     }
 
     /**
      * Invoke a native phase only when this source and all of its prerequisites are available.
      *
-     * @param string $source Collector name registered in the current plan.
-     * @param string $phase Native phase name used in failure diagnostics.
+     * @param string $sSource Collector name registered in the current plan.
+     * @param string $sPhase Native phase name used in failure diagnostics.
      * @param callable():mixed $operation Phase callback. A false result or thrown error blocks the source.
      * @return void
      * @throws RuntimeException If the source was never registered in the plan.
      */
-    public static function run(string $source, string $phase, callable $operation): void
+    public static function Run(string $sSource, string $sPhase, callable $operation): void
     {
-        if (!isset(self::$dependencies[$source])) {
-            throw new RuntimeException("Unregistered IONOS source: $source.");
+        if (!isset(self::$aDependencies[$sSource])) {
+            throw new RuntimeException("Unregistered IONOS source: $sSource.");
         }
-        if (isset(self::$blocked[$source])) {
+        if (isset(self::$aBlocked[$sSource])) {
             return;
         }
-        foreach (self::$dependencies[$source] as $parent) {
-            if (isset(self::$blocked[$parent])) {
-                self::block($source, "Skipping $phase because $parent failed.");
+        foreach (self::$aDependencies[$sSource] as $parent) {
+            if (isset(self::$aBlocked[$parent])) {
+                self::Block($sSource, "Skipping $sPhase because $parent failed.");
                 return;
             }
         }
         try {
             if ($operation() === false) {
-                self::block($source, "Native $phase failed.");
+                self::Block($sSource, "Native $sPhase failed.");
             }
         } catch (Throwable $error) {
-            self::block($source, "$phase: " . $error->getMessage());
+            self::Block($sSource, "$sPhase: ".Diagnostics::Failure($error));
         }
     }
 
     /**
      * Return a failing Base exit status only after every enabled independent source has had its turn.
      *
-     * @param string $source Name of the collector completing its turn.
+     * @param string $sSource Name of the collector completing its turn.
      * @return void
      * @throws RuntimeException If the last registered source has finished and the run recorded failures.
      */
-    public static function finish(string $source): void
+    public static function Finish(string $sSource): void
     {
-        if ($source === array_key_last(self::$dependencies) && self::$errors !== []) {
-            throw new RuntimeException("Incomplete IONOS run:\n" . implode("\n", array_keys(self::$errors)));
+        if ($sSource === array_key_last(self::$aDependencies) && self::$aErrors !== []) {
+            throw new RuntimeException("Incomplete IONOS run:\n".implode("\n", array_keys(self::$aErrors)));
         }
     }
 }

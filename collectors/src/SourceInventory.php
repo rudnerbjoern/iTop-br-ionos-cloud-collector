@@ -14,6 +14,8 @@ namespace BR\IonosCloud\Collector;
 use RuntimeException;
 use Throwable;
 
+require_once __DIR__.'/SourceFailures.php';
+
 /**
  * Prepare each source from the portion of the shared inventory it consumes.
  *
@@ -28,17 +30,18 @@ final class SourceInventory
     /**
      * Block the named sources if their inputs or target context cannot be prepared.
      *
-     * @param string|list<string> $sources Collector names to block if preparation fails.
-     * @param callable():mixed $prepare Callback preparing the verified source context.
-     * @return mixed Callback result on success, or null after recording a preparation failure.
+     * @param string|array<array-key,string> $sources Collector names to block if preparation fails.
+     * @template TResult
+     * @param callable():TResult $prepare Callback preparing the verified source context.
+     * @return TResult|null Callback result on success, or null after recording a preparation failure.
      */
-    public static function prepare(string|array $sources, callable $prepare): mixed
+    public static function Prepare(string|array $sources, callable $prepare): mixed
     {
         try {
             return $prepare();
         } catch (Throwable $failure) {
             foreach ((array) $sources as $source) {
-                SourceFailures::block($source, $failure->getMessage());
+                SourceFailures::Block($source, Diagnostics::Failure($failure));
             }
             return null;
         }
@@ -47,38 +50,43 @@ final class SourceInventory
     /**
      * Require exactly one complete, possibly empty result for each path in this source's scope.
      *
-     * @param array $report Shared compute inventory containing the per-path scopes.
-     * @param string $template Resource route template to verify.
-     * @param array<string,mixed> $expected Lowercase concrete collection paths keyed to their known parents.
-     * @param string $label Resource name used in failure messages.
-     * @return array<string,list<array>> Validated item lists indexed by concrete path, including confirmed empty lists.
+     * @param array<array-key, mixed> $aReport Shared compute inventory containing the per-path scopes.
+     * @param string $sTemplate Resource route template to verify.
+     * @param array<string,mixed> $aExpected Lowercase concrete collection paths keyed to their known parents.
+     * @param string $sLabel Resource name used in failure messages.
+     * @return array<string,list<array<array-key, mixed>>> Validated item lists indexed by concrete path, including
+     *     confirmed empty lists.
      * @throws RuntimeException If any required path is missing, incomplete, duplicated or inconsistent.
      */
-    public static function collections(array $report, string $template, array $expected, string $label): array
+    public static function Collections(array $aReport, string $sTemplate, array $aExpected, string $sLabel): array
     {
         $collections = [];
         $observed = false;
-        foreach ($report['scopes'] as $scope) {
-            if ($scope['product'] !== 'compute' || $scope['template'] !== $template) {
+        foreach ($aReport['scopes'] as $scope) {
+            if ($scope['product'] !== 'compute' || $scope['template'] !== $sTemplate) {
                 continue;
             }
             $observed = true;
             $path = strtolower($scope['path']);
             if (!$scope['complete']) {
-                throw new RuntimeException("Incomplete IONOS $label inventory at $path ({$scope['status']}).");
+                throw new RuntimeException("Incomplete IONOS $sLabel inventory at $path ({$scope['status']}).");
             }
             if ($scope['status'] === 'no_parents' && $scope['items'] === []) {
                 continue;
             }
-            if (!isset($expected[$path]) || !array_is_list($scope['items'])
-                || $scope['status'] !== ($scope['items'] === [] ? 'empty' : 'present')) {
-                throw new RuntimeException("Unexpected or duplicate IONOS $label inventory at $path.");
+            if (
+                !isset($aExpected[$path]) || !array_is_list($scope['items'])
+                || $scope['status'] !== ($scope['items'] === [] ? 'empty' : 'present')
+            ) {
+                throw new RuntimeException("Unexpected or duplicate IONOS $sLabel inventory at $path.");
             }
-            unset($expected[$path]);
+            unset($aExpected[$path]);
             $collections[$path] = $scope['items'];
         }
-        if (!$observed || $expected !== []) {
-            throw new RuntimeException("Missing IONOS $label inventory at " . (array_key_first($expected) ?? $template) . '.');
+        if (!$observed || $aExpected !== []) {
+            throw new RuntimeException(
+                "Missing IONOS $sLabel inventory at ".(array_key_first($aExpected) ?? $sTemplate).'.'
+            );
         }
         return $collections;
     }
@@ -86,16 +94,17 @@ final class SourceInventory
     /**
      * Select complete compute scopes and retain their provider paths for diagnostics.
      *
-     * @param array $report Shared product inventory with its scope records.
-     * @param string $templates Compute route templates for which complete coverage is required.
-     * @return array{complete:bool,scopes:list<array>} Filtered inventory containing the accepted compute scopes.
+     * @param array<array-key, mixed> $aReport Shared product inventory with its scope records.
+     * @param string $sTemplates Compute route templates for which complete coverage is required.
+     * @return array{complete:bool,scopes:list<array<array-key, mixed>>} Filtered inventory containing the accepted
+     *     compute scopes.
      * @throws RuntimeException If a requested template is missing or any selected scope is incomplete.
      */
-    public static function compute(array $report, string ...$templates): array
+    public static function Compute(array $aReport, string ...$sTemplates): array
     {
         $scopes = [];
-        foreach ($report['scopes'] as $scope) {
-            if ($scope['product'] !== 'compute' || !in_array($scope['template'], $templates, true)) {
+        foreach ($aReport['scopes'] as $scope) {
+            if ($scope['product'] !== 'compute' || !in_array($scope['template'], $sTemplates, true)) {
                 continue;
             }
             if (!$scope['complete']) {
@@ -103,7 +112,7 @@ final class SourceInventory
             }
             $scopes[] = $scope;
         }
-        foreach ($templates as $template) {
+        foreach ($sTemplates as $template) {
             if (!in_array($template, array_column($scopes, 'template'), true)) {
                 throw new RuntimeException("Missing IONOS inventory for $template.");
             }
