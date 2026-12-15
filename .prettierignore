@@ -1,0 +1,26 @@
+# JSON lock files, tool metadata and local data
+package-lock.json
+npm-shrinkwrap.json
+composer.lock
+**/.vscode/**/*.json
+**/.idea/**/*.json
+/.tmp/
+/data/**/*.json
+/.dev/provision.*/**/*.json
+
+# Read-only architecture reference
+/.dev/architecture-handbook/
+
+/.dev/collector-base/
+/.dev/runtime/
+**/params.local.xml
+build/
+dist/
+generated/
+
+# Dependencies, upstream distributions and third-party sources
+node_modules/
+vendor/
+upstream/
+third-party/
+/.dev/runtime-history/

@@ -28,15 +28,15 @@ final class NetworkLookup extends LookupTable
     /**
      * Require exactly one native parent for an incoming reference.
      *
-     * @param string $oql OQL query selecting the required network reference.
+     * @param string $sOql OQL query selecting the required network reference.
      * @return int Unique positive native object ID.
      * @throws \RuntimeException If the lookup has no unique positive ID.
      */
-    public static function id(string $oql): int
+    public static function Id(string $sOql): int
     {
-        $id = self::value($oql, 'id');
+        $id = self::Value($sOql, 'id');
         if ($id === null || $id <= 0) {
-            throw new RuntimeException("Cannot resolve a unique network reference for $oql.");
+            throw new RuntimeException("Cannot resolve a unique network reference for $sOql.");
         }
         return $id;
     }
@@ -44,16 +44,16 @@ final class NetworkLookup extends LookupTable
     /**
      * Return the selected integer attribute from at most one target using the Base lookup.
      *
-     * @param string $oql OQL query selecting the required network reference.
-     * @param string $attribute Integer attribute to read from the matching object.
+     * @param string $sOql OQL query selecting the required network reference.
+     * @param string $sAttribute Integer attribute to read from the matching object.
      * @return int|null Requested integer field, or null if the query matches no object.
      * @throws \RuntimeException If more than one object matches.
      */
-    public static function value(string $oql, string $attribute): ?int
+    public static function Value(string $sOql, string $sAttribute): ?int
     {
-        $table = new self($oql, ['id'], true, false, $attribute);
+        $table = new self($sOql, ['id'], true, false, $sAttribute);
         if (count($table->aData) > 1) {
-            throw new RuntimeException("Ambiguous network reference for $oql.");
+            throw new RuntimeException("Ambiguous network reference for $sOql.");
         }
         if ($table->aData === []) {
             return null;
@@ -64,17 +64,19 @@ final class NetworkLookup extends LookupTable
     /**
      * Find a VDC by provider resource ID inside its customer and provider scope.
      *
-     * @param int $org Native organization ID of the customer that owns the cloud resources.
-     * @param int $provider Native organization ID of the IONOS provider.
-     * @param string $uuid Provider resource UUID.
+     * @param int $iOrg Native organization ID of the customer that owns the cloud resources.
+     * @param int $iProvider Native organization ID of the IONOS provider.
+     * @param string $sUuid Provider resource UUID.
      * @return int Unique native Cloud ID.
      * @throws \RuntimeException If the VDC UUID is invalid or the native lookup has no unique match.
      */
-    public static function cloud(int $org, int $provider, string $uuid): int
+    public static function Cloud(int $iOrg, int $iProvider, string $sUuid): int
     {
-        if (!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $uuid)) {
+        if (!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD', $sUuid)) {
             throw new RuntimeException('Invalid VDC UUID in network inventory.');
         }
-        return self::id("SELECT Cloud WHERE org_id = $org AND provider_id = $provider AND provider_resource_id = '$uuid'");
+        return self::Id(
+            "SELECT Cloud WHERE org_id = $iOrg AND provider_id = $iProvider AND provider_resource_id = '$sUuid'"
+        );
     }
 }

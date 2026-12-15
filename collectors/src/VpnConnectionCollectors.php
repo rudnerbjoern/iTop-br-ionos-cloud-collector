@@ -10,8 +10,8 @@
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
-    require_once __DIR__ . '/ParentScopedCollector.php';
-    require_once __DIR__ . '/VpnCollectors.php';
+    require_once __DIR__.'/ParentScopedCollector.php';
+    require_once __DIR__.'/VpnCollectors.php';
 
     /**
      * Native synchronization of protocol-specific VPN connections under their gateways.
@@ -25,53 +25,59 @@ namespace BR\IonosCloud\Collector {
      */
     abstract class VpnConnectionCollector extends ParentScopedCollector
     {
+        protected const PROTOCOL = '';
+        protected const DEFINITION = '';
+
         /** @var array<class-string,array<string,string>> Regional parent collection by class and gateway UUID. */
-        private static array $regions = [];
+        private static array $aRegions = [];
         /** @var array<class-string,bool> Whether the gateway source existed at discovery time. */
-        private static array $existingParents = [];
+        private static array $aExistingParents = [];
 
         /**
          * Accept verified lists for a single protocol, including empty lists.
          *
-         * @param array<string,array{gateway:array,rows:list<array>}> $groups Complete groups by gateway UUID.
-         * @param string $scope Customer and provider scope appended to native source names.
+         * @param array<string,array{gateway:array<array-key, mixed>,rows:list<array<array-key, mixed>>}> $aGroups
+         *     Complete groups by gateway UUID.
+         * @param string $sScope Customer and provider scope appended to native source names.
          * @return void
          */
-        public static function setGroups(array $groups, string $scope): void
+        public static function SetGroups(array $aGroups, string $sScope): void
         {
             $rows = $regions = [];
-            foreach ($groups as $uuid => $group) {
+            foreach ($aGroups as $uuid => $group) {
                 $rows[$uuid] = $group['rows'];
                 $regions[$uuid] = $group['gateway']['scope'];
             }
-            self::$regions[static::class] = $regions;
-            self::$existingParents[static::class] = SourceDefinitions::exists(VpnSources::gatewaySourceName(static::PROTOCOL, $scope));
-            parent::bindParents($rows, $scope);
+            self::$aRegions[static::class] = $regions;
+            self::$aExistingParents[static::class] = SourceDefinitions::Exists(
+                VpnSources::GatewaySourceName(static::PROTOCOL, $sScope)
+            );
+            parent::BindParents($rows, $sScope);
         }
 
         /**
          * Verify the child belongs to this source's parent and reproduce its native replica key.
          *
-         * @param array<string,mixed> $row Validated source fields.
+         * @param array<string,mixed> $aRow Validated source fields.
          * @return string|null Gateway and child UUIDs separated by a slash, or null for an invalid identity.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            $child = VmInventory::uuid($row['provider_resource_id']);
-            return $row['vpn_gateway_id'] === $this->parentId && $child !== null
-                ? $this->parentId . '/' . $child : null;
+            $child = VmInventory::Uuid($aRow['provider_resource_id']);
+            return $aRow['vpn_gateway_id'] === $this->sParentId && $child !== null
+                ? $this->sParentId.'/'.$child : null;
         }
 
         /**
          * Withhold new rows and empty loads if the parent gateway scope failed target validation.
          *
-         * @param array $rows Complete snapshot for this gateway, possibly empty.
+         * @param array<array-key, mixed> $aRows Complete snapshot for this gateway, possibly empty.
          * @return bool Whether the parent scope is eligible after the gateway synchronization.
          */
-        protected function hasRowsToSynchronize(array $rows): bool
+        protected function HasRowsToSynchronize(array $aRows): bool
         {
-            return VpnTargetScopes::accepts(self::$regions[static::class][$this->parentId])
-                && (self::$existingParents[static::class] || VpnTargetScopes::complete(static::PROTOCOL));
+            return VpnTargetScopes::Accepts(self::$aRegions[static::class][$this->sParentId])
+                && (self::$aExistingParents[static::class] || VpnTargetScopes::Complete(static::PROTOCOL));
         }
 
         /**
@@ -81,7 +87,7 @@ namespace BR\IonosCloud\Collector {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/' . static::DEFINITION . '.json';
+            return dirname(__DIR__).'/json/'.static::DEFINITION.'.json';
         }
     }
 }

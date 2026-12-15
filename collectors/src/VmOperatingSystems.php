@@ -25,32 +25,36 @@ final class VmOperatingSystems
     /**
      * Map boot-image observations to VM attributes and deduplicated native OS family and version rows.
      *
-     * @param list<array> $servers Validated provider VM rows, with their original VDC and VM UUIDs.
-     * @param array $images Boot-image or boot-volume licence evidence indexed by VDC and VM UUID.
+     * @param list<array<array-key, mixed>> $aServers Validated provider VM rows, with their original VDC and VM UUIDs.
+     * @param array<array-key, mixed> $aImages Boot-image or boot-volume licence evidence indexed by VDC and VM UUID.
      * @param callable(string):?string $mapFamily Configured Base OS family mapping.
      * @param callable(string):?string $mapVersion Configured Base OS version mapping.
-     * @return array{servers:list<array>,families:list<array>,versions:list<array>} Enriched VM rows and the two native OS catalogs.
+     * @return array{servers:list<array<array-key, mixed>>,families:list<array<array-key,
+     *     mixed>>,versions:list<array<array-key, mixed>>} Enriched VM rows and the two native OS catalogs.
      */
-    public static function prepare(array $servers, array $images, callable $mapFamily, callable $mapVersion): array
+    public static function Prepare(array $aServers, array $aImages, callable $mapFamily, callable $mapVersion): array
     {
         $families = [];
         $versions = [];
-        foreach ($servers as $index => $server) {
-            $image = $images[$server['virtualhost_id']][$server['provider_resource_id']] ?? [];
+        foreach ($aServers as $index => $server) {
+            $image = $aImages[$server['virtualhost_id']][$server['provider_resource_id']] ?? [];
             $names = isset($image['bootVolumeLicenceType'])
                 ? [$image['bootVolumeLicenceType']]
-                : [$image['name'] ?? '', ...($image['imageAliases'] ?? [])];
-            $family = self::uniqueMapping([...$names, $image['licenceType'] ?? ''], $mapFamily,
-                ['Ubuntu' => 'Ubuntu server', 'Windows' => 'Windows server']);
-            $version = $family === null ? null : self::uniqueMapping($names, $mapVersion);
-            $servers[$index]['osfamily_id'] = $family;
-            $servers[$index]['osversion_id'] = $version;
+                : [$image['name'] ?? '', ...array_values($image['imageAliases'] ?? [])];
+            $family = self::UniqueMapping(
+                [...$names, $image['licenceType'] ?? ''],
+                $mapFamily,
+                ['Ubuntu' => 'Ubuntu server', 'Windows' => 'Windows server']
+            );
+            $version = $family === null ? null : self::UniqueMapping($names, $mapVersion);
+            $aServers[$index]['osfamily_id'] = $family;
+            $aServers[$index]['osversion_id'] = $version;
             if ($family !== null) {
                 $families[$family] = ['primary_key' => $family, 'name' => $family];
             }
             if ($version !== null) {
                 $versions[$family][$version] = [
-                    'primary_key' => $family . '_' . $version,
+                    'primary_key' => $family.'_'.$version,
                     'name' => $version,
                     'osfamily_id' => $family,
                 ];
@@ -60,21 +64,21 @@ final class VmOperatingSystems
         foreach ($versions as $familyVersions) {
             array_push($versionRows, ...array_values($familyVersions));
         }
-        return ['servers' => $servers, 'families' => array_values($families), 'versions' => $versionRows];
+        return ['servers' => $aServers, 'families' => array_values($families), 'versions' => $versionRows];
     }
 
     /**
      * Return a single classification. A general alias may accompany an explicit server image.
      *
-     * @param list<string> $values Observed boot-image names, licence types or aliases to classify.
+     * @param list<string> $aValues Observed boot-image names, licence types or aliases to classify.
      * @param callable(string):?string $map Configured mapping from a provider string to an iTop catalog name.
-     * @param array<string,string> $specificFamilies Native catalog pairs with a distinct server family.
+     * @param array<string,string> $aSpecificFamilies Native catalog pairs with a distinct server family.
      * @return string|null Single unambiguous catalog name, or null when no unique mapping remains.
      */
-    private static function uniqueMapping(array $values, callable $map, array $specificFamilies = []): ?string
+    private static function UniqueMapping(array $aValues, callable $map, array $aSpecificFamilies = []): ?string
     {
         $matches = [];
-        foreach (array_unique($values) as $value) {
+        foreach (array_unique($aValues) as $value) {
             if ($value !== '') {
                 $mapped = $map($value);
                 if ($mapped !== null && $mapped !== '') {
@@ -82,7 +86,7 @@ final class VmOperatingSystems
                 }
             }
         }
-        foreach ($specificFamilies as $general => $server) {
+        foreach ($aSpecificFamilies as $general => $server) {
             if (isset($matches[$server])) {
                 unset($matches[$general]);
             }

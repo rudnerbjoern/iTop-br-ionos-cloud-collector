@@ -12,10 +12,9 @@ declare(strict_types=1);
 namespace BR\IonosCloud\Collector {
     use Closure;
     use RuntimeException;
-    use Utils;
 
-    require_once __DIR__ . '/InventorySyncCollector.php';
-    require_once __DIR__ . '/LanIpv4Subnets.php';
+    require_once __DIR__.'/InventorySyncCollector.php';
+    require_once __DIR__.'/LanIpv4Subnets.php';
 
     /**
      * Synchronize reported IPv4 LAN subnets after their Cloud parents exist in iTop.
@@ -28,11 +27,14 @@ namespace BR\IonosCloud\Collector {
      */
     abstract class LanIpv4SubnetCollector extends InventorySyncCollector
     {
-        /** @var array<string,list<array>> Per-VDC LAN prefixes from this run. */
-        private static array $observations = [];
-        /** @var array<string,array<string,array>> Successfully submitted subnet identities per VDC and LAN. */
-        private static array $placements = [];
-        private static int $org;
+        /** @var array<string,list<array<array-key, mixed>>> Per-VDC LAN prefixes from this run. */
+        private static array $aObservations = [];
+        /**
+         * @var array<string,array<int|string,array<string,mixed>>> Successfully submitted subnet identities per VDC and
+         *     LAN.
+          */
+        private static array $aPlacements = [];
+        private static int $iOrg;
         private static Closure $resolveCloud;
         private static CheckedTargetRead $read;
         private ?int $chunkSize = null;
@@ -40,32 +42,36 @@ namespace BR\IonosCloud\Collector {
         /**
          * Accept the provider snapshot and the parent lookups for the configured address organization.
          *
-         * @param array $observations Reported LAN prefixes grouped by VDC UUID.
-         * @param string $source Full native source name for this organization and provider.
-         * @param int $ipOrg Native organization ID owning the TeemIP addresses and subnets.
+         * @param array<array-key, mixed> $aObservations Reported LAN prefixes grouped by VDC UUID.
+         * @param string $sSource Full native source name for this organization and provider.
+         * @param int $iIpOrg Native organization ID owning the TeemIP addresses and subnets.
          * @param Closure(string):int $resolveCloud Resolve a provider VDC UUID to its native Cloud ID.
          * @param CheckedTargetRead $read Validated native query reader for network objects and replica bindings.
          * @return void
          */
-        public static function setContext(array $observations, string $source, int $ipOrg, Closure $resolveCloud,
-            CheckedTargetRead $read): void
-        {
-            self::$placements = [];
-            self::$observations = $observations;
-            self::$org = $ipOrg;
+        public static function SetContext(
+            array $aObservations,
+            string $sSource,
+            int $iIpOrg,
+            Closure $resolveCloud,
+            CheckedTargetRead $read
+        ): void {
+            self::$aPlacements = [];
+            self::$aObservations = $aObservations;
+            self::$iOrg = $iIpOrg;
             self::$resolveCloud = $resolveCloud;
             self::$read = $read;
-            parent::setSnapshot([], $source);
+            parent::SetSnapshot([], $sSource);
         }
 
         /**
          * Return the IPv4 parent selection shared with the LAN link phase of this run.
          *
-         * @return array<string,array<string,array>> Accepted IPv4 subnet rows indexed by VDC and LAN.
+         * @return array<string,array<int|string,array<string,mixed>>> Accepted IPv4 subnet rows indexed by VDC and LAN.
          */
-        public static function placements(): array
+        public static function Placements(): array
         {
-            return self::$placements;
+            return self::$aPlacements;
         }
 
         /**
@@ -75,18 +81,18 @@ namespace BR\IonosCloud\Collector {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/LanIpv4SubnetCollector.json';
+            return dirname(__DIR__).'/json/LanIpv4SubnetCollector.json';
         }
 
         /**
          * Identify a network by its resolved parent and its native network address and mask.
          *
-         * @param array $row Subnet row with the parent block ID, network address and mask.
+         * @param array<array-key, mixed> $aRow Subnet row with the parent block ID, network address and mask.
          * @return string Replica key composed of the native block ID, network address and mask.
          */
-        protected function replicaKey(array $row): string
+        protected function ReplicaKey(array $aRow): string
         {
-            return $row['block_id'] . '/' . $row['ip'] . '/' . $row['mask'];
+            return $aRow['block_id'].'/'.$aRow['ip'].'/'.$aRow['mask'];
         }
 
         /**
@@ -95,7 +101,7 @@ namespace BR\IonosCloud\Collector {
          * @param int $iMaxChunkSize Maximum rows per CSV chunk. Zero requests an unbounded chunk.
          * @return bool Always true after remembering the requested chunk size.
          */
-        protected function collectSource($iMaxChunkSize = 0): bool
+        protected function CollectSource($iMaxChunkSize = 0): bool
         {
             $this->chunkSize = (int) $iMaxChunkSize;
             return true;
@@ -108,37 +114,36 @@ namespace BR\IonosCloud\Collector {
          * @return bool True after successful collection and synchronization, false if either phase fails.
          * @throws \RuntimeException No fresh inventory was collected or the native source cannot be synchronized.
          */
-        protected function synchronizeSource($iMaxChunkSize = 0): bool
+        protected function SynchronizeSource($iMaxChunkSize = 0): bool
         {
             if ($this->chunkSize === null) {
                 throw new RuntimeException('LAN IPv4 subnet synchronization requires a fresh inventory.');
             }
             $placements = [];
-            $rows = LanIpv4Subnets::rows(self::$observations, self::$org, self::$resolveCloud, self::$read,
-                /**
-                 * Log a subnet placement warning without interrupting independent LANs.
-                 *
-                 * @param string $warning Placement diagnostic to write to the Base log.
-                 * @return void
-                 */
-                static fn (string $warning) => Utils::Log(LOG_WARNING, $warning),
-                SourceFailures::report(...),
+            $rows = LanIpv4Subnets::Rows(
+                self::$aObservations,
+                self::$iOrg,
+                self::$resolveCloud,
+                self::$read,
+                Diagnostics::Warning(...),
+                SourceFailures::Report(...),
                 /**
                  * Record the subnet placement for this VDC and LAN for the later link phase.
                  *
                  * @param string $cloud Provider VDC UUID.
                  * @param string $lan Provider LAN number within the VDC.
-                 * @param array $row Verified IPv4 subnet row shared with the link source.
+                 * @param array<string,mixed> $row Verified IPv4 subnet row shared with the link source.
                  * @return void
                  */
                 static function (string $cloud, string $lan, array $row) use (&$placements): void {
                     $placements[$cloud][$lan] = $row;
-                });
-            $this->setPreparedRows($rows);
-            if (!parent::collectSource($this->chunkSize) || !parent::synchronizeSource($iMaxChunkSize)) {
+                }
+            );
+            $this->SetPreparedRows($rows);
+            if (!parent::CollectSource($this->chunkSize) || !parent::SynchronizeSource($iMaxChunkSize)) {
                 return false;
             }
-            self::$placements = $placements;
+            self::$aPlacements = $placements;
             return true;
         }
     }

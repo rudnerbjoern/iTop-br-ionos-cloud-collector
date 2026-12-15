@@ -12,9 +12,9 @@ declare(strict_types=1);
 namespace BR\IonosCloud\Collector {
     use RuntimeException;
 
-    require_once __DIR__ . '/InventorySyncCollector.php';
-    require_once __DIR__ . '/NicSync.php';
-    require_once __DIR__ . '/VdcSync.php';
+    require_once __DIR__.'/InventorySyncCollector.php';
+    require_once __DIR__.'/NicSync.php';
+    require_once __DIR__.'/VdcSync.php';
 
     /**
      * Use the Base CSV lifecycle only after this source has a complete verified snapshot.
@@ -39,13 +39,13 @@ namespace BR\IonosCloud\Collector {
          * Bind the shared NIC resolver and the scoped name used for this native source.
          *
          * @param NicSync $sync Shared VM interface placement and address resolver.
-         * @param string $sourceScope Organization and provider scope appended to the source name.
+         * @param string $sSourceScope Organization and provider scope appended to the source name.
          * @return void
          */
-        public static function setContext(NicSync $sync, string $sourceScope): void
+        public static function SetContext(NicSync $sync, string $sSourceScope): void
         {
             self::$sync = $sync;
-            parent::setSnapshot([], static::DEFINITION . ' - ' . $sourceScope);
+            parent::SetSnapshot([], static::DEFINITION.' - '.$sSourceScope);
         }
 
         /**
@@ -55,9 +55,10 @@ namespace BR\IonosCloud\Collector {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/' . match (static::KIND) {
+            return dirname(__DIR__).'/json/'.match (static::KIND) {
                 'placement' => 'NicCollector.json',
                 'link' => 'NicAddressLinkCollector.json',
+                default => throw new \RuntimeException('Invalid NIC source kind.'),
             };
         }
 
@@ -67,11 +68,11 @@ namespace BR\IonosCloud\Collector {
          * @param array<string,mixed> $placeholders Configured Base substitutions for the native source definition.
          * @return bool Whether native source configuration succeeded.
          */
-        protected function configureDataSource($placeholders): bool
+        protected function ConfigureDataSource($placeholders): bool
         {
-            $initialized = parent::configureDataSource($placeholders);
+            $initialized = parent::ConfigureDataSource($placeholders);
             if ($initialized && static::KIND === 'link') {
-                self::$sync->setLinkSourceId(static::FAMILY, (int) $this->iSourceId);
+                self::$sync->SetLinkSourceId(static::FAMILY, (int) $this->iSourceId);
             }
             return $initialized;
         }
@@ -82,7 +83,7 @@ namespace BR\IonosCloud\Collector {
          * @param int $iMaxChunkSize Maximum number of rows per Base chunk, or zero for the Base default.
          * @return bool True after recording the chunk size for deferred staging.
          */
-        protected function collectSource($iMaxChunkSize = 0): bool
+        protected function CollectSource($iMaxChunkSize = 0): bool
         {
             $this->chunkSize = (int) $iMaxChunkSize;
             return true;
@@ -95,25 +96,26 @@ namespace BR\IonosCloud\Collector {
          * @return bool Native synchronization result, or true when incomplete placement withholds the full load.
          * @throws \RuntimeException If collection did not run first or the verified rows could not be staged.
          */
-        protected function synchronizeSource($iMaxChunkSize = 0): bool
+        protected function SynchronizeSource($iMaxChunkSize = 0): bool
         {
             if ($this->chunkSize === null) {
                 throw new RuntimeException('NIC synchronization requires a fresh provider inventory.');
             }
             $rows = match (static::KIND) {
-                'placement' => self::$sync->placementRows((int) $this->iSourceId, IonosCollectionPlan::$useIpam),
-                'link' => self::$sync->linkRows(static::FAMILY),
+                'placement' => self::$sync->PlacementRows((int) $this->iSourceId, IonosCollectionPlan::$bUseIpam),
+                'link' => self::$sync->LinkRows(static::FAMILY),
+                default => throw new \RuntimeException('Invalid NIC source kind.'),
             };
             if ($rows === null) {
                 return true;
             }
-            $this->setPreparedRows($rows);
-            if (!parent::collectSource($this->chunkSize)) {
+            $this->SetPreparedRows($rows);
+            if (!parent::CollectSource($this->chunkSize)) {
                 throw new RuntimeException('Could not stage the verified NIC inventory.');
             }
-            $result = parent::synchronizeSource($iMaxChunkSize);
+            $result = parent::SynchronizeSource($iMaxChunkSize);
             if ($result && static::KIND === 'link' && $this->iSourceId !== null) {
-                self::$sync->setLinkSourceId(static::FAMILY, (int) $this->iSourceId);
+                self::$sync->SetLinkSourceId(static::FAMILY, (int) $this->iSourceId);
             }
             return $result;
         }
@@ -121,18 +123,19 @@ namespace BR\IonosCloud\Collector {
         /**
          * Build the NIC or interface-to-address replica identity from the observed provider values.
          *
-         * @param array<string,mixed> $row Source column values indexed by attribute code.
-         * @return string|null Provider NIC UUID for placement, NIC UUID plus canonical IP for a link, or null for invalid input.
+         * @param array<string,mixed> $aRow Source column values indexed by attribute code.
+         * @return string|null Provider NIC UUID for placement, NIC UUID plus canonical IP for a link, or null for
+         *     invalid input.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
             if (static::KIND === 'placement') {
-                return self::isVdcId($row['provider_resource_id']) ? $row['provider_resource_id'] : null;
+                return self::IsVdcId($aRow['provider_resource_id']) ? $aRow['provider_resource_id'] : null;
             }
             // The provider NIC identity keeps the replica stable across a MAC change.
-            $nic = explode('/', $row['primary_key'], 2)[0];
-            $host = IpFacts::parse($row['ipaddress_id']);
-            return self::isVdcId($nic) && $host !== null ? $nic . '/' . $host['address'] : null;
+            $nic = explode('/', $aRow['primary_key'], 2)[0];
+            $host = IpFacts::Parse($aRow['ipaddress_id']);
+            return self::IsVdcId($nic) && $host !== null ? $nic.'/'.$host['address'] : null;
         }
 
         /**
@@ -175,8 +178,8 @@ namespace {
         public function AttributeIsOptional($sAttCode): bool
         {
             return match ($sAttCode) {
-                'ipaddress' => IonosCollectionPlan::$useIpam,
-                'ip_list' => !IonosCollectionPlan::$useIpam,
+                'ipaddress' => IonosCollectionPlan::$bUseIpam,
+                'ip_list' => !IonosCollectionPlan::$bUseIpam,
                 default => parent::AttributeIsOptional($sAttCode),
             };
         }

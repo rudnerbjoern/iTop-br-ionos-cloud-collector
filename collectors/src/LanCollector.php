@@ -10,7 +10,7 @@
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
-    require_once __DIR__ . '/CloudChildCollector.php';
+    require_once __DIR__.'/CloudChildCollector.php';
 
     /**
      * Reconcile each LAN on its parent Cloud and VDC-local LAN ID.
@@ -26,17 +26,17 @@ namespace BR\IonosCloud\Collector {
         /**
          * Use the VDC UUID and local LAN ID together for the replica identity.
          *
-         * @param array $row Cloud LAN row with its VDC UUID and local LAN number.
+         * @param array<array-key, mixed> $aRow Cloud LAN row with its VDC UUID and local LAN number.
          * @return string|null VDC UUID and local LAN number, or null for invalid identity.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            $cloud = $row['cloud_id'];
-            $lan = $row['provider_resource_id'];
-            if (!self::isVdcId($cloud) || !is_string($lan) || $lan === '') {
+            $cloud = $aRow['cloud_id'];
+            $lan = $aRow['provider_resource_id'];
+            if (!self::IsVdcId($cloud) || !is_string($lan) || $lan === '') {
                 return null;
             }
-            return $cloud . '/' . $lan;
+            return $cloud.'/'.$lan;
         }
 
         /**
@@ -53,25 +53,28 @@ namespace BR\IonosCloud\Collector {
         /**
          * A sequence without a PCC source leaves LAN membership outside its managed attributes.
          *
-         * @param array $aPlaceHolders Configured replacements for native source definition placeholders.
+         * @param array<array-key, mixed> $aPlaceHolders Configured replacements for native source definition
+         *     placeholders.
          * @return string Source definition JSON for the active LAN synchronization attributes.
          * @throws \JsonException If the native source definition cannot be decoded or encoded.
          */
         public function GetSynchroDataSourceDefinition($aPlaceHolders = []): string
         {
             $json = parent::GetSynchroDataSourceDefinition($aPlaceHolders);
-            if (IonosCollectionPlan::GetPlan()->hasCrossConnects) {
+            if (IonosCollectionPlan::GetPlan()->bHasCrossConnects) {
                 return $json;
             }
             $definition = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
-            $definition['attribute_list'] = array_values(array_filter($definition['attribute_list'],
+            $definition['attribute_list'] = array_values(array_filter(
+                $definition['attribute_list'],
                 /**
                  * Exclude cross-connect membership from the native LAN attributes.
                  *
-                 * @param array $attr Attribute entry in the native source definition.
+                 * @param array<array-key, mixed> $attr Attribute entry in the native source definition.
                  * @return bool True for an attribute that remains managed when PCC synchronization is disabled.
                  */
-                static fn (array $attr): bool => $attr['attcode'] !== 'cross_connect_id'));
+                static fn (array $attr): bool => $attr['attcode'] !== 'cross_connect_id'
+            ));
             return json_encode($definition, JSON_THROW_ON_ERROR);
         }
 
@@ -82,7 +85,7 @@ namespace BR\IonosCloud\Collector {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/LanCollector.json';
+            return dirname(__DIR__).'/json/LanCollector.json';
         }
     }
 }

@@ -10,8 +10,8 @@
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
-    require_once __DIR__ . '/AlbRoutingInventory.php';
-    require_once __DIR__ . '/NetworkInventoryCollector.php';
+    require_once __DIR__.'/AlbRoutingInventory.php';
+    require_once __DIR__.'/NetworkInventoryCollector.php';
 
     /**
      * Native source configuration for application load balancer routing.
@@ -27,35 +27,61 @@ namespace BR\IonosCloud\Collector {
         /**
          * Configure rules and member endpoints independently of their parent CI sources.
          *
-         * @param array $rules Validated forwarding rules with their nested HTTP actions.
-         * @param array $httpRules Projected HTTP actions, including their forwarding rule and target group references.
-         * @param array $members Projected target group member rows.
-         * @param string $scope Customer and provider scope appended to the native source name.
-         * @param int $org Native organization ID owning the imported CIs.
-         * @param int $provider Native organization ID of the cloud provider.
-         * @param bool $ipam Whether to use TeemIP address references in place of literal addresses.
+         * @param list<array<string,mixed>> $aRules Validated forwarding rules with their nested HTTP actions.
+         * @param list<array<string,mixed>> $aHttpRules Projected HTTP actions, including their forwarding rule and
+         *     target group references.
+         * @param list<array<string,mixed>> $aMembers Projected target group member rows.
+         * @param string $sScope Customer and provider scope appended to the native source name.
+         * @param int $iOrg Native organization ID owning the imported CIs.
+         * @param int $iProvider Native organization ID of the cloud provider.
+         * @param bool $bIpam Whether to use TeemIP address references in place of literal addresses.
          * @return void
          */
-        public static function setContext(array $rules, array $httpRules, array $members, string $scope, int $org,
-            int $provider, bool $ipam): void
-        {
-            foreach ($rules as &$rule) {
+        public static function SetContext(
+            array $aRules,
+            array $aHttpRules,
+            array $aMembers,
+            string $sScope,
+            int $iOrg,
+            int $iProvider,
+            bool $bIpam
+        ): void {
+            foreach ($aRules as &$rule) {
                 unset($rule['httpRules']);
             }
             unset($rule);
-            foreach ($httpRules as &$action) {
+            foreach ($aHttpRules as &$action) {
                 $action['conditions_format'] = 'text';
                 $action['redirect_location_format'] = 'text';
             }
             unset($action);
-            \BRIonosAlbForwardingRuleCollector::configure($rules, "IONOS ALB forwarding rules - $scope", $org, $provider, $ipam);
-            \BRIonosAlbHttpRuleCollector::configure($httpRules, "IONOS ALB HTTP rules - $scope", $org, $provider, $ipam);
-            \BRIonosAlbTargetGroupMemberCollector::setContext($members, "IONOS ALB target group members - $scope", $org, $provider, $ipam);
+            \BRIonosAlbForwardingRuleCollector::Configure(
+                $aRules,
+                "IONOS ALB forwarding rules - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            \BRIonosAlbHttpRuleCollector::Configure(
+                $aHttpRules,
+                "IONOS ALB HTTP rules - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
+            \BRIonosAlbTargetGroupMemberCollector::SetContext(
+                $aMembers,
+                "IONOS ALB target group members - $sScope",
+                $iOrg,
+                $iProvider,
+                $bIpam
+            );
         }
     }
 }
 
 namespace {
+    use BR\IonosCloud\Collector\Diagnostics;
     use BR\IonosCloud\Collector\InventorySyncCollector;
     use BR\IonosCloud\Collector\IpFacts;
     use BR\IonosCloud\Collector\NetworkInventoryCollector;
@@ -82,27 +108,31 @@ namespace {
         /**
          * Select the reported address assignment under its own ALB in either deployment profile.
          *
-         * @param array $row Forwarding rule row whose listener and balancer references are replaced in place.
-         * @param int $cloud Native ID of the owning Cloud.
-         * @param array $path Components of the provider-scoped replica key.
+         * @param array<array-key, mixed> $aRow Forwarding rule row whose listener and balancer references are replaced
+         *     in place.
+         * @param int $iCloud Native ID of the owning Cloud.
+         * @param array<array-key, mixed> $aPath Components of the provider-scoped replica key.
          * @return void
-         * @throws \RuntimeException The listener address is invalid or its assignment cannot be resolved on the parent balancer.
+         * @throws \RuntimeException The listener address is invalid or its assignment cannot be resolved on the parent
+         *     balancer.
          */
-        protected function resolveReferences(array &$row, int $cloud, array $path): void
+        protected function ResolveReferences(array &$aRow, int $iCloud, array $aPath): void
         {
-            $owner = $this->resource('CloudApplicationLoadBalancer', $cloud, $path[1]);
-            $address = IpFacts::parse($row['listener_address_id']);
+            $owner = $this->Resource('CloudApplicationLoadBalancer', $iCloud, $aPath[1]);
+            $address = IpFacts::Parse($aRow['listener_address_id']);
             if ($address === null || $address['prefix'] !== null) {
                 throw new RuntimeException('Invalid ALB listener address.');
             }
             $ip = $address['address'];
-            $family = 'IPv' . $address['family'] . 'Address';
-            [$field, $literal] = TeemIpHostQueries::fieldAndValue($address);
-            $oql = self::$ipam
-                ? "SELECT CloudNetworkLoadBalancerListenerAddress AS a JOIN $family AS h ON a.ipaddress_id = h.id WHERE a.load_balancer_id = $owner AND h.$field = '$literal'"
+            $family = 'IPv'.$address['family'].'Address';
+            [$field, $literal] = TeemIpHostQueries::FieldAndValue($address);
+            $oql = self::$bIpam
+                ? "SELECT CloudNetworkLoadBalancerListenerAddress AS a"
+                    ." JOIN $family AS h ON a.ipaddress_id = h.id"
+                    ." WHERE a.load_balancer_id = $owner AND h.$field = '$literal'"
                 : "SELECT CloudNetworkLoadBalancerListenerAddress WHERE load_balancer_id = $owner AND address = '$ip'";
-            $row['load_balancer_id'] = $owner;
-            $row['listener_address_id'] = $this->ids["listener/$owner/$ip"] ??= NetworkLookup::id($oql);
+            $aRow['load_balancer_id'] = $owner;
+            $aRow['listener_address_id'] = $this->aIds["listener/$owner/$ip"] ??= NetworkLookup::Id($oql);
         }
     }
 
@@ -125,12 +155,12 @@ namespace {
         /**
          * Parent and case-preserved name determine identity independently of application order.
          *
-         * @param array $row HTTP action with its parent forwarding rule and case-preserved name.
+         * @param array<array-key, mixed> $aRow HTTP action with its parent forwarding rule and case-preserved name.
          * @return string Parent replica key and a digest of the case-preserved HTTP rule name.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): string
         {
-            return $row['forwarding_rule_id'] . '/' . hash('sha256', $row['name']);
+            return $aRow['forwarding_rule_id'].'/'.hash('sha256', $aRow['name']);
         }
 
         /**
@@ -147,21 +177,22 @@ namespace {
         /**
          * Resolve the composite forwarding-rule parent after the listener source has run.
          *
-         * @param array $row HTTP action row whose forwarding rule reference is replaced in place.
-         * @param int $cloud Native ID of the owning Cloud.
-         * @param array $path Components of the provider-scoped replica key.
+         * @param array<array-key, mixed> $aRow HTTP action row whose forwarding rule reference is replaced in place.
+         * @param int $iCloud Native ID of the owning Cloud.
+         * @param array<array-key, mixed> $aPath Components of the provider-scoped replica key.
          * @return void
          * @throws \RuntimeException The parent UUID is invalid or the native forwarding rule cannot be resolved.
          */
-        protected function resolveReferences(array &$row, int $cloud, array $path): void
+        protected function ResolveReferences(array &$aRow, int $iCloud, array $aPath): void
         {
-            $owner = $this->resource('CloudApplicationLoadBalancer', $cloud, $path[1]);
-            $uuid = $path[2] ?? '';
-            if (!self::isVdcId($uuid)) {
+            $owner = $this->Resource('CloudApplicationLoadBalancer', $iCloud, $aPath[1]);
+            $uuid = $aPath[2] ?? '';
+            if (!self::IsVdcId($uuid)) {
                 throw new RuntimeException('Invalid parent UUID on ALB HTTP rule.');
             }
-            $row['forwarding_rule_id'] = $this->ids["rule/$owner/$uuid"] ??= NetworkLookup::id(
-                "SELECT CloudApplicationLoadBalancerForwardingRule WHERE load_balancer_id = $owner AND provider_resource_id = '$uuid'"
+            $aRow['forwarding_rule_id'] = $this->aIds["rule/$owner/$uuid"] ??= NetworkLookup::Id(
+                "SELECT CloudApplicationLoadBalancerForwardingRule"
+                    ." WHERE load_balancer_id = $owner AND provider_resource_id = '$uuid'"
             );
         }
     }
@@ -178,14 +209,18 @@ namespace {
     final class BRIonosAlbTargetGroupMemberCollector extends InventorySyncCollector
     {
         protected const COMPLETE_FULL_LOAD = true;
-        private static bool $ipam;
-        private static int $org;
-        private static int $provider;
-        /** @var array<string,array> Member observations indexed by immutable replica key for IPAM placement. */
-        private static array $members;
+        private static bool $bIpam;
+        private static int $iOrg;
+        private static int $iProvider;
+        /**
+         * @var array<string,array<array-key, mixed>> Member observations indexed by immutable replica key for IPAM
+         *     placement.
+          */
+        private static array $aMembers;
         /** @var array<string,int> Positive address IDs verified before any native member full load. */
-        private array $hostIds = [];
-        private array $columns = [];
+        private array $aHostIds = [];
+        /** @var array<string,int> */
+        private array $aColumns = [];
 
         /**
          * Let iTop skip the maintenance field when the provider omits it.
@@ -201,24 +236,24 @@ namespace {
         /**
          * Separate native CSV attributes from the backend networks observed by the provider.
          *
-         * @param array $rows Validated rows for this synchronization source.
-         * @param string $name Full name of the native synchronization source.
-         * @param int $org Native organization ID owning the imported CIs.
-         * @param int $provider Native organization ID of the cloud provider.
-         * @param bool $ipam Whether to use TeemIP address references in place of literal addresses.
+         * @param list<array<string,mixed>> $aRows Validated rows for this synchronization source.
+         * @param string $sName Full name of the native synchronization source.
+         * @param int $iOrg Native organization ID owning the imported CIs.
+         * @param int $iProvider Native organization ID of the cloud provider.
+         * @param bool $bIpam Whether to use TeemIP address references in place of literal addresses.
          * @return void
          */
-        public static function setContext(array $rows, string $name, int $org, int $provider, bool $ipam): void
+        public static function SetContext(array $aRows, string $sName, int $iOrg, int $iProvider, bool $bIpam): void
         {
-            self::$org = $org;
-            self::$provider = $provider;
-            self::$ipam = $ipam;
-            self::$members = array_column($rows, null, 'primary_key');
-            foreach ($rows as &$row) {
+            self::$iOrg = $iOrg;
+            self::$iProvider = $iProvider;
+            self::$bIpam = $bIpam;
+            self::$aMembers = array_column($aRows, null, 'primary_key');
+            foreach ($aRows as &$row) {
                 unset($row['network'], $row['warning']);
             }
             unset($row);
-            parent::setSnapshot($rows, $name);
+            parent::SetSnapshot($aRows, $sName);
         }
 
         /**
@@ -228,32 +263,33 @@ namespace {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/AlbTargetGroupMemberCollector' . (self::$ipam ? 'TeemIp' : '') . '.json';
+            return dirname(__DIR__).'/json/AlbTargetGroupMemberCollector'.(self::$bIpam ? 'TeemIp' : '').'.json';
         }
 
         /**
          * One service endpoint per group; changes to weight or maintenance keep its identity.
          *
-         * @param array $row Member row with its group, port and installed address representation.
+         * @param array<array-key, mixed> $aRow Member row with its group, port and installed address representation.
          * @return string Target group, host and port combined into the member replica key.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): string
         {
-            return $row['target_group_id'] . '/' . $row[self::$ipam ? 'ipaddress_id' : 'address'] . '/' . $row['port'];
+            return $aRow['target_group_id'].'/'.$aRow[self::$bIpam ? 'ipaddress_id' : 'address'].'/'.$aRow['port'];
         }
 
         /**
          * Resolve all placements before importing any chunk of this source with native deletion.
          *
          * @param int $iMaxChunkSize Maximum rows per CSV chunk. Zero requests an unbounded chunk.
-         * @return bool True when unresolved member placement withholds the load, otherwise the native synchronization result.
+         * @return bool True when unresolved member placement withholds the load, otherwise the native synchronization
+         *     result.
          */
-        protected function synchronizeSource($iMaxChunkSize = 0): bool
+        protected function SynchronizeSource($iMaxChunkSize = 0): bool
         {
-            if (self::$ipam && !$this->prepareHosts()) {
+            if (self::$bIpam && !$this->PrepareHosts()) {
                 return true;
             }
-            return parent::synchronizeSource($iMaxChunkSize);
+            return parent::SynchronizeSource($iMaxChunkSize);
         }
 
         /**
@@ -261,12 +297,12 @@ namespace {
          *
          * @return bool True if every target member has a verified host placement.
          */
-        private function prepareHosts(): bool
+        private function PrepareHosts(): bool
         {
-            $this->hostIds = [];
+            $this->aHostIds = [];
             $clouds = $hosts = [];
             $complete = true;
-            foreach (self::$members as $key => $row) {
+            foreach (self::$aMembers as $key => $row) {
                 try {
                     if ($row['warning'] !== null) {
                         throw new RuntimeException($row['warning']);
@@ -275,12 +311,16 @@ namespace {
                     $ip = $row['ipaddress_id'];
                     [$vdc] = explode('/', $scope, 2);
                     $private = $vdc !== 'public';
-                    $cloud = $private ? ($clouds[$vdc] ??= NetworkLookup::cloud(self::$org, self::$provider, $vdc)) : 0;
-                    $host = $hosts["$scope/$ip"] ??= $this->resolveMemberHost($scope, $cloud, $ip, $private);
-                    $this->hostIds[$key] = $host;
+                    $cloud = $private ? ($clouds[$vdc] ??= NetworkLookup::Cloud(
+                        self::$iOrg,
+                        self::$iProvider,
+                        $vdc
+                    )) : 0;
+                    $host = $hosts["$scope/$ip"] ??= $this->ResolveMemberHost($scope, $cloud, $ip, $private);
+                    $this->aHostIds[$key] = $host;
                 } catch (RuntimeException $error) {
-                    Utils::Log(LOG_WARNING, "Preserving ALB target group assignments: group {$row['target_group_id']},"
-                        . " IP {$row['ipaddress_id']}, port {$row['port']}: " . $error->getMessage());
+                    Diagnostics::Warning("Preserving ALB target group assignments: group {$row['target_group_id']},"
+                        ." IP {$row['ipaddress_id']}, port {$row['port']}: ".$error->getMessage());
                     $complete = false;
                 }
             }
@@ -290,35 +330,38 @@ namespace {
         /**
          * Reject an address positively assigned to a different LAN in the same VDC.
          *
-         * @param string $scope Public address scope or VDC UUID and backend LAN number.
-         * @param int $cloud Native ID of the owning Cloud.
-         * @param string $ip Canonical host address from the provider inventory.
-         * @param bool $private Whether the address must be checked in its VDC and backend LAN.
+         * @param string $sScope Public address scope or VDC UUID and backend LAN number.
+         * @param int $iCloud Native ID of the owning Cloud.
+         * @param string $sIp Canonical host address from the provider inventory.
+         * @param bool $bPrivate Whether the address must be checked in its VDC and backend LAN.
          * @return int ID of the verified TeemIP address object.
          * @throws \RuntimeException The host, backend LAN or subnet placement is missing, ambiguous or inconsistent.
          */
-        private function resolveMemberHost(string $scope, int $cloud, string $ip, bool $private): int
+        private function ResolveMemberHost(string $sScope, int $iCloud, string $sIp, bool $bPrivate): int
         {
-            [$vdc] = explode('/', $scope, 2);
-            NetworkIpSources::assertServiceHostScope($vdc, $ip);
-            $host = NetworkIpSources::hostId($cloud, $ip, $private);
-            if (!$private) {
+            [$vdc] = explode('/', $sScope, 2);
+            NetworkIpSources::AssertServiceHostScope($vdc, $sIp);
+            $host = NetworkIpSources::HostId($iCloud, $sIp, $bPrivate);
+            if (!$bPrivate) {
                 return $host;
             }
-            [, $lanNumber] = explode('/', $scope, 2);
+            [, $lanNumber] = explode('/', $sScope, 2);
             if (!preg_match('/^[1-9][0-9]*$/D', $lanNumber)) {
                 throw new RuntimeException('Invalid backend LAN number.');
             }
-            $lan = NetworkLookup::id("SELECT CloudLan WHERE cloud_id = $cloud AND provider_resource_id = '$lanNumber'");
-            $family = str_contains($ip, ':') ? 'IPv6Address' : 'IPv4Address';
-            $subnet = NetworkLookup::value("SELECT $family WHERE id = $host", 'subnet_id');
+            $lan = NetworkLookup::Id(
+                "SELECT CloudLan WHERE cloud_id = $iCloud AND provider_resource_id = '$lanNumber'"
+            );
+            $family = str_contains($sIp, ':') ? 'IPv6Address' : 'IPv4Address';
+            $subnet = NetworkLookup::Value("SELECT $family WHERE id = $host", 'subnet_id');
             if ($subnet === null) {
                 throw new RuntimeException('Cannot verify the target address subnet.');
             }
             if ($subnet !== 0) {
-                $backend = "SELECT IPSubnet AS s JOIN lnkCloudLanToIPSubnet AS l ON l.ipsubnet_id = s.id WHERE l.cloudlan_id = $lan";
+                $backend = "SELECT IPSubnet AS s JOIN lnkCloudLanToIPSubnet AS l ON l.ipsubnet_id ="
+                    ." s.id WHERE l.cloudlan_id = $lan";
                 $linked = 'SELECT IPSubnet AS sn JOIN lnkCloudLanToIPSubnet AS ls ON ls.ipsubnet_id = sn.id';
-                NetworkLookup::id("SELECT IPSubnet WHERE id = $subnet AND (id IN ($backend) OR id NOT IN ($linked))");
+                NetworkLookup::Id("SELECT IPSubnet WHERE id = $subnet AND (id IN ($backend) OR id NOT IN ($linked))");
             }
             return $host;
         }
@@ -330,24 +373,25 @@ namespace {
          */
         protected function MustProcessBeforeSynchro(): bool
         {
-            return self::$ipam;
+            return self::$bIpam;
         }
 
         /**
          * Use the exact host previously verified for this backend context.
          *
-         * @param array $aLineData Ordered member CSV cells. The host column is replaced with the verified ID.
+         * @param array<array-key, mixed> $aLineData Ordered member CSV cells. The host column is replaced with the
+         *     verified ID.
          * @param int $iLineIndex Zero-based row index in this chunk. Index zero is the header.
          * @return void
          */
         protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
         {
             if ($iLineIndex === 0) {
-                $this->columns = array_flip($aLineData);
+                $this->aColumns = array_flip($aLineData);
                 return;
             }
-            $key = $aLineData[$this->columns['primary_key']];
-            $aLineData[$this->columns['ipaddress_id']] = $this->hostIds[$key];
+            $key = $aLineData[$this->aColumns['primary_key']];
+            $aLineData[$this->aColumns['ipaddress_id']] = $this->aHostIds[$key];
         }
     }
 }

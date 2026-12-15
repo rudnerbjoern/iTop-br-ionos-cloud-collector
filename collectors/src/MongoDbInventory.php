@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-require_once __DIR__ . '/DatabaseClusterInventory.php';
+require_once __DIR__.'/DatabaseClusterInventory.php';
 
 /**
  * Project regional MongoDB v2 clusters into the shared managed-service inventory.
@@ -33,21 +33,22 @@ final class MongoDbInventory extends DatabaseClusterInventory
     /**
      * Keep the initial database name, instance topology and unambiguous endpoints.
      *
-     * @param string $id Provider resource identifier from the current observation.
-     * @param array<string,mixed> $properties Observed provider resource properties.
-     * @param array<string,mixed> $metadata Observed provider resource metadata.
-     * @param int $generation API generation used to project the cluster.
-     * @return array{id:string,attributes:array,ipFacts:list<array>} Cluster ID, allowed attributes and observed instance address facts.
+     * @param string $sId Provider resource identifier from the current observation.
+     * @param array<string,mixed> $aProperties Observed provider resource properties.
+     * @param array<string,mixed> $aMetadata Observed provider resource metadata.
+     * @param int $iGeneration API generation used to project the cluster.
+     * @return array{id:string,attributes:array<array-key, mixed>,ipFacts:list<array<array-key, mixed>>} Cluster ID,
+     *     allowed attributes and observed instance address facts.
      */
-    public static function project(string $id, array $properties, array $metadata, int $generation): array
+    public static function Project(string $sId, array $aProperties, array $aMetadata, int $iGeneration): array
     {
-        $count = self::totalInstances($properties);
-        $connection = $properties['connection'] ?? null;
+        $count = self::TotalInstances($aProperties);
+        $connection = $aProperties['connection'] ?? null;
         $addresses = is_array($connection) ? ($connection['instanceAddresses'] ?? []) : [];
         $facts = [];
         if (is_array($addresses) && array_is_list($addresses)) {
             foreach ($addresses as $address) {
-                $ip = IpFacts::parse($address);
+                $ip = IpFacts::Parse($address);
                 if ($ip !== null) {
                     $facts[] = ['field' => 'connection.instanceAddresses'] + $ip;
                 }
@@ -55,26 +56,30 @@ final class MongoDbInventory extends DatabaseClusterInventory
         }
         if (is_array($connection)) {
             $hosts = array_unique(array_column($facts, 'address'));
-            $properties['connection'] = array_intersect_key($connection, array_flip(['datacenterId', 'lanId']));
-            if (is_array($addresses) && count($facts) === count($addresses) && count($hosts) === 1
-                && ($count === null || $count === 1 || count($addresses) === $count)) {
-                $properties['connection'][self::V2_ADDRESS] = reset($hosts);
+            $aProperties['connection'] = array_intersect_key($connection, array_flip(['datacenterId', 'lanId']));
+            if (
+                is_array($addresses) && count($facts) === count($addresses) && count($hosts) === 1
+                && ($count === null || $count === 1 || count($addresses) === $count)
+            ) {
+                $aProperties['connection'][self::V2_ADDRESS] = reset($hosts);
             }
         }
 
-        $properties['instances'] = is_array($properties['instances'] ?? null) ? $properties['instances'] : [];
-        $properties['instances']['count'] = $count;
+        $aProperties['instances'] = is_array($aProperties['instances'] ?? null) ? $aProperties['instances'] : [];
+        $aProperties['instances']['count'] = $count;
         // A seed list identifies several servers. Only a single DNS host can identify the service.
-        $uri = $metadata['connectionUri'] ?? null;
-        unset($metadata['dnsName']);
+        $uri = $aMetadata['connectionUri'] ?? null;
+        unset($aMetadata['dnsName']);
         if (is_string($uri) && preg_match('~^mongodb(?:\+srv)?://~i', $uri)) {
             $host = parse_url($uri, PHP_URL_HOST);
-            if (is_string($host) && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
-                && !filter_var($host, FILTER_VALIDATE_IP)) {
-                $metadata['dnsName'] = $host;
+            if (
+                is_string($host) && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+                && !filter_var($host, FILTER_VALIDATE_IP)
+            ) {
+                $aMetadata['dnsName'] = $host;
             }
         }
-        $row = parent::project($id, $properties, $metadata, $generation);
+        $row = parent::Project($sId, $aProperties, $aMetadata, $iGeneration);
         $row['ipFacts'] = $facts;
         return $row;
     }
@@ -82,25 +87,26 @@ final class MongoDbInventory extends DatabaseClusterInventory
     /**
      * Business reports a total; sharded Enterprise reports replicas per shard.
      *
-     * @param array<string,mixed> $properties Observed provider resource properties.
-     * @return int|false|null Total count, false for an invalid replica count, or null if the topology does not establish a total.
+     * @param array<string,mixed> $aProperties Observed provider resource properties.
+     * @return int|false|null Total count, false for an invalid replica count, or null if the topology does not
+     *     establish a total.
      */
-    private static function totalInstances(array $properties): int|false|null
+    private static function TotalInstances(array $aProperties): int|false|null
     {
-        $edition = $properties['edition'] ?? null;
+        $edition = $aProperties['edition'] ?? null;
         if (!in_array($edition, ['BUSINESS', 'ENTERPRISE'], true)) {
             return null;
         }
         $enterprise = $edition === 'ENTERPRISE';
-        $count = $enterprise ? ($properties['instances']['count'] ?? null) : ($properties['instanceCount'] ?? null);
+        $count = $enterprise ? ($aProperties['instances']['count'] ?? null) : ($aProperties['instanceCount'] ?? null);
         if ($count === null) {
             return null;
         }
         if (!is_int($count) || $count < 1 || $count > 9) {
             return false;
         }
-        if ($enterprise && ($properties['sharding']['enabled'] ?? false) === true) {
-            $shards = $properties['sharding']['shards'] ?? null;
+        if ($enterprise && ($aProperties['sharding']['enabled'] ?? false) === true) {
+            $shards = $aProperties['sharding']['shards'] ?? null;
             return is_int($shards) && $shards >= 2 && $shards <= 5 ? $count * $shards : null;
         }
         return $count;

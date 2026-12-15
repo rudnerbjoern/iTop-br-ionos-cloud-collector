@@ -27,13 +27,13 @@ final class InventoryError extends RuntimeException
     /**
      * Keep provider response bodies and credentials out of exception messages.
      *
-     * @param string $reason Redacted failure reason suitable for the inventory report.
-     * @param int $status HTTP response status, or zero when no HTTP response is available.
+     * @param string $sReason Redacted failure reason suitable for the inventory report.
+     * @param int $iStatus HTTP response status, or zero when no HTTP response is available.
      * @return void
      */
-    public function __construct(public readonly string $reason, public readonly int $status = 0)
+    public function __construct(public readonly string $sReason, public readonly int $iStatus = 0)
     {
-        parent::__construct($reason);
+        parent::__construct($sReason);
     }
 }
 
@@ -52,23 +52,23 @@ final class IonosApi
     /**
      * Bind the bearer credential and approved API destinations to the HTTPS client.
      *
-     * @param string $token Bearer credential for requests to the configured origins.
-     * @param list<string> $allowedBases Exact, trusted API origins including any version prefix.
-     * @param int $timeout Maximum request duration in seconds.
-     * @param string $contract Optional explicit Cloud API v6 contract number.
+     * @param string $sToken Bearer credential for requests to the configured origins.
+     * @param list<string> $aAllowedBases Exact, trusted API origins including any version prefix.
+     * @param int $iTimeout Maximum request duration in seconds.
+     * @param string $sContract Optional explicit Cloud API v6 contract number.
      * @return void
      * @throws InventoryError If token, contract or runtime configuration is invalid.
      */
     public function __construct(
-        #[\SensitiveParameter] private readonly string $token,
-        private readonly array $allowedBases,
-        private readonly int $timeout = 20,
-        private readonly string $contract = '',
+        #[\SensitiveParameter] private readonly string $sToken,
+        private readonly array $aAllowedBases,
+        private readonly int $iTimeout = 20,
+        private readonly string $sContract = '',
     ) {
-        if ($token === '' || preg_match('/[^\x21-\x7E]/', $token)) {
+        if ($sToken === '' || preg_match('/[^\x21-\x7E]/', $sToken)) {
             throw new InventoryError('invalid_token_format');
         }
-        if ($contract !== '' && !ctype_digit($contract)) {
+        if ($sContract !== '' && !ctype_digit($sContract)) {
             throw new InventoryError('invalid_contract');
         }
         if (!extension_loaded('curl')) {
@@ -79,22 +79,24 @@ final class IonosApi
     /**
      * Fetch one JSON response. Redirects are disabled so credentials stay on the specified origin.
      *
-     * @param string $base Approved IONOS API base URL.
-     * @param string $path Absolute API resource path relative to the selected base URL.
-     * @param array<string, int|string> $query Documented query parameters.
+     * @param string $sBase Approved IONOS API base URL.
+     * @param string $sPath Absolute API resource path relative to the selected base URL.
+     * @param array<string, int|string> $aQuery Documented query parameters.
      * @return array<string,mixed> Provider response. Only projected fields are persisted by Inventory.
      * @throws InventoryError On malformed JSON, TLS, HTTP, permission, or transport failures.
      */
-    public function get(string $base, string $path, array $query): array
+    public function Get(string $sBase, string $sPath, array $aQuery): array
     {
-        if (!in_array($base, $this->allowedBases, true) || !str_starts_with($base, 'https://')
-            || !str_starts_with($path, '/') || str_starts_with($path, '//') || str_contains($path, '?')) {
+        if (
+            !in_array($sBase, $this->aAllowedBases, true) || !str_starts_with($sBase, 'https://')
+            || !str_starts_with($sPath, '/') || str_starts_with($sPath, '//') || str_contains($sPath, '?')
+        ) {
             throw new InventoryError('invalid_destination');
         }
-        $url = $base . $path . ($query ? '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : '');
-        $headers = ['Accept: application/json', 'Authorization: Bearer ' . $this->token];
-        if ($this->contract !== '' && $base === 'https://api.ionos.com/cloudapi/v6') {
-            $headers[] = 'X-Contract-Number: ' . $this->contract;
+        $url = $sBase.$sPath.($aQuery ? '?'.http_build_query($aQuery, '', '&', PHP_QUERY_RFC3986) : '');
+        $headers = ['Accept: application/json', 'Authorization: Bearer '.$this->sToken];
+        if ($this->sContract !== '' && $sBase === 'https://api.ionos.com/cloudapi/v6') {
+            $headers[] = 'X-Contract-Number: '.$this->sContract;
         }
         for ($attempt = 0; $attempt < 3; ++$attempt) {
             $curl = curl_init($url);
@@ -107,8 +109,8 @@ final class IonosApi
                 CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
-                CURLOPT_CONNECTTIMEOUT => min(8, $this->timeout),
-                CURLOPT_TIMEOUT => $this->timeout,
+                CURLOPT_CONNECTTIMEOUT => min(8, $this->iTimeout),
+                CURLOPT_TIMEOUT => $this->iTimeout,
                 CURLOPT_HEADERFUNCTION =>
                     /**
                      * Read the server's Retry-After header for the next permitted retry.
@@ -148,7 +150,7 @@ final class IonosApi
             $errno = curl_errno($curl);
             curl_close($curl);
             if ($ok === false) {
-                throw new InventoryError('transport_error_' . $errno);
+                throw new InventoryError('transport_error_'.$errno);
             }
             if (in_array($status, [429, 502, 503, 504], true) && $attempt < 2 && ($retryAfter ?? 0) <= 8) {
                 sleep($retryAfter ?? (1 + $attempt));
@@ -160,7 +162,7 @@ final class IonosApi
                     429 => 'rate_limited', default => 'http_error',
                 }, $status);
             }
-            return self::decodeResponse($body, $path);
+            return self::DecodeResponse($body, $sPath);
         }
         throw new InventoryError('retry_limit');
     }
@@ -168,20 +170,22 @@ final class IonosApi
     /**
      * Decode the provider response and preserve evidence about collection shapes before projection.
      *
-     * @param string $body JSON body returned by the provider.
-     * @param string $path Resource path selecting any endpoint-specific shape checks.
+     * @param string $sBody JSON body returned by the provider.
+     * @param string $sPath Resource path selecting any endpoint-specific shape checks.
      * @return array<string,mixed> Decoded fields with invalid optional lists marked as unknown.
      * @throws InventoryError For malformed JSON or invalid required response shapes.
      */
-    public static function decodeResponse(string $body, string $path): array
+    public static function DecodeResponse(string $sBody, string $sPath): array
     {
         try {
-            $envelope = json_decode($body, false, 256, JSON_THROW_ON_ERROR);
-            if (!is_object($envelope) || (property_exists($envelope, 'items') && !is_array($envelope->items))
-                || (property_exists($envelope, 'data') && !is_array($envelope->data))) {
+            $envelope = json_decode($sBody, false, 256, JSON_THROW_ON_ERROR);
+            if (
+                !is_object($envelope) || (property_exists($envelope, 'items') && !is_array($envelope->items))
+                || (property_exists($envelope, 'data') && !is_array($envelope->data))
+            ) {
                 throw new InventoryError('invalid_response_shape');
             }
-            if (str_ends_with($path, '/networkloadbalancers')) {
+            if (str_ends_with($sPath, '/networkloadbalancers')) {
                 foreach ($envelope->items ?? [] as $item) {
                     $properties = $item->properties ?? null;
                     if (!is_object($properties)) {
@@ -195,8 +199,8 @@ final class IonosApi
                     }
                 }
             }
-            $json = json_decode($body, true, 256, JSON_THROW_ON_ERROR);
-            if (str_ends_with($path, '/servers') || str_ends_with($path, '/nics')) {
+            $json = json_decode($sBody, true, 256, JSON_THROW_ON_ERROR);
+            if (str_ends_with($sPath, '/servers') || str_ends_with($sPath, '/nics')) {
                 foreach ($envelope->items ?? [] as $index => $item) {
                     $groups = $item->entities->securitygroups ?? null;
                     if (is_object($groups) && property_exists($groups, 'items') && !is_array($groups->items)) {
@@ -205,7 +209,7 @@ final class IonosApi
                     }
                 }
             }
-            if (str_contains($path, '/networkloadbalancers/') && str_ends_with($path, '/forwardingrules')) {
+            if (str_contains($sPath, '/networkloadbalancers/') && str_ends_with($sPath, '/forwardingrules')) {
                 foreach ($envelope->items ?? [] as $index => $item) {
                     $targets = $item->properties->targets ?? null;
                     if ($targets !== null && !is_array($targets)) {
@@ -214,18 +218,20 @@ final class IonosApi
                     }
                 }
             }
-            if (str_ends_with($path, '/applicationloadbalancers')) {
+            if (str_ends_with($sPath, '/applicationloadbalancers')) {
                 foreach ($envelope->items ?? [] as $index => $item) {
                     foreach (['ips', 'lbPrivateIps'] as $field) {
-                        if (is_object($item->properties ?? null) && property_exists($item->properties, $field)
-                            && !is_array($item->properties->$field)) {
+                        if (
+                            is_object($item->properties ?? null) && property_exists($item->properties, $field)
+                            && !is_array($item->properties->$field)
+                        ) {
                             $json['items'][$index]['properties'][$field] = null;
                         }
                     }
                 }
             }
-            $albRules = str_contains($path, '/applicationloadbalancers/') && str_ends_with($path, '/forwardingrules');
-            if ($albRules || $path === '/targetgroups') {
+            $albRules = str_contains($sPath, '/applicationloadbalancers/') && str_ends_with($sPath, '/forwardingrules');
+            if ($albRules || $sPath === '/targetgroups') {
                 $field = $albRules ? 'httpRules' : 'targets';
                 foreach ($envelope->items ?? [] as $index => $item) {
                     $properties = $item->properties ?? null;
@@ -237,15 +243,20 @@ final class IonosApi
                         $json['items'][$index]['properties'][$field] = null;
                     } elseif ($albRules && is_array($list)) {
                         foreach ($list as $position => $action) {
-                            if (is_object($action) && property_exists($action, 'conditions') && !is_array($action->conditions)) {
+                            if (
+                                is_object($action) && property_exists(
+                                    $action,
+                                    'conditions'
+                                ) && !is_array($action->conditions)
+                            ) {
                                 $json['items'][$index]['properties'][$field][$position]['conditions'] = null;
                             }
                         }
                     }
                 }
             }
-            $ipBlock = $path === '/ipblocks';
-            if ($ipBlock || str_ends_with($path, '/nics')) {
+            $ipBlock = $sPath === '/ipblocks';
+            if ($ipBlock || str_ends_with($sPath, '/nics')) {
                 $listFields = $ipBlock ? ['ips', 'ipConsumers'] : ['ips', 'ipv6Ips'];
                 foreach ($envelope->items ?? [] as $index => $item) {
                     $properties = $item->properties ?? null;
@@ -253,8 +264,10 @@ final class IonosApi
                         throw new InventoryError($ipBlock ? 'invalid_ip_block_properties' : 'invalid_nic_properties');
                     }
                     foreach ($listFields as $field) {
-                        if (is_object($properties) && property_exists($properties, $field)
-                            && !is_array($properties->$field)) {
+                        if (
+                            is_object($properties) && property_exists($properties, $field)
+                            && !is_array($properties->$field)
+                        ) {
                             // An object, null or scalar must never become an explicitly empty provider list.
                             $json['items'][$index]['properties'][$field] = null;
                         }

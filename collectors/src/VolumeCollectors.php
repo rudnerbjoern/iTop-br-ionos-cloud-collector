@@ -15,8 +15,8 @@ namespace {
     use BR\IonosCloud\Collector\SourceFailures;
     use BR\IonosCloud\Collector\VmInventory;
 
-    require_once __DIR__ . '/CloudChildCollector.php';
-    require_once __DIR__ . '/VolumeInventory.php';
+    require_once __DIR__.'/CloudChildCollector.php';
+    require_once __DIR__.'/VolumeInventory.php';
 
     /**
      * Synchronize contract-level backup units independently of virtual datacenters.
@@ -34,24 +34,24 @@ namespace {
         /**
          * Bind the contract inventory or an empty configuration-only context.
          *
-         * @param list<array> $rows Verified unit rows from the shared compute snapshot.
-         * @param string $sourceName Scoped native synchronization source name.
+         * @param list<array<array-key, mixed>> $aRows Verified unit rows from the shared compute snapshot.
+         * @param string $sSourceName Scoped native synchronization source name.
          * @return void
          */
-        public static function setContext(array $rows, string $sourceName): void
+        public static function SetContext(array $aRows, string $sSourceName): void
         {
-            parent::setSnapshot($rows, $sourceName);
+            parent::SetSnapshot($aRows, $sSourceName);
         }
 
         /**
          * Identify each backup unit independently of its email address and volume assignments.
          *
-         * @param array $row Native source row containing its IONOS UUID.
+         * @param array<array-key, mixed> $aRow Native source row containing its IONOS UUID.
          * @return string|null Canonical UUID, or null for an invalid identity.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return VmInventory::uuid($row['provider_resource_id']);
+            return VmInventory::Uuid($aRow['provider_resource_id']);
         }
 
         /**
@@ -72,7 +72,7 @@ namespace {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/BackupUnitCollector.json';
+            return dirname(__DIR__).'/json/BackupUnitCollector.json';
         }
     }
 
@@ -90,17 +90,17 @@ namespace {
         protected const COMPLETE_FULL_LOAD = true;
 
         /** @var int Column holding the optional backup unit reference in this CSV chunk. */
-        private int $unitColumn;
+        private int $iUnitColumn;
 
         /**
          * Identify an individual disk independently of its attachment.
          *
-         * @param array $row Volume row containing its owning VDC UUID and disk UUID.
+         * @param array<array-key, mixed> $aRow Volume row containing its owning VDC UUID and disk UUID.
          * @return string|null Normalized disk UUID, or null for an invalid parent or disk identity.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return self::isVdcId($row['cloud_id']) ? VmInventory::uuid($row['provider_resource_id']) : null;
+            return self::IsVdcId($aRow['cloud_id']) ? VmInventory::Uuid($aRow['provider_resource_id']) : null;
         }
 
         /**
@@ -111,13 +111,17 @@ namespace {
          */
         public function AttributeIsNullified($sAttCode): bool
         {
-            return in_array($sAttCode, ['capacity_gb', 'backup_unit_id'], true) || parent::AttributeIsNullified($sAttCode);
+            return in_array(
+                $sAttCode,
+                ['capacity_gb', 'backup_unit_id'],
+                true
+            ) || parent::AttributeIsNullified($sAttCode);
         }
 
         /**
          * Withhold provisioning references if the preceding unit source failed on the target.
          *
-         * @param array $aLineData Raw CSV cells passed by the native Base.
+         * @param array<array-key, mixed> $aLineData Raw CSV cells passed by the native Base.
          * @param int $iLineIndex Zero for the header of each chunk.
          * @return void
          * @throws \RuntimeException If the parent Cloud or the expected CSV columns cannot be resolved.
@@ -127,12 +131,12 @@ namespace {
             parent::ProcessLineBeforeSynchro($aLineData, $iLineIndex);
             if ($iLineIndex === 0) {
                 $column = array_search('backup_unit_id', $aLineData, true);
-                if ($column === false) {
+                if (!is_int($column)) {
                     throw new \RuntimeException('The volume import is missing its backup unit column.');
                 }
-                $this->unitColumn = $column;
-            } elseif (SourceFailures::isBlocked(BRIonosBackupUnitCollector::class)) {
-                $aLineData[$this->unitColumn] = NULL_VALUE;
+                $this->iUnitColumn = $column;
+            } elseif (SourceFailures::IsBlocked(BRIonosBackupUnitCollector::class)) {
+                $aLineData[$this->iUnitColumn] = NULL_VALUE;
             }
         }
 
@@ -143,7 +147,7 @@ namespace {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/BlockVolumeCollector.json';
+            return dirname(__DIR__).'/json/BlockVolumeCollector.json';
         }
     }
 
@@ -163,27 +167,27 @@ namespace {
         /**
          * Bind the fully validated attachment rows or the failed coverage check.
          *
-         * @param list<array> $rows Validated volume and VM endpoint pairs.
-         * @param string $name Full native attachment source name.
+         * @param list<array<array-key, mixed>> $aRows Validated volume and VM endpoint pairs.
+         * @param string $sName Full native attachment source name.
          * @param string|null $error Reason to withhold the snapshot, or null for verified coverage.
          * @return void
          * @throws \RuntimeException If the supplied snapshot rows or source name are invalid.
          */
-        public static function setContext(array $rows, string $name, ?string $error): void
+        public static function SetContext(array $aRows, string $sName, ?string $error): void
         {
-            parent::setSnapshot($rows, $name, $error);
+            parent::SetSnapshot($aRows, $sName, $error);
         }
 
         /**
          * Both endpoint UUIDs identify an attachment replica.
          *
-         * @param array $row Attachment row with the volume and virtual machine provider IDs.
+         * @param array<array-key, mixed> $aRow Attachment row with the volume and virtual machine provider IDs.
          * @return string|null Normalized volume and server UUID pair, or null if either endpoint is invalid.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            $volume = VmInventory::uuid($row['volume_id']);
-            $server = VmInventory::uuid($row['virtualmachine_id']);
+            $volume = VmInventory::Uuid($aRow['volume_id']);
+            $server = VmInventory::Uuid($aRow['virtualmachine_id']);
             return $volume === null || $server === null ? null : "$volume/$server";
         }
 
@@ -194,7 +198,7 @@ namespace {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/VolumeAttachmentCollector.json';
+            return dirname(__DIR__).'/json/VolumeAttachmentCollector.json';
         }
     }
 }

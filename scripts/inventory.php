@@ -12,12 +12,12 @@ declare(strict_types=1);
 use BR\IonosCloud\Collector\InventoryError;
 use BR\IonosCloud\Collector\Run;
 
-require_once dirname(__DIR__) . '/collectors/src/Run.php';
+require_once dirname(__DIR__).'/collectors/src/Run.php';
 
 try {
     $root = dirname(__DIR__);
     $config = [];
-    foreach ([$root . '/collectors/params.distrib.xml', $root . '/conf/params.local.xml'] as $file) {
+    foreach ([$root.'/collectors/params.distrib.xml', $root.'/conf/params.local.xml'] as $file) {
         if (!is_file($file)) {
             continue;
         }
@@ -25,20 +25,20 @@ try {
         if ($xml === false || $xml->getName() !== 'parameters') {
             throw new InventoryError('invalid_configuration');
         }
-        foreach ($xml->children() as $key=>$value) {
+        foreach ($xml->children() as $key => $value) {
             if ($key === 'ionos_s3_credentials') {
                 $config[$key] = [];
                 foreach ($value->credential as $profile) {
                     $config[$key][] = ['owner_type' => (string) $profile->owner_type,
                         'access_key' => (string) $profile->access_key, 'secret_key' => (string) $profile->secret_key];
                 }
-            } elseif (str_starts_with($key,'ionos_')) {
+            } elseif (str_starts_with($key, 'ionos_')) {
                 $config[$key] = (string)$value;
             }
         }
     }
-    exit(Run::execute($root,$config) ? 0 : 2);
+    exit(Run::Execute($root, $config) ? 0 : 2);
 } catch (Throwable $error) {
-    fwrite(STDERR,'Inventory failed: ' . ($error instanceof InventoryError ? $error->reason : 'local_error') . "\n");
+    fwrite(STDERR, 'Inventory failed: '.($error instanceof InventoryError ? $error->sReason : 'local_error')."\n");
     exit(1);
 }

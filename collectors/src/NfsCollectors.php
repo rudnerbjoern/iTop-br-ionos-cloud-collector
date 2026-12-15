@@ -10,13 +10,11 @@
 declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector {
-    use Utils;
-
-    require_once __DIR__ . '/CloudChildCollector.php';
-    require_once __DIR__ . '/ParentScopedCollector.php';
-    require_once __DIR__ . '/NetworkIpSources.php';
-    require_once __DIR__ . '/NicSync.php';
-    require_once __DIR__ . '/VmInventory.php';
+    require_once __DIR__.'/CloudChildCollector.php';
+    require_once __DIR__.'/ParentScopedCollector.php';
+    require_once __DIR__.'/NetworkIpSources.php';
+    require_once __DIR__.'/NicSync.php';
+    require_once __DIR__.'/VmInventory.php';
 
     /**
      * Source configuration for managed file storage clusters and shares.
@@ -32,27 +30,39 @@ namespace BR\IonosCloud\Collector {
         /**
          * Bind the cluster and per-cluster share sources using the installed service address model.
          *
-         * @param array $clusters Validated NFS cluster observations.
-         * @param array<string,list<array>> $sharesByCluster Complete share lists for observed clusters only.
-         * @param string $scope Organization and provider scope appended to native source names.
-         * @param int $org Native organization ID of the customer that owns the cloud resources.
-         * @param int $provider Native organization ID of the IONOS provider.
-         * @param bool $bridge Whether the installed storage bridge uses a TeemIP service address.
-         * @param bool $ipv6 Whether the target can synchronize IPv6 address objects.
-         * @param int $ipOrg Native organization ID that owns the TeemIP addresses.
-         * @param bool $ipv4 Whether the target can synchronize IPv4 address objects.
+         * @param list<array<string,mixed>> $aClusters Validated NFS cluster observations.
+         * @param array<string,list<array<array-key, mixed>>> $aSharesByCluster Complete share lists for observed
+         *     clusters only.
+         * @param string $sScope Organization and provider scope appended to native source names.
+         * @param int $iOrg Native organization ID of the customer that owns the cloud resources.
+         * @param int $iProvider Native organization ID of the IONOS provider.
+         * @param bool $bBridge Whether the installed storage bridge uses a TeemIP service address.
+         * @param bool $bIpv6 Whether the target can synchronize IPv6 address objects.
+         * @param int $iIpOrg Native organization ID that owns the TeemIP addresses.
+         * @param bool $bIpv4 Whether the target can synchronize IPv4 address objects.
          * @return void
          */
-        public static function setContext(array $clusters, array $sharesByCluster, string $scope, int $org, int $provider,
-            bool $bridge, bool $ipv6, int $ipOrg, bool $ipv4 = true): void
-        {
-            foreach ($clusters as &$row) {
+        public static function SetContext(
+            array $aClusters,
+            array $aSharesByCluster,
+            string $sScope,
+            int $iOrg,
+            int $iProvider,
+            bool $bBridge,
+            bool $bIpv6,
+            int $iIpOrg,
+            bool $bIpv4 = true
+        ): void {
+            foreach ($aClusters as &$row) {
                 unset($row['base']);
-                $row['org_id'] = $org;
-                if ($bridge) {
+                $row['org_id'] = $iOrg;
+                if ($bBridge) {
                     $host = $row['address'];
-                    if ($host !== null && ($org !== $ipOrg || !(str_contains($host, ':') ? $ipv6 : $ipv4))) {
-                        Utils::Log(LOG_WARNING, "NFS cluster {$row['primary_key']}: its service address cannot be assigned in this IPAM configuration.");
+                    if ($host !== null && ($iOrg !== $iIpOrg || !(str_contains($host, ':') ? $bIpv6 : $bIpv4))) {
+                        Diagnostics::Warning(
+                            "NFS cluster {$row['primary_key']}: its service address cannot be assigned"
+                                ." in this IPAM configuration."
+                        );
                         $host = null;
                     }
                     $row['ipaddress_id'] = $host;
@@ -60,8 +70,10 @@ namespace BR\IonosCloud\Collector {
                 }
             }
             unset($row);
-            \BRIonosNfsClusterCollector::useBridge($bridge);
-            \BRIonosNfsClusterCollector::setContext($clusters, "IONOS NFS clusters - $scope",
+            \BRIonosNfsClusterCollector::UseBridge($bBridge);
+            \BRIonosNfsClusterCollector::SetContext(
+                $aClusters,
+                "IONOS NFS clusters - $sScope",
                 /**
                  * Resolve a storage cluster's parent VDC in the configured customer and provider.
                  *
@@ -69,13 +81,15 @@ namespace BR\IonosCloud\Collector {
                  * @return int Native Cloud ID.
                  * @throws \RuntimeException If the UUID is invalid or the lookup has no unique result.
                  */
-                static fn(string $uuid): int => NetworkLookup::cloud($org, $provider, $uuid));
-            \BRIonosNfsShareCollector::setClusters($sharesByCluster, $scope);
+                static fn(string $uuid): int => NetworkLookup::Cloud($iOrg, $iProvider, $uuid)
+            );
+            \BRIonosNfsShareCollector::SetClusters($aSharesByCluster, $sScope);
         }
     }
 }
 
 namespace {
+    use BR\IonosCloud\Collector\Diagnostics;
     use BR\IonosCloud\Collector\CloudChildCollector;
     use BR\IonosCloud\Collector\ParentScopedCollector;
     use BR\IonosCloud\Collector\NetworkIpSources;
@@ -96,30 +110,32 @@ namespace {
     final class BRIonosNfsClusterCollector extends CloudChildCollector
     {
         protected const COMPLETE_FULL_LOAD = true;
-        private static bool $bridge = false;
-        private array $columns = [];
-        private array $lans = [];
+        private static bool $bBridge = false;
+        /** @var array<string,int> */
+        private array $aColumns = [];
+        /** @var array<array-key, mixed> */
+        private array $aLans = [];
 
         /**
          * Select the optional storage bridge independently of other IPAM integrations.
          *
-         * @param bool $bridge Whether the installed storage bridge uses a TeemIP service address.
+         * @param bool $bBridge Whether the installed storage bridge uses a TeemIP service address.
          * @return void
          */
-        public static function useBridge(bool $bridge): void
+        public static function UseBridge(bool $bBridge): void
         {
-            self::$bridge = $bridge;
+            self::$bBridge = $bBridge;
         }
 
         /**
          * The provider cluster UUID identifies the native replica.
          *
-         * @param array<string,mixed> $row Source column values indexed by attribute code.
+         * @param array<string,mixed> $aRow Source column values indexed by attribute code.
          * @return string|null Canonical cluster UUID, or null when either the cluster or its VDC has an invalid ID.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return self::isVdcId($row['cloud_id']) ? VmInventory::uuid($row['provider_resource_id']) : null;
+            return self::IsVdcId($aRow['cloud_id']) ? VmInventory::Uuid($aRow['provider_resource_id']) : null;
         }
 
         /**
@@ -137,7 +153,7 @@ namespace {
         /**
          * Resolve required parents before upload. iTop reconciles a verified service address by friendly name.
          *
-         * @param list<mixed> $aLineData Ordered Base CSV header or data cells, updated in place.
+         * @param array<int,mixed> $aLineData Ordered Base CSV header or data cells, updated in place.
          * @param int $iLineIndex CSV row index. Zero identifies the header.
          * @return void
          * @throws \RuntimeException If the required Cloud or LAN cannot be resolved.
@@ -146,10 +162,10 @@ namespace {
         {
             if ($iLineIndex === 0) {
                 parent::ProcessLineBeforeSynchro($aLineData, $iLineIndex);
-                $this->columns = array_flip($aLineData);
+                $this->aColumns = array_flip($aLineData);
                 return;
             }
-            $columns = $this->columns;
+            $columns = $this->aColumns;
             $vdc = $aLineData[$columns['cloud_id']];
             parent::ProcessLineBeforeSynchro($aLineData, $iLineIndex);
             $cloud = $aLineData[$columns['cloud_id']];
@@ -158,23 +174,27 @@ namespace {
             if (!preg_match('/^[1-9][0-9]*$/D', $lan)) {
                 throw new RuntimeException('Invalid LAN identifier in the NFS cluster inventory.');
             }
-            $aLineData[$columns['cloud_lan_id']] = $this->lans["$cloud/$lan"] ??= NetworkLookup::id(
+            $aLineData[$columns['cloud_lan_id']] = $this->aLans["$cloud/$lan"] ??= NetworkLookup::Id(
                 "SELECT CloudLan WHERE cloud_id = $cloud AND org_id = $org AND provider_resource_id = '$lan'"
             );
-            if (!self::$bridge || $aLineData[$columns['ipaddress_id']] === NULL_VALUE) {
+            if (!self::$bBridge || $aLineData[$columns['ipaddress_id']] === NULL_VALUE) {
                 return;
             }
-            $host = NicSync::hostText($aLineData[$columns['ipaddress_id']]);
+            $host = NicSync::HostText($aLineData[$columns['ipaddress_id']]);
             try {
-                NetworkIpSources::assertServiceHostScope($vdc, $host);
-                [$query] = TeemIpHostQueries::forHost($org, $cloud, $host, true);
-                if (NetworkLookup::value("$query AND a.friendlyname = '$host'", 'org_id') !== $org
-                    || NetworkLookup::value("SELECT IPAddress WHERE friendlyname = '$host'", 'org_id') !== $org) {
+                NetworkIpSources::AssertServiceHostScope($vdc, $host);
+                [$query] = TeemIpHostQueries::ForHost($org, $cloud, $host, true);
+                if (
+                    NetworkLookup::Value("$query AND a.friendlyname = '$host'", 'org_id') !== $org
+                    || NetworkLookup::Value("SELECT IPAddress WHERE friendlyname = '$host'", 'org_id') !== $org
+                ) {
                     throw new RuntimeException('No unique service address.');
                 }
                 $aLineData[$columns['ipaddress_id']] = $host;
             } catch (Exception) {
-                Utils::Log(LOG_WARNING, "NFS cluster {$aLineData[$columns['primary_key']]}: cannot uniquely resolve service address $host.");
+                Diagnostics::Warning(
+                    "NFS cluster {$aLineData[$columns['primary_key']]}: cannot uniquely resolve service address $host."
+                );
                 $aLineData[$columns['ipaddress_id']] = NULL_VALUE;
             }
         }
@@ -186,7 +206,7 @@ namespace {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/NfsClusterCollector' . (self::$bridge ? 'TeemIp' : '') . '.json';
+            return dirname(__DIR__).'/json/NfsClusterCollector'.(self::$bBridge ? 'TeemIp' : '').'.json';
         }
     }
 
@@ -207,24 +227,26 @@ namespace {
         /**
          * Bind the verified lists. A present cluster with no shares is an authoritative empty snapshot.
          *
-         * @param array<string,list<array>> $groups Verified share rows grouped by provider cluster UUID.
-         * @param string $scope Organization and provider scope appended to native source names.
+         * @param array<string,list<array<array-key, mixed>>> $aGroups Verified share rows grouped by provider cluster
+         *     UUID.
+         * @param string $sScope Organization and provider scope appended to native source names.
          * @return void
          */
-        public static function setClusters(array $groups, string $scope): void
+        public static function SetClusters(array $aGroups, string $sScope): void
         {
-            parent::bindParents($groups, $scope);
+            parent::BindParents($aGroups, $sScope);
         }
 
         /**
          * Require every share to name the UUID of this particular parent source.
          *
-         * @param array<string,mixed> $row Source column values indexed by attribute code.
-         * @return string|null Canonical share UUID, or null when the UUID is invalid or the share belongs to another cluster.
+         * @param array<string,mixed> $aRow Source column values indexed by attribute code.
+         * @return string|null Canonical share UUID, or null when the UUID is invalid or the share belongs to another
+         *     cluster.
          */
-        protected function replicaKey(array $row): ?string
+        protected function ReplicaKey(array $aRow): ?string
         {
-            return $row['nas_id'] === $this->parentId ? VmInventory::uuid($row['provider_resource_id']) : null;
+            return $aRow['nas_id'] === $this->sParentId ? VmInventory::Uuid($aRow['provider_resource_id']) : null;
         }
 
         /**
@@ -245,7 +267,7 @@ namespace {
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
-            return dirname(__DIR__) . '/json/NfsShareCollector.json';
+            return dirname(__DIR__).'/json/NfsShareCollector.json';
         }
     }
 }

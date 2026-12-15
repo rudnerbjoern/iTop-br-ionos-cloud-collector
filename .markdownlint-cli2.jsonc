@@ -1,14 +1,24 @@
 {
-  "config": {
-    "default": true,
-    "MD013": false,
-    "MD036": false,
-    "MD060": {
-      "style": "aligned",
-      "aligned_delimiter": true
+    "globs": ["**/*.{md,markdown}"],
+    "ignores": [
+        "**/{.git,.tmp,node_modules,vendor,third-party,upstream}/**",
+        "**/{build,dist,generated}/**",
+        "**/.dev/{architecture-handbook,collector-base,runtime,runtime-history}/**"
+    ],
+    "config": {
+        "default": true,
+        "MD003": { "style": "atx" },
+        "MD004": { "style": "dash" },
+        "MD007": { "indent": 2 },
+        "MD013": false,
+        "MD029": { "style": "ordered" },
+        "MD033": { "allowed_elements": [] },
+        "MD040": true,
+        "MD046": { "style": "fenced" },
+        "MD048": { "style": "backtick" },
+        "MD049": { "style": "asterisk" },
+        "MD050": { "style": "asterisk" },
+        "MD051": true,
+        "MD059": true
     }
-  },
-  "globs": ["**/*.md"],
-  "gitignore": true,
-  "ignores": [".git/**", "node_modules/**", "vendor/**", ".tmp/**", "itop/**"]
 }

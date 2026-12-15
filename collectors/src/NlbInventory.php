@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-require_once __DIR__ . '/ManagedLoadBalancerInventory.php';
+require_once __DIR__.'/ManagedLoadBalancerInventory.php';
 
 /**
  * Read configured network load balancers from every observed VDC.
@@ -27,14 +27,16 @@ final class NlbInventory
     /**
      * Return the LAN roles and canonical listener and backend hosts.
      *
-     * @param array<string,mixed> $report Shared provider inventory with per-collection coverage and resources.
-     * @param list<array> $vdcs Validated VDC rows from the same provider inventory.
-     * @param list<array> $lans Validated LAN rows with their VDC and public network flag.
-     * @return list<array<string,mixed>> Validated VDC-scoped NLB observations, including each LAN role and its address evidence.
-     * @throws \RuntimeException If required VDC coverage, a balancer identity or its LAN or address assignments are invalid.
+     * @param array<string,mixed> $aReport Shared provider inventory with per-collection coverage and resources.
+     * @param list<array<array-key, mixed>> $aVdcs Validated VDC rows from the same provider inventory.
+     * @param list<array<array-key, mixed>> $aLans Validated LAN rows with their VDC and public network flag.
+     * @return list<array<string,mixed>> Validated VDC-scoped NLB observations, including each LAN role and its address
+     *     evidence.
+     * @throws \RuntimeException If required VDC coverage, a balancer identity or its LAN or address assignments are
+     *     invalid.
      */
-    public static function loadBalancers(array $report, array $vdcs, array $lans): array
+    public static function LoadBalancers(array $aReport, array $aVdcs, array $aLans): array
     {
-        return ManagedLoadBalancerInventory::loadBalancers($report, $vdcs, $lans, 'networkloadbalancers');
+        return ManagedLoadBalancerInventory::LoadBalancers($aReport, $aVdcs, $aLans, 'networkloadbalancers');
     }
 }

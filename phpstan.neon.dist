@@ -1,0 +1,18 @@
+parameters:
+    level: 8
+    phpVersion: 80300
+    paths:
+        - collectors
+        - .dev/tests/handbook/ExtensionStandard
+    excludePaths:
+        analyse:
+            - collectors/**/vendor/*
+            - collectors/**/third-party/*
+            - collectors/**/generated/*
+    scanFiles:
+        - .dev/collector-base/exec.php
+    stubFiles:
+        - .dev/tests/support/lookup-table.stub
+    scanDirectories:
+        - .dev/collector-base/core
+        - vendor/squizlabs/php_codesniffer/src

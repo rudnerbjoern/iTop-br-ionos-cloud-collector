@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-require_once __DIR__ . '/VmInventory.php';
+require_once __DIR__.'/VmInventory.php';
 
 /**
  * Boot image discovery for the VM operating system catalogs.
@@ -33,14 +33,15 @@ final class VmBootImages
     /**
      * A failed list cannot establish first use of a shared OS catalog. An unmapped image is optional data.
      *
-     * @param array $report Shared compute inventory with the server, image and volume scope results.
-     * @return array{complete:bool,noServers:bool} Whether all required inputs were available and all server lists were empty.
+     * @param array<array-key, mixed> $aReport Shared compute inventory with the server, image and volume scope results.
+     * @return array{complete:bool,noServers:bool} Whether all required inputs were available and all server lists were
+     *     empty.
      */
-    public static function catalogCoverage(array $report): array
+    public static function CatalogCoverage(array $aReport): array
     {
         $required = ['/datacenters' => [], VmInventory::TEMPLATE => [], self::VOLUMES => [], self::IMAGES => []];
         $emptyServers = true;
-        foreach ($report['scopes'] as $scope) {
+        foreach ($aReport['scopes'] as $scope) {
             $template = $scope['template'];
             if ($scope['product'] !== 'compute' || !isset($required[$template])) {
                 continue;
@@ -67,16 +68,27 @@ final class VmBootImages
     /**
      * Resolve boot-image provenance per VM, falling back to the boot-volume licence when applicable.
      *
-     * @param array<string,mixed> $report Inventory from a single compute API base.
-     * @return array<string,array<string,array{name?:string,imageAliases?:list<string>,licenceType?:string,bootVolumeLicenceType?:string}>> OS evidence by VDC and VM UUID.
+     * @param array<string,mixed> $aReport Inventory from a single compute API base.
+     * @return array<string,array<string,array{
+     *     name?:string,
+     *     imageAliases?:list<string>,
+     *     licenceType?:string,
+     *     bootVolumeLicenceType?:string
+     * }>> OS evidence by VDC and VM UUID.
      */
-    public static function byServer(array $report): array
+    public static function ByServer(array $aReport): array
     {
         $scopes = [];
         $bases = [];
-        foreach ($report['scopes'] as $scope) {
+        foreach ($aReport['scopes'] as $scope) {
             $template = $scope['template'];
-            if ($scope['product'] !== 'compute' || !in_array($template, [self::IMAGES, self::VOLUMES, VmInventory::TEMPLATE], true)) {
+            if (
+                $scope['product'] !== 'compute' || !in_array(
+                    $template,
+                    [self::IMAGES, self::VOLUMES, VmInventory::TEMPLATE],
+                    true
+                )
+            ) {
                 continue;
             }
             $bases[$scope['base'] ?? ''] = true;
@@ -86,7 +98,7 @@ final class VmBootImages
             return [];
         }
 
-        $images = self::items($scopes[self::IMAGES][self::IMAGES] ?? []);
+        $images = self::Items($scopes[self::IMAGES][self::IMAGES] ?? []);
         if ($images === null) {
             return [];
         }
@@ -95,24 +107,30 @@ final class VmBootImages
             if (!preg_match('~^/datacenters/([^/]+)/servers$~D', $path, $parts)) {
                 continue;
             }
-            $vdc = VmInventory::uuid($parts[1]);
+            $vdc = VmInventory::Uuid($parts[1]);
             if ($vdc === null) {
                 continue;
             }
-            $volumes = self::items($scopes[self::VOLUMES][dirname($path) . '/volumes'] ?? []);
-            foreach (self::items($serverScopes) ?? [] as $server => $attributes) {
-                $volumeId = VmInventory::uuid($attributes['bootVolumeId'] ?? null);
+            $volumes = self::Items($scopes[self::VOLUMES][dirname($path).'/volumes'] ?? []);
+            foreach (self::Items($serverScopes) ?? [] as $server => $attributes) {
+                $volumeId = VmInventory::Uuid($attributes['bootVolumeId'] ?? null);
                 $volume = $volumes[$volumeId] ?? null;
                 if ($volume === null) {
                     continue;
                 }
-                $imageId = VmInventory::uuid($volume['image'] ?? null);
+                $imageId = VmInventory::Uuid($volume['image'] ?? null);
                 if ($imageId === null && isset($volume['image'])) {
                     continue;
                 }
                 if ($imageId === null || !array_key_exists($imageId, $images)) {
                     $licence = $volume['licenceType'] ?? '';
-                    if (in_array($licence, ['WINDOWS', 'WINDOWS2016', 'WINDOWS2019', 'WINDOWS2022', 'WINDOWS2025', 'RHEL'], true)) {
+                    if (
+                        in_array(
+                            $licence,
+                            ['WINDOWS', 'WINDOWS2016', 'WINDOWS2019', 'WINDOWS2022', 'WINDOWS2025', 'RHEL'],
+                            true
+                        )
+                    ) {
                         $result[$vdc][$server] = ['bootVolumeLicenceType' => $licence];
                     }
                     continue;
@@ -134,17 +152,18 @@ final class VmBootImages
     /**
      * Index a single complete listing. Ambiguous IDs supply no provenance.
      *
-     * @param list<array> $scopes Listings for the same concrete collection path.
-     * @return array<string,array|null>|null Attributes by UUID, with null entries for duplicate IDs. A missing, repeated or incomplete listing returns null.
+     * @param list<array<array-key, mixed>> $aScopes Listings for the same concrete collection path.
+     * @return array<string,array<array-key, mixed>|null>|null Attributes by UUID, with null entries for duplicate IDs.
+     *     A missing, repeated or incomplete listing returns null.
      */
-    private static function items(array $scopes): ?array
+    private static function Items(array $aScopes): ?array
     {
-        if (count($scopes) !== 1 || !$scopes[0]['complete']) {
+        if (count($aScopes) !== 1 || !$aScopes[0]['complete']) {
             return null;
         }
         $items = [];
-        foreach ($scopes[0]['items'] as $row) {
-            $id = VmInventory::uuid($row['id']);
+        foreach ($aScopes[0]['items'] as $row) {
+            $id = VmInventory::Uuid($row['id']);
             if ($id !== null) {
                 $items[$id] = array_key_exists($id, $items) ? null : $row['attributes'];
             }

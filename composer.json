@@ -5,9 +5,40 @@
     "license": "GPL-3.0-only",
     "require-dev": {
         "ext-simplexml": "*",
-        "phpunit/phpunit": "^12.5"
+        "phpunit/phpunit": "~12.5.0",
+        "squizlabs/php_codesniffer": "4.0.4",
+        "slevomat/coding-standard": "8.32.0",
+        "php-parallel-lint/php-parallel-lint": "1.4.0",
+        "phpstan/phpstan": "2.4.0"
     },
     "scripts": {
-        "test": "@php vendor/bin/phpunit --configuration phpunit.xml.dist"
+        "lint": "parallel-lint -e php,inc,phtml --exclude .git --exclude .tmp --exclude vendor --exclude node_modules --exclude upstream --exclude third-party --exclude generated --exclude build --exclude dist --exclude .dev/collector-base --exclude .dev/runtime --exclude .dev/runtime-history --exclude .dev/architecture-handbook .",
+        "cs:check": "phpcs --standard=phpcs.xml.dist",
+        "cs:fix": "phpcbf --standard=phpcs.xml.dist",
+        "analyse": "phpstan analyse --memory-limit=512M",
+        "test": [
+            "@php .dev/tests/run.php HandbookCodingStandards",
+            "@test:native"
+        ],
+        "test:native": "phpunit --testsuite Native --log-junit build/junit/native.xml",
+        "test:integration": [
+            "Composer\\Config::disableProcessTimeout",
+            "pwsh -NoProfile -File .dev/tests/Invoke-VdcSyncIntegration.ps1 -BasePath .dev/collector-base -Variant Both"
+        ],
+        "provision": "bash .dev/ci/provision.sh",
+        "lint:json": "bash .dev/ci/verify.sh json",
+        "test:coverage": "phpunit --testsuite Native --coverage-text"
+    },
+    "extra": {
+        "collector-base": {
+            "version": "1.5.1",
+            "url": "https://codeload.github.com/Combodo/itop-data-collector-base/zip/8a79f3bd30d37d376c768516fda741be334ed432",
+            "sha256": "5e51e794f6e8d12c0d81e2aab3d2679250a326b11f42d75e69c9ffbe9653a3a5"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        }
     }
 }

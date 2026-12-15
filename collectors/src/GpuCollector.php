@@ -12,8 +12,8 @@ declare(strict_types=1);
 use BR\IonosCloud\Collector\ParentScopedCollector;
 use BR\IonosCloud\Collector\VmInventory;
 
-require_once __DIR__ . '/ParentScopedCollector.php';
-require_once __DIR__ . '/GpuInventory.php';
+require_once __DIR__.'/ParentScopedCollector.php';
+require_once __DIR__.'/GpuInventory.php';
 
 /**
  * Native GPU source scoped to one observed server.
@@ -34,24 +34,26 @@ final class BRIonosGpuCollector extends ParentScopedCollector
     /**
      * Bind authoritative card lists, including verified empty lists.
      *
-     * @param array<string,list<array>> $groups Complete card rows keyed by VM UUID.
-     * @param string $scope Customer and provider scope appended to each native source name.
+     * @param array<string,list<array<array-key, mixed>>> $aGroups Complete card rows keyed by VM UUID.
+     * @param string $sScope Customer and provider scope appended to each native source name.
      * @return void
      */
-    public static function setServers(array $groups, string $scope): void
+    public static function SetServers(array $aGroups, string $sScope): void
     {
-        parent::bindParents($groups, $scope);
+        parent::BindParents($aGroups, $sScope);
     }
 
     /**
      * Validate the card identity in this VM's source.
      *
-     * @param array<string,mixed> $row Staged card attributes.
+     * @param array<string,mixed> $aRow Staged card attributes.
      * @return string|null GPU UUID when this row belongs to the source VM.
      */
-    protected function replicaKey(array $row): ?string
+    protected function ReplicaKey(array $aRow): ?string
     {
-        return $row['virtualmachine_id'] === $this->parentId ? VmInventory::uuid($row['provider_resource_id']) : null;
+        return $aRow['virtualmachine_id'] === $this->sParentId
+            ? VmInventory::Uuid($aRow['provider_resource_id'])
+            : null;
     }
 
     /**
@@ -61,6 +63,6 @@ final class BRIonosGpuCollector extends ParentScopedCollector
      */
     public function GetSynchroDataSourceDefinitionFile(): string
     {
-        return dirname(__DIR__) . '/json/GpuCollector.json';
+        return dirname(__DIR__).'/json/GpuCollector.json';
     }
 }

@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-require_once __DIR__ . '/DatabaseClusterInventory.php';
+require_once __DIR__.'/DatabaseClusterInventory.php';
 
 /**
  * Project regional In-Memory DB v2 clusters with their Valkey primary endpoint.

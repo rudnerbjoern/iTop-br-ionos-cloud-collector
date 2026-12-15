@@ -29,7 +29,8 @@ final class CheckedTargetRead
     /**
      * Bind the native query transport used for checked iTop lookups.
      *
-     * @param Closure(string,string,string,int):array $get Base-compatible lookup accepting class, OQL, output fields and limit.
+     * @param Closure(string,string,string,int):mixed $get Base-compatible lookup accepting class, OQL, output fields
+     *     and limit.
      * @return void
      */
     public function __construct(private readonly Closure $get)
@@ -40,45 +41,50 @@ final class CheckedTargetRead
      * Index validated objects by their positive native IDs.
      * The server reports the count independently of its serialized object map.
      *
-     * @param string $class Native iTop class requested from the target.
-     * @param string $query OQL membership query passed to the target.
-     * @param list<string> $fields Required output attribute codes. An empty list requests IDs only.
-     * @return array<int,array> Field values indexed by native ID.
-     * @throws \RuntimeException The target lookup fails, returns partial or malformed results, or disagrees with the reported count.
+     * @param string $sClass Native iTop class requested from the target.
+     * @param string $sQuery OQL membership query passed to the target.
+     * @param list<string> $aFields Required output attribute codes. An empty list requests IDs only.
+     * @return array<int,array<array-key, mixed>> Field values indexed by native ID.
+     * @throws \RuntimeException The target lookup fails, returns partial or malformed results, or disagrees with the
+     *     reported count.
      */
-    public function objects(string $class, string $query, array $fields = []): array
+    public function Objects(string $sClass, string $sQuery, array $aFields = []): array
     {
         try {
-            $response = ($this->get)($class, $query, implode(',', $fields ?: ['id']), 0);
+            $response = ($this->get)($sClass, $sQuery, implode(',', $aFields ?: ['id']), 0);
         } catch (Throwable) {
-            throw new RuntimeException("Cannot read $class from iTop.");
+            throw new RuntimeException("Cannot read $sClass from iTop.");
         }
         $message = $response['message'] ?? null;
-        if (!is_array($response) || ($response['code'] ?? null) !== 0 || !is_string($message)
+        if (
+            !is_array($response) || ($response['code'] ?? null) !== 0 || !is_string($message)
             || !preg_match('/^Found: (0|[1-9][0-9]*)$/D', $message, $count)
-            || !array_key_exists('objects', $response)) {
-            throw new RuntimeException("Incomplete $class lookup from iTop.");
+            || !array_key_exists('objects', $response)
+        ) {
+            throw new RuntimeException("Incomplete $sClass lookup from iTop.");
         }
         $objects = $response['objects'];
         if ($objects === null && $count[1] === '0') {
             return [];
         }
         if (!is_array($objects) || (string) count($objects) !== $count[1]) {
-            throw new RuntimeException("Mismatched $class lookup count from iTop.");
+            throw new RuntimeException("Mismatched $sClass lookup count from iTop.");
         }
         $rows = [];
         foreach ($objects as $key => $object) {
-            if (!is_string($key) || !str_starts_with($key, "$class::")
-                || !is_array($object) || ($object['code'] ?? null) !== 0 || ($object['class'] ?? null) !== $class) {
-                throw new RuntimeException("Invalid $class lookup object from iTop.");
+            if (
+                !is_string($key) || !str_starts_with($key, "$sClass::")
+                || !is_array($object) || ($object['code'] ?? null) !== 0 || ($object['class'] ?? null) !== $sClass
+            ) {
+                throw new RuntimeException("Invalid $sClass lookup object from iTop.");
             }
-            $id = self::id(substr($key, strlen($class) + 2));
-            if (!array_key_exists('key', $object) || self::id($object['key']) !== $id) {
-                throw new RuntimeException("Mismatched $class lookup ID from iTop.");
+            $id = self::Id(substr($key, strlen($sClass) + 2));
+            if (!array_key_exists('key', $object) || self::Id($object['key']) !== $id) {
+                throw new RuntimeException("Mismatched $sClass lookup ID from iTop.");
             }
             $values = $object['fields'] ?? null;
-            if (!is_array($values) || array_diff_key(array_flip($fields), $values) || isset($rows[$id])) {
-                throw new RuntimeException("Missing or repeated $class lookup fields from iTop.");
+            if (!is_array($values) || array_diff_key(array_flip($aFields), $values) || isset($rows[$id])) {
+                throw new RuntimeException("Missing or repeated $sClass lookup fields from iTop.");
             }
             $rows[$id] = $values;
         }
@@ -88,17 +94,17 @@ final class CheckedTargetRead
     /**
      * Require a single verified target after a successfully completed lookup.
      *
-     * @param string $class Native iTop class requested from the target.
-     * @param string $query OQL membership query passed to the target.
-     * @param string $description Name of the expected target used in lookup diagnostics.
+     * @param string $sClass Native iTop class requested from the target.
+     * @param string $sQuery OQL membership query passed to the target.
+     * @param string $sDescription Name of the expected target used in lookup diagnostics.
      * @return int Positive native ID of the single matching record.
      * @throws \RuntimeException The lookup is incomplete or returns a number of matches other than one.
      */
-    public function uniqueId(string $class, string $query, string $description): int
+    public function UniqueId(string $sClass, string $sQuery, string $sDescription): int
     {
-        $objects = $this->objects($class, $query);
+        $objects = $this->Objects($sClass, $sQuery);
         if (count($objects) !== 1) {
-            throw new RuntimeException("Cannot resolve a unique $description (" . count($objects) . ' candidates).');
+            throw new RuntimeException("Cannot resolve a unique $sDescription (".count($objects).' candidates).');
         }
         return array_key_first($objects);
     }
@@ -106,20 +112,23 @@ final class CheckedTargetRead
     /**
      * Validate and normalize the representation of a native object key.
      *
-     * @param mixed $value Raw native ID returned by iTop.
-     * @param bool $allowEmpty Allow null, an empty string, zero or "0" to represent an unassigned key.
+     * @param mixed $Value Raw native ID returned by iTop.
+     * @param bool $bAllowEmpty Allow null, an empty string, zero or "0" to represent an unassigned key.
      * @return int Positive native ID, or zero for an explicitly allowed empty key.
-     * @throws \RuntimeException The input cannot represent a positive native ID and does not qualify as an allowed empty value.
+     * @throws \RuntimeException The input cannot represent a positive native ID and does not qualify as an allowed
+     *     empty value.
      */
-    public static function id(mixed $value, bool $allowEmpty = false): int
+    public static function Id(mixed $Value, bool $bAllowEmpty = false): int
     {
-        if ($allowEmpty && in_array($value, [null, '', 0, '0'], true)) {
+        if ($bAllowEmpty && in_array($Value, [null, '', 0, '0'], true)) {
             return 0;
         }
-        if ((!is_int($value) && !is_string($value))
-            || !preg_match('/^[1-9][0-9]*$/D', (string) $value) || (string) (int) $value !== (string) $value) {
+        if (
+            (!is_int($Value) && !is_string($Value))
+            || !preg_match('/^[1-9][0-9]*$/D', (string) $Value) || (string) (int) $Value !== (string) $Value
+        ) {
             throw new RuntimeException('Invalid native ID in iTop lookup.');
         }
-        return (int) $value;
+        return (int) $Value;
     }
 }

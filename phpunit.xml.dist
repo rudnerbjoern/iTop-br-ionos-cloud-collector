@@ -1,15 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<phpunit
-    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-    xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/12.5/phpunit.xsd"
-    cacheDirectory=".tmp/phpunit"
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+    bootstrap="vendor/autoload.php"
+    defaultTestSuite="Native"
+    cacheResult="false"
     failOnEmptyTestSuite="true"
-    failOnRisky="true"
+    failOnSkipped="true"
+    failOnIncomplete="true"
     failOnWarning="true"
->
+    failOnRisky="true">
     <testsuites>
-        <testsuite name="Collector">
-            <directory>tests/Unit</directory>
+        <testsuite name="Native">
+            <directory suffix="Test.php">.dev/tests/native</directory>
         </testsuite>
     </testsuites>
+    <source>
+        <include>
+            <directory suffix=".php">collectors</directory>
+        </include>
+        <exclude>
+            <directory>collectors/vendor</directory>
+            <directory>collectors/third-party</directory>
+            <directory>collectors/upstream</directory>
+            <directory>collectors/generated</directory>
+            <directory>collectors/tests</directory>
+        </exclude>
+    </source>
 </phpunit>

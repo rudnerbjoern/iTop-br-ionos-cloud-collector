@@ -15,7 +15,7 @@ use DOMDocument;
 use DOMElement;
 use DOMXPath;
 
-require_once __DIR__ . '/IonosApi.php';
+require_once __DIR__.'/IonosApi.php';
 
 /**
  * Read bucket metadata for one authenticated owner using the IONOS S3 API.
@@ -33,41 +33,51 @@ final class S3BucketReader
     /**
      * List buckets and query the location of each bucket that lacks it in the list.
      *
-     * @param string $ownership IONOS bucket ownership model, contract or user.
-     * @param string $accessKey Access key issued for the S3 principal.
-     * @param string $secretKey Secret used by cURL to sign each request.
-     * @param int $timeout Maximum duration of an individual request, in seconds.
+     * @param string $sOwnership IONOS bucket ownership model, contract or user.
+     * @param string $sAccessKey Access key issued for the S3 principal.
+     * @param string $sSecretKey Secret used by cURL to sign each request.
+     * @param int $iTimeout Maximum duration of an individual request, in seconds.
      * @param callable(string,string):string|null $get Optional XML transport for synthetic observations.
      * @return array{owner_id:string,buckets:list<array{name:string,region:?string}>} Complete owner snapshot.
      * @throws InventoryError For missing credentials, failed lists, invalid identities or incomplete evidence.
      */
-    public static function read(
-        string $ownership,
-        #[\SensitiveParameter] string $accessKey,
-        #[\SensitiveParameter] string $secretKey,
-        int $timeout = 20,
+    public static function Read(
+        string $sOwnership,
+        #[\SensitiveParameter] string $sAccessKey,
+        #[\SensitiveParameter] string $sSecretKey,
+        int $iTimeout = 20,
         ?callable $get = null,
     ): array {
-        if (!in_array($ownership, ['contract', 'user'], true) || $timeout < 1) {
+        if (!in_array($sOwnership, ['contract', 'user'], true) || $iTimeout < 1) {
             throw new InventoryError('invalid_s3_configuration');
         }
-        if ($accessKey === '' || $secretKey === '' || str_contains($accessKey, ':')
-            || preg_match('/[^\x21-\x7e]/', $accessKey . $secretKey)) {
+        if (
+            $sAccessKey === '' || $sSecretKey === '' || str_contains($sAccessKey, ':')
+            || preg_match('/[^\x21-\x7e]/', $sAccessKey.$sSecretKey)
+        ) {
             throw new InventoryError('invalid_s3_credentials');
         }
-        $plan = json_decode(file_get_contents(__DIR__ . '/../resources.json'), true, flags: JSON_THROW_ON_ERROR);
-        $source = $plan['objectstoragemanagement']['s3Endpoints'][$ownership] ?? [];
+        $plan = json_decode(
+            file_get_contents(__DIR__.'/../resources.json') ?: throw new \RuntimeException(
+                'Cannot read the collector definition.'
+            ),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        );
+        $source = $plan['objectstoragemanagement']['s3Endpoints'][$sOwnership] ?? [];
         $endpoint = $source['base'] ?? '';
         $region = $source['region'] ?? '';
-        if (!is_string($endpoint) || !str_starts_with($endpoint, 'https://')
-            || !is_string($region) || !preg_match('/\A[a-z0-9-]+\z/', $region)) {
+        if (
+            !is_string($endpoint) || !str_starts_with($endpoint, 'https://')
+            || !is_string($region) || !preg_match('/\A[a-z0-9-]+\z/', $region)
+        ) {
             throw new InventoryError('invalid_s3_endpoint');
         }
         $locations = [$region => $endpoint] + ($source['locationEndpoints'] ?? []);
         $get ??= static fn (string $url, string $signingRegion): string =>
-            self::get($url, $signingRegion, $accessKey, $secretKey, $timeout);
-        $root = self::xml($get($endpoint . '/', $region), 'ListAllMyBucketsResult');
-        $xpath = new DOMXPath($root->ownerDocument);
+            self::Get($url, $signingRegion, $sAccessKey, $sSecretKey, $iTimeout);
+        $root = self::Xml($get($endpoint.'/', $region), 'ListAllMyBucketsResult');
+        $xpath = new DOMXPath($root->ownerDocument ?? throw new InventoryError('invalid_s3_bucket_list'));
         $prefix = '';
         if ($root->namespaceURI !== null) {
             $xpath->registerNamespace('s', $root->namespaceURI);
@@ -75,19 +85,32 @@ final class S3BucketReader
         }
         $owner = $xpath->query("./{$prefix}Owner/{$prefix}ID", $root);
         $lists = $xpath->query("./{$prefix}Buckets", $root);
-        $ownerId = trim($owner->item(0)?->textContent ?? '');
-        if ($owner->length !== 1 || $lists->length !== 1 || !preg_match('/\A[\x21-\x7e]{1,255}\z/', $ownerId)
-            || ($ownership === 'contract' && !ctype_digit($ownerId))) {
+        if (
+            $owner === false || $lists === false || !($owner->item(0) instanceof DOMElement)
+            || !(($list = $lists->item(0)) instanceof DOMElement)
+        ) {
             throw new InventoryError('invalid_s3_owner_list');
         }
-        foreach ($xpath->query('./*', $root) as $element) {
-            if ($element->localName === 'ContinuationToken' && trim($element->textContent) !== ''
-                || $element->localName === 'IsTruncated' && trim($element->textContent) !== 'false') {
+        $ownerId = trim($owner->item(0)->textContent);
+        if (
+            $owner->length !== 1 || $lists->length !== 1 || !preg_match('/\A[\x21-\x7e]{1,255}\z/', $ownerId)
+            || ($sOwnership === 'contract' && !ctype_digit($ownerId))
+        ) {
+            throw new InventoryError('invalid_s3_owner_list');
+        }
+        foreach ($root->childNodes as $element) {
+            if (!$element instanceof DOMElement) {
+                continue;
+            }
+            if (
+                $element->localName === 'ContinuationToken' && trim($element->textContent) !== ''
+                || $element->localName === 'IsTruncated' && trim($element->textContent) !== 'false'
+            ) {
                 throw new InventoryError('incomplete_s3_bucket_list');
             }
         }
         $buckets = [];
-        foreach ($xpath->query('./node()', $lists->item(0)) as $bucket) {
+        foreach ($list->childNodes as $bucket) {
             if (!$bucket instanceof DOMElement) {
                 if ($bucket->nodeType === XML_TEXT_NODE && trim($bucket->textContent) !== '') {
                     throw new InventoryError('invalid_s3_bucket_list');
@@ -95,15 +118,20 @@ final class S3BucketReader
                 continue;
             }
             $names = $xpath->query("./{$prefix}Name", $bucket);
-            $name = $names->item(0)?->textContent ?? '';
-            if ($bucket->localName !== 'Bucket' || $bucket->namespaceURI !== $root->namespaceURI
+            if ($names === false || !(($node = $names->item(0)) instanceof DOMElement)) {
+                throw new InventoryError('invalid_s3_bucket_list');
+            }
+            $name = $node->textContent;
+            if (
+                $bucket->localName !== 'Bucket' || $bucket->namespaceURI !== $root->namespaceURI
                 || $names->length !== 1 || !preg_match('/\A[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\z/', $name)
-                || isset($buckets[$name])) {
+                || isset($buckets[$name])
+            ) {
                 throw new InventoryError('invalid_s3_bucket_list');
             }
             $reported = trim($xpath->evaluate("string(./{$prefix}BucketRegion)", $bucket));
             $buckets[$name] = ['name' => $name, 'region' => $reported !== ''
-                ? $reported : self::location($name, $locations, $get)];
+                ? $reported : self::Location($name, $locations, $get)];
         }
         return ['owner_id' => $ownerId, 'buckets' => array_values($buckets)];
     }
@@ -111,21 +139,21 @@ final class S3BucketReader
     /**
      * Resolve placement through published endpoints of this ownership type.
      *
-     * @param string $name Bucket name observed in the complete list.
-     * @param array<string,string> $locations Approved origins indexed by their signing region.
+     * @param string $sName Bucket name observed in the complete list.
+     * @param array<string,string> $aLocations Approved origins indexed by their signing region.
      * @param callable(string,string):string $get Signed XML transport receiving URL and region.
      * @return string|null Reported placement, or null when the operation is unavailable.
      */
-    private static function location(string $name, array $locations, callable $get): ?string
+    private static function Location(string $sName, array $aLocations, callable $get): ?string
     {
-        foreach ($locations as $region => $base) {
+        foreach ($aLocations as $region => $base) {
             try {
-                $body = $get($base . '/' . rawurlencode($name) . '?location=', $region);
-                $reported = trim(self::xml($body, 'LocationConstraint')->textContent);
+                $body = $get($base.'/'.rawurlencode($sName).'?location=', $region);
+                $reported = trim(self::Xml($body, 'LocationConstraint')->textContent);
                 return $reported !== '' ? $reported : null;
             } catch (InventoryError $error) {
                 // A wrong regional endpoint may redirect or report NoSuchKey for a listed bucket.
-                if (!in_array($error->status, [301, 302, 307, 308, 404], true)) {
+                if (!in_array($error->iStatus, [301, 302, 307, 308, 404], true)) {
                     break;
                 }
             }
@@ -136,18 +164,20 @@ final class S3BucketReader
     /**
      * Parse the expected S3 response without external entity resolution or XML diagnostics in logs.
      *
-     * @param string $body XML response body.
-     * @param string $expectedRoot Operation-specific document element.
+     * @param string $sBody XML response body.
+     * @param string $sExpectedRoot Operation-specific document element.
      * @return DOMElement Validated document element.
      * @throws InventoryError If the operation returned malformed or unexpected XML.
      */
-    private static function xml(string $body, string $expectedRoot): DOMElement
+    private static function Xml(string $sBody, string $sExpectedRoot): DOMElement
     {
         $xml = new DOMDocument();
-        if ($body === '' || stripos($body, '<!DOCTYPE') !== false
-            || !$xml->loadXML($body, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
-            || $xml->doctype !== null || $xml->documentElement?->localName !== $expectedRoot
-            || !in_array($xml->documentElement->namespaceURI, [null, 'http://s3.amazonaws.com/doc/2006-03-01/'], true)) {
+        if (
+            $sBody === '' || stripos($sBody, '<!DOCTYPE') !== false
+            || !$xml->loadXML($sBody, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
+            || $xml->doctype !== null || $xml->documentElement?->localName !== $sExpectedRoot
+            || !in_array($xml->documentElement->namespaceURI, [null, 'http://s3.amazonaws.com/doc/2006-03-01/'], true)
+        ) {
             throw new InventoryError('invalid_s3_xml');
         }
         return $xml->documentElement;
@@ -156,34 +186,34 @@ final class S3BucketReader
     /**
      * Perform a signed HTTPS GET on the selected IONOS origin.
      *
-     * @param string $url URL constructed from an approved origin and operation.
-     * @param string $region Region to use in the Signature Version 4 credential scope.
-     * @param string $accessKey S3 access key.
-     * @param string $secretKey S3 secret key.
-     * @param int $timeout Maximum request duration in seconds.
+     * @param string $sUrl URL constructed from an approved origin and operation.
+     * @param string $sRegion Region to use in the Signature Version 4 credential scope.
+     * @param string $sAccessKey S3 access key.
+     * @param string $sSecretKey S3 secret key.
+     * @param int $iTimeout Maximum request duration in seconds.
      * @return string XML response body.
      * @throws InventoryError For unavailable signing support, transport errors or unsuccessful HTTP status.
      */
-    private static function get(
-        string $url,
-        string $region,
-        #[\SensitiveParameter] string $accessKey,
-        #[\SensitiveParameter] string $secretKey,
-        int $timeout,
+    private static function Get(
+        string $sUrl,
+        string $sRegion,
+        #[\SensitiveParameter] string $sAccessKey,
+        #[\SensitiveParameter] string $sSecretKey,
+        int $iTimeout,
     ): string {
         if (!defined('CURLOPT_AWS_SIGV4')) {
             throw new InventoryError('s3_curl_sigv4_required');
         }
         $body = '';
-        $handle = curl_init($url);
+        $handle = curl_init($sUrl);
         $options = [
-            CURLOPT_AWS_SIGV4 => "aws:amz:$region:s3",
-            CURLOPT_USERPWD => $accessKey . ':' . $secretKey,
-            CURLOPT_HTTPHEADER => ['Accept: application/xml', 'x-amz-content-sha256: ' . hash('sha256', '')],
+            CURLOPT_AWS_SIGV4 => "aws:amz:$sRegion:s3",
+            CURLOPT_USERPWD => $sAccessKey.':'.$sSecretKey,
+            CURLOPT_HTTPHEADER => ['Accept: application/xml', 'x-amz-content-sha256: '.hash('sha256', '')],
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-            CURLOPT_CONNECTTIMEOUT => min(8, $timeout),
-            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_CONNECTTIMEOUT => min(8, $iTimeout),
+            CURLOPT_TIMEOUT => $iTimeout,
             CURLOPT_WRITEFUNCTION =>
                 /**
                  * Bound the response size before XML parsing.
@@ -204,11 +234,11 @@ final class S3BucketReader
             $options[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
         }
         if (!curl_setopt_array($handle, $options) || curl_exec($handle) === false) {
-            throw new InventoryError('s3_transport_error_' . curl_errno($handle));
+            throw new InventoryError('s3_transport_error_'.curl_errno($handle));
         }
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
         if ($status !== 200) {
-            throw new InventoryError('s3_http_error_' . $status, $status);
+            throw new InventoryError('s3_http_error_'.$status, $status);
         }
         return $body;
     }

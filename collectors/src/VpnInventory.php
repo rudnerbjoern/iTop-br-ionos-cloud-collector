@@ -13,9 +13,9 @@ namespace BR\IonosCloud\Collector;
 
 use RuntimeException;
 
-require_once __DIR__ . '/IpFacts.php';
-require_once __DIR__ . '/VmInventory.php';
-require_once __DIR__ . '/VpnConnectionInventory.php';
+require_once __DIR__.'/IpFacts.php';
+require_once __DIR__.'/VmInventory.php';
+require_once __DIR__.'/VpnConnectionInventory.php';
 
 /**
  * Regional inventory of IPsec and WireGuard gateways.
@@ -34,38 +34,51 @@ final class VpnInventory
     /**
      * Validate each regional service list and reject ambiguous gateway identities before staging.
      *
-     * @param array $report Shared inventory with its regional VPN collection results.
-     * @param array $vdcRows Rows from the complete, validated Compute VDC inventory.
-     * @param list<array> $lanRows Cloud LAN rows carrying a VDC UUID and its local LAN ID.
+     * @param array<array-key, mixed> $aReport Shared inventory with its regional VPN collection results.
+     * @param array<array-key, mixed> $aVdcRows Rows from the complete, validated Compute VDC inventory.
+     * @param list<array<array-key, mixed>> $aLanRows Cloud LAN rows carrying a VDC UUID and its local LAN ID.
      * @param callable(string):void $reportError Records a failure without discarding other regions or protocols.
      * @param callable(string):void $reportWarning Reports a gateway whose only VDC is outside that inventory.
-     * @param list<string> $protocols Protocols with an enabled native gateway source.
-     * @param array<string,true> $incompleteProtocols Output identifying protocols with gaps in provider coverage.
-     * @return list<array> Gateway observations from the accepted provider scopes.
+     * @param list<string> $aProtocols Protocols with an enabled native gateway source.
+     * @param array<string,true> $aIncompleteProtocols Output identifying protocols with gaps in provider coverage.
+     * @return list<array<array-key, mixed>> Gateway observations from the accepted provider scopes.
      */
-    public static function snapshot(
-        array $report, array $vdcRows, array $lanRows, callable $reportError,
-        callable $reportWarning, array $protocols = ['ipsec', 'wireguard'], array &$incompleteProtocols = []
+    public static function Snapshot(
+        array $aReport,
+        array $aVdcRows,
+        array $aLanRows,
+        callable $reportError,
+        callable $reportWarning,
+        array $aProtocols = ['ipsec', 'wireguard'],
+        array &$aIncompleteProtocols = []
     ): array {
-        $incompleteProtocols = $seen = [];
+        $aIncompleteProtocols = $seen = [];
         $vdcs = $lans = $groups = [];
-        foreach ($vdcRows as $row) {
+        foreach ($aVdcRows as $row) {
             $vdcs[strtolower($row['provider_resource_id'])] = true;
         }
-        foreach ($lanRows as $row) {
+        foreach ($aLanRows as $row) {
             $lans[strtolower($row['cloud_id'])][$row['provider_resource_id']] = true;
         }
-        foreach ($report['scopes'] as $scope) {
-            if ($scope['product'] !== 'vpn' || in_array($scope['template'] ?? null, VpnConnectionInventory::TEMPLATES, true)) {
+        foreach ($aReport['scopes'] as $scope) {
+            if (
+                $scope['product'] !== 'vpn' || in_array(
+                    $scope['template'] ?? null,
+                    VpnConnectionInventory::TEMPLATES,
+                    true
+                )
+            ) {
                 continue;
             }
             $host = parse_url($scope['base'], PHP_URL_HOST);
             $protocol = self::PROTOCOLS[$scope['path']] ?? null;
-            if ($protocol !== null && !in_array($protocol, $protocols, true)) {
+            if ($protocol !== null && !in_array($protocol, $aProtocols, true)) {
                 continue;
             }
-            if (!is_string($host) || !preg_match('/^vpn\.([a-z]{2}-[a-z]{3})\./D', $host, $match) || $protocol === null) {
-                $incompleteProtocols += array_fill_keys($protocol === null ? $protocols : [$protocol], true);
+            if (
+                !is_string($host) || !preg_match('/^vpn\.([a-z]{2}-[a-z]{3})\./D', $host, $match) || $protocol === null
+            ) {
+                $aIncompleteProtocols += array_fill_keys($protocol === null ? $aProtocols : [$protocol], true);
                 $reportError('Unknown IONOS VPN region or gateway collection.');
                 continue;
             }
@@ -77,16 +90,18 @@ final class VpnInventory
                     throw new RuntimeException('Duplicate VPN collection.');
                 }
                 if (!$scope['complete']) {
-                    throw new RuntimeException("Incomplete inventory ({$scope['status']}, {$scope['pages']} pages read).");
+                    throw new RuntimeException(
+                        "Incomplete inventory ({$scope['status']}, {$scope['pages']} pages read)."
+                    );
                 }
                 $groups[$collection] = [];
-                foreach (self::gateways($scope, $vdcs, $lans) as $gateway) {
+                foreach (self::Gateways($scope, $vdcs, $lans) as $gateway) {
                     $groups[$collection][] = $gateway + ['scope' => $collection];
                 }
             } catch (RuntimeException $error) {
-                $incompleteProtocols[$protocol] = true;
+                $aIncompleteProtocols[$protocol] = true;
                 $groups[$collection] = [];
-                $reportError("IONOS VPN $region/$protocol: " . $error->getMessage());
+                $reportError("IONOS VPN $region/$protocol: ".$error->getMessage());
             }
         }
         // One VDC/ID reported by two regional or protocol collections has no unambiguous source row.
@@ -103,7 +118,7 @@ final class VpnInventory
         }
         foreach ($conflicts as $collection => $key) {
             [, $protocol] = explode('/', $collection, 2);
-            $incompleteProtocols[$protocol] = true;
+            $aIncompleteProtocols[$protocol] = true;
             unset($groups[$collection]);
             $reportError("IONOS VPN $collection: Duplicate VPN gateway identity $key in regional collections.");
         }
@@ -112,14 +127,14 @@ final class VpnInventory
             foreach ($gateways as $gateway) {
                 if (!isset($vdcs[$gateway['cloud']])) {
                     $reportWarning("IONOS VPN $collection: Skipping gateway {$gateway['id']}. VDC {$gateway['cloud']}"
-                        . ' is absent from the complete Compute inventory.');
+                        .' is absent from the complete Compute inventory.');
                     continue;
                 }
                 $visible[] = $gateway;
             }
         }
-        foreach (array_diff($protocols, array_keys($seen)) as $protocol) {
-            $incompleteProtocols[$protocol] = true;
+        foreach (array_diff($aProtocols, array_keys($seen)) as $protocol) {
+            $aIncompleteProtocols[$protocol] = true;
             $reportError("Missing IONOS VPN $protocol inventory.");
         }
         return $visible;
@@ -128,17 +143,17 @@ final class VpnInventory
     /**
      * Validate and normalize gateway observations from one regional protocol collection.
      *
-     * @param array $scope Observed regional VPN scope containing the protocol path and gateway items.
-     * @param array<string,true> $vdcs Visible VDC UUIDs from the compute inventory.
-     * @param array<string,array<int|string,true>> $lans Visible LAN identifiers indexed by VDC UUID.
-     * @return list<array> Gateways with normalized endpoint, LAN and interface hosts.
+     * @param array<array-key, mixed> $aScope Regional VPN scope with the protocol path and gateway items.
+     * @param array<string,true> $aVdcs Visible VDC UUIDs from the compute inventory.
+     * @param array<string,array<int|string,true>> $aLans Visible LAN identifiers indexed by VDC UUID.
+     * @return list<array<array-key, mixed>> Gateways with normalized endpoint, LAN and interface hosts.
      * @throws RuntimeException If a gateway identity, property, endpoint or LAN connection is invalid or ambiguous.
      */
-    public static function gateways(array $scope, array $vdcs, array $lans): array
+    public static function Gateways(array $aScope, array $aVdcs, array $aLans): array
     {
-        $protocol = self::PROTOCOLS[$scope['path']];
+        $protocol = self::PROTOCOLS[$aScope['path']];
         $gateways = [];
-        foreach ($scope['items'] as $item) {
+        foreach ($aScope['items'] as $item) {
             $id = is_string($item['id'] ?? null) ? strtolower($item['id']) : '';
             if (!preg_match('/^[a-z0-9][a-z0-9._-]{0,127}$/D', $id)) {
                 throw new RuntimeException('Invalid VPN gateway ID.');
@@ -149,13 +164,15 @@ final class VpnInventory
             $ike = $protocol === 'ipsec' ? ($a['version'] ?? null) : null;
             $description = $a['description'] ?? '';
             $tier = $a['tier'] ?? '';
-            if (!is_string($name) || trim($name) === '' || !is_string($description)
+            if (
+                !is_string($name) || trim($name) === '' || !is_string($description)
                 || !is_string($tier)
                 || ($ike !== null && !is_string($ike) && !is_int($ike))
-                || ($port !== null && (!is_int($port) || $port < 1 || $port > 65535))) {
+                || ($port !== null && (!is_int($port) || $port < 1 || $port > 65535))
+            ) {
                 throw new RuntimeException("Gateway $id has invalid properties.");
             }
-            $endpoint = IpFacts::parse($a['gatewayIP'] ?? null);
+            $endpoint = IpFacts::Parse($a['gatewayIP'] ?? null);
             if (($endpoint['family'] ?? null) !== 4 || $endpoint['prefix'] !== null) {
                 throw new RuntimeException("Gateway $id has an invalid public IPv4 endpoint.");
             }
@@ -173,30 +190,38 @@ final class VpnInventory
                 if ($vdc === '') {
                     throw new RuntimeException("Gateway $id has a connection without a datacenterId.");
                 }
-                if (VmInventory::uuid($vdc) === null) {
+                if (VmInventory::Uuid($vdc) === null) {
                     throw new RuntimeException("Gateway $id has an invalid datacenterId.");
                 }
                 if ($cloud !== null && $cloud !== $vdc) {
                     throw new RuntimeException("Gateway $id has connections to multiple VDCs ($cloud, $vdc).");
                 }
-                if ((!is_int($lan) && !is_string($lan)) || !preg_match('/^[1-9][0-9]*$/D', (string) $lan)
-                    || (isset($vdcs[$vdc]) && !isset($lans[$vdc][$lan])) || isset($attachments[$lan])) {
+                if (
+                    (!is_int($lan) && !is_string($lan)) || !preg_match('/^[1-9][0-9]*$/D', (string) $lan)
+                    || (isset($aVdcs[$vdc]) && !isset($aLans[$vdc][$lan])) || isset($attachments[$lan])
+                ) {
                     throw new RuntimeException("Gateway $id has an unresolved or duplicate LAN connection.");
                 }
                 $cloud = $vdc;
-                $attachments[$lan] = self::hosts($connection, 'ipv4CIDR', 'ipv6CIDR', $id);
+                $attachments[$lan] = self::Hosts($connection, 'ipv4CIDR', 'ipv6CIDR', $id);
             }
             $key = "$cloud/$id";
             if (isset($gateways[$key])) {
                 throw new RuntimeException("Duplicate VPN gateway identity $key.");
             }
             $gateways[$key] = [
-                'key' => $key, 'id' => $id, 'cloud' => $cloud, 'protocol' => $protocol, 'endpoint' => $endpoint['address'],
+                'key' => $key,
+                'id' => $id,
+                'cloud' => $cloud,
+                'protocol' => $protocol,
+                'endpoint' => $endpoint['address'],
                 'attachments' => $attachments,
                 'interface' => $protocol === 'wireguard'
-                    ? self::hosts($a, 'interfaceIPv4CIDR', 'interfaceIPv6CIDR', $id) : [],
+                    ? self::Hosts($a, 'interfaceIPv4CIDR', 'interfaceIPv6CIDR', $id) : [],
                 'fields' => ['name' => $name, 'description' => $description, 'ionos_tier' => $tier]
-                    + ($protocol === 'ipsec' ? ['ike_version' => $ike === null ? '' : (string) $ike] : ['listen_port' => $port]),
+                    + ($protocol === 'ipsec' ? [
+                        'ike_version' => $ike === null ? '' : (string) $ike
+                    ] : ['listen_port' => $port]),
             ];
         }
         return array_values($gateways);
@@ -205,23 +230,23 @@ final class VpnInventory
     /**
      * Extract optional IPv4 and IPv6 host literals from the provider CIDR fields.
      *
-     * @param array $data Gateway or connection attributes containing the optional CIDRs.
-     * @param string $v4 IPv4 attribute name to read.
-     * @param string $v6 IPv6 attribute name to read.
-     * @param string $id Gateway provider ID used in validation errors.
+     * @param array<array-key, mixed> $aData Gateway or connection attributes containing the optional CIDRs.
+     * @param string $sV4 IPv4 attribute name to read.
+     * @param string $sV6 IPv6 attribute name to read.
+     * @param string $sId Gateway provider ID used in validation errors.
      * @return list<string> Canonical host addresses.
      * @throws RuntimeException If a present CIDR is malformed, lacks a prefix or belongs to the wrong family.
      */
-    private static function hosts(array $data, string $v4, string $v6, string $id): array
+    private static function Hosts(array $aData, string $sV4, string $sV6, string $sId): array
     {
         $hosts = [];
-        foreach ([$v4 => 4, $v6 => 6] as $field => $family) {
-            if (!isset($data[$field])) {
+        foreach ([$sV4 => 4, $sV6 => 6] as $field => $family) {
+            if (!isset($aData[$field])) {
                 continue;
             }
-            $ip = IpFacts::parse($data[$field]);
+            $ip = IpFacts::Parse($aData[$field]);
             if (($ip['family'] ?? null) !== $family || $ip['prefix'] === null) {
-                throw new RuntimeException("Gateway $id has an invalid $field.");
+                throw new RuntimeException("Gateway $sId has an invalid $field.");
             }
             $hosts[] = $ip['address'];
         }

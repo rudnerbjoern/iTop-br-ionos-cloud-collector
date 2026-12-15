@@ -16,7 +16,7 @@ use DateTimeZone;
 use Exception;
 use RuntimeException;
 
-require_once __DIR__ . '/VmInventory.php';
+require_once __DIR__.'/VmInventory.php';
 
 /**
  * Read issuance providers, automation configurations and issued certificates as related resources.
@@ -38,74 +38,77 @@ final class CertificateInventory
     /**
      * Hold native source rows from a complete, internally consistent snapshot.
      *
-     * @param list<array> $providers Issuance provider rows.
-     * @param list<array> $automations Automatic issuance configuration rows.
-     * @param list<array> $certificates Issued certificate rows, including manual uploads.
+     * @param list<array<array-key, mixed>> $aProviders Issuance provider rows.
+     * @param list<array<array-key, mixed>> $aAutomations Automatic issuance configuration rows.
+     * @param list<array<array-key, mixed>> $aCertificates Issued certificate rows, including manual uploads.
      */
     private function __construct(
-        public readonly array $providers,
-        public readonly array $automations,
-        public readonly array $certificates,
+        public readonly array $aProviders,
+        public readonly array $aAutomations,
+        public readonly array $aCertificates,
     ) {
     }
 
     /**
      * Allowlist provider fields while reading a page, before any inventory report is persisted.
      *
-     * @param string $id Reported resource UUID.
-     * @param array $properties Untrusted IONOS properties including fields outside the inventory scope.
-     * @param array $metadata Untrusted resource metadata.
-     * @param string $path Certificate Manager list path.
-     * @return array{id:string,attributes:array,ipFacts:array} Validated, public inventory observation.
+     * @param string $sId Reported resource UUID.
+     * @param array<array-key, mixed> $aProperties Untrusted IONOS properties including fields outside the inventory
+     *     scope.
+     * @param array<array-key, mixed> $aMetadata Untrusted resource metadata.
+     * @param string $sPath Certificate Manager list path.
+     * @return array{id:string,attributes:array<string,mixed>,ipFacts:list<array<string,mixed>>} Validated, public
+     *     inventory observation.
      * @throws InventoryError For missing or malformed identifiers, dates, serial numbers or public fields.
      */
-    public static function project(string $id, array $properties, array $metadata, string $path): array
+    public static function Project(string $sId, array $aProperties, array $aMetadata, string $sPath): array
     {
-        $id = self::identifier($id);
-        $attrs = ['name' => self::text($properties['name'] ?? null)];
-        if ($path === self::AUTOMATIONS || $path === self::CERTIFICATES) {
-            $source = $path === self::AUTOMATIONS ? $properties : $metadata;
-            $attrs['commonName'] = self::text($source['commonName'] ?? null);
-            $names = $source['subjectAlternativeNames'] ?? ($path === self::AUTOMATIONS ? [] : null);
+        $sId = self::Identifier($sId);
+        $attrs = ['name' => self::Text($aProperties['name'] ?? null)];
+        if ($sPath === self::AUTOMATIONS || $sPath === self::CERTIFICATES) {
+            $source = $sPath === self::AUTOMATIONS ? $aProperties : $aMetadata;
+            $attrs['commonName'] = self::Text($source['commonName'] ?? null);
+            $names = $source['subjectAlternativeNames'] ?? ($sPath === self::AUTOMATIONS ? [] : null);
             if (!is_array($names) || !array_is_list($names)) {
                 throw new InventoryError('invalid_certificate_names');
             }
-            $attrs['subjectAlternativeNames'] = array_map(self::text(...), $names);
+            $attrs['subjectAlternativeNames'] = array_map(self::Text(...), $names);
         }
-        if ($path === self::AUTOMATIONS) {
-            $attrs['provider'] = self::identifier($properties['provider'] ?? null);
-            $attrs['keyAlgorithm'] = self::text($properties['keyAlgorithm'] ?? null);
-        } elseif ($path === self::CERTIFICATES) {
-            $attrs['autoCertificate'] = isset($metadata['autoCertificate'])
-                ? self::identifier($metadata['autoCertificate']) : null;
-            $serial = self::text($metadata['serialNumber'] ?? null);
+        if ($sPath === self::AUTOMATIONS) {
+            $attrs['provider'] = self::Identifier($aProperties['provider'] ?? null);
+            $attrs['keyAlgorithm'] = self::Text($aProperties['keyAlgorithm'] ?? null);
+        } elseif ($sPath === self::CERTIFICATES) {
+            $attrs['autoCertificate'] = isset($aMetadata['autoCertificate'])
+                ? self::Identifier($aMetadata['autoCertificate']) : null;
+            $serial = self::Text($aMetadata['serialNumber'] ?? null);
             if (!preg_match('/\A(?:[a-f0-9]+|[a-f0-9]{2}(?::[a-f0-9]{2})+)\z/i', $serial)) {
                 throw new InventoryError('invalid_certificate_serial');
             }
             $attrs['serialNumber'] = $serial;
-            $attrs['notBefore'] = self::utcDate($metadata['notBefore'] ?? null);
-            $attrs['notAfter'] = self::utcDate($metadata['notAfter'] ?? null);
+            $attrs['notBefore'] = self::UtcDate($aMetadata['notBefore'] ?? null);
+            $attrs['notAfter'] = self::UtcDate($aMetadata['notAfter'] ?? null);
             if ($attrs['notAfter'] < $attrs['notBefore']) {
                 throw new InventoryError('invalid_certificate_interval');
             }
         }
-        return ['id' => $id, 'attributes' => $attrs, 'ipFacts' => []];
+        return ['id' => $sId, 'attributes' => $attrs, 'ipFacts' => []];
     }
 
     /**
      * Prepare the three sources together from the Certificate Manager lists at the configured origin.
      *
-     * @param array $report Shared inventory including per-path completeness and projected public observations.
-     * @param int $org Destination organization ID.
-     * @param int $provider Cloud provider organization ID.
+     * @param array<array-key, mixed> $aReport Shared inventory including per-path completeness and projected public
+     *     observations.
+     * @param int $iOrg Destination organization ID.
+     * @param int $iProvider Cloud provider organization ID.
      * @return self Ordered source rows for providers, automation and issued certificates.
      * @throws RuntimeException When any list is incomplete, duplicated or missing, or a reference is inconsistent.
      */
-    public static function fromReport(array $report, int $org, int $provider): self
+    public static function FromReport(array $aReport, int $iOrg, int $iProvider): self
     {
         $lists = [];
         $origin = null;
-        foreach ($report['scopes'] as $scope) {
+        foreach ($aReport['scopes'] as $scope) {
             $path = $scope['template'];
             if ($scope['product'] !== 'cert' || !in_array($path, self::PATHS, true)) {
                 continue;
@@ -136,7 +139,7 @@ final class CertificateInventory
         foreach ($lists as $path => $items) {
             foreach ($items as $id => $attrs) {
                 $row = ['primary_key' => $id, 'provider_resource_id' => $id, 'name' => $attrs['name'],
-                    'org_id' => $org, 'provider_id' => $provider, 'status' => 'production'];
+                    'org_id' => $iOrg, 'provider_id' => $iProvider, 'status' => 'production'];
                 if ($path !== self::PROVIDERS) {
                     $row['common_name'] = $attrs['commonName'];
                     $row['subject_alternative_names'] = implode("\n", $attrs['subjectAlternativeNames']);
@@ -161,52 +164,62 @@ final class CertificateInventory
                 $rows[$path][] = $row;
             }
         }
-        return new self($rows[self::PROVIDERS] ?? [], $rows[self::AUTOMATIONS] ?? [],
-            $rows[self::CERTIFICATES] ?? []);
+        return new self(
+            $rows[self::PROVIDERS] ?? [],
+            $rows[self::AUTOMATIONS] ?? [],
+            $rows[self::CERTIFICATES] ?? []
+        );
     }
 
     /**
      * Convert a provider identifier to its canonical UUID without logging untrusted input.
      *
-     * @param mixed $value UUID supplied by the provider.
+     * @param mixed $Value UUID supplied by the provider.
      * @return string Lowercase UUID.
      * @throws InventoryError If the value is absent or not a UUID.
      */
-    private static function identifier(mixed $value): string
+    private static function Identifier(mixed $Value): string
     {
-        return VmInventory::uuid($value) ?? throw new InventoryError('invalid_certificate_identifier');
+        return VmInventory::Uuid($Value) ?? throw new InventoryError('invalid_certificate_identifier');
     }
 
     /**
      * Validate a public single-line field before copying it into the inventory.
      *
-     * @param mixed $value Provider text.
+     * @param mixed $Value Provider text.
      * @return string Nonempty value suitable for the native iTop field.
      * @throws InventoryError If the value cannot be represented faithfully.
      */
-    private static function text(mixed $value): string
+    private static function Text(mixed $Value): string
     {
-        if (!is_string($value) || trim($value) === '' || $value === '<NULL>' || mb_strlen($value) > 255
-            || preg_match('/[\x00-\x1f\x7f]/', $value)) {
+        if (
+            !is_string($Value) || trim($Value) === '' || $Value === '<NULL>' || mb_strlen($Value) > 255
+            || preg_match('/[\x00-\x1f\x7f]/', $Value)
+        ) {
             throw new InventoryError('invalid_certificate_text');
         }
-        return $value;
+        return $Value;
     }
 
     /**
      * Normalize an API date-time including its offset to the native whole-second UTC format.
      *
-     * @param mixed $value RFC 3339 certificate validity timestamp.
+     * @param mixed $Value RFC 3339 certificate validity timestamp.
      * @return string UTC timestamp suitable for iTop AttributeDateTime.
      * @throws InventoryError If the timestamp is absent or invalid.
      */
-    private static function utcDate(mixed $value): string
+    private static function UtcDate(mixed $Value): string
     {
-        if (!is_string($value) || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/i', $value)) {
+        if (
+            !is_string($Value) || !preg_match(
+                '/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/i',
+                $Value
+            )
+        ) {
             throw new InventoryError('invalid_certificate_date');
         }
         try {
-            $date = new DateTimeImmutable($value);
+            $date = new DateTimeImmutable($Value);
         } catch (Exception) {
             throw new InventoryError('invalid_certificate_date');
         }

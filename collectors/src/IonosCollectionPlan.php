@@ -27,54 +27,55 @@ use RuntimeException;
 final class IonosCollectionPlan extends CollectionPlan
 {
     /** Whether the target model represents network addresses with TeemIP references. */
-    public static bool $useIpam;
+    public static bool $bUseIpam;
 
     /** Whether the target has the IPv6 management module. */
-    public static bool $useIpv6;
+    public static bool $bUseIpv6;
 
-    public static bool $useVpn = false;
+    public static bool $bUseVpn = false;
 
     /** Enable cluster imports only for a selected MariaDB product. */
-    public static bool $useMariaDb = false;
+    public static bool $bUseMariaDb = false;
 
     /** Enable cluster and database imports for a selected PostgreSQL product. */
-    public static bool $usePostgreSql = false;
-    public static bool $useMongoDb = false;
-    public static bool $useValkey = false;
+    public static bool $bUsePostgreSql = false;
+    public static bool $bUseMongoDb = false;
+    public static bool $bUseValkey = false;
 
     /** Enable bucket inventory when Object Storage is selected. */
-    public static bool $useBuckets = false;
+    public static bool $bUseBuckets = false;
 
     /** Enable Certificate Manager sources when its API is selected. */
-    public static bool $useCertificates = false;
+    public static bool $bUseCertificates = false;
 
     /** Whether any Certificate Manager source has been registered. */
-    public bool $hasCertificateSources = false;
+    public bool $bHasCertificateSources = false;
 
     /** Enable NFS phases for a selected NFS product and the installed storage representation. */
-    public static bool $useNfs = false;
-    public static bool $useNfsBridge = false;
+    public static bool $bUseNfs = false;
+    public static bool $bUseNfsBridge = false;
 
     /** Whether the launch sequence imports PCCs and their LAN memberships. */
-    public bool $hasCrossConnects = false;
+    public bool $bHasCrossConnects = false;
 
     /** Actual registered families after applying the launch sequence. */
-    public bool $hasMariaDbSources = false;
-    public bool $hasPostgreSqlSources = false;
-    public bool $hasMongoDbSources = false;
-    public bool $hasValkeySources = false;
+    public bool $bHasMariaDbSources = false;
+    public bool $bHasPostgreSqlSources = false;
+    public bool $bHasMongoDbSources = false;
+    public bool $bHasValkeySources = false;
 
     /** Whether the active plan includes any managed database source. */
-    public bool $hasDatabaseSources = false;
+    public bool $bHasDatabaseSources = false;
 
     /** Whether the active plan includes any VPN source. */
-    public bool $hasVpnSources = false;
+    public bool $bHasVpnSources = false;
 
     /**
      * Register each enabled collector at its requested position after its dependencies.
      *
      * @return bool True once the selected collectors and their dependencies have been registered.
-     * @throws \RuntimeException An enabled collector has an invalid configuration, a duplicate entry or an unsatisfied dependency.
+     * @throws \RuntimeException An enabled collector has an invalid configuration, a duplicate entry or an unsatisfied
+     *     dependency.
      */
     public function AddCollectorsToOrchestrator(): bool
     {
@@ -97,11 +98,11 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosMariaDbServiceCollector' => \BRIonosMariaDbServiceCollector::class,
             'BRIonosMariaDbServerCollector' => \BRIonosMariaDbServerCollector::class,
             'BRIonosMariaDbSchemaCollector' => \BRIonosMariaDbSchemaCollector::class,
-            'BRIonosVdcCollector' => VdcCollector::class,
+            'BRIonosVdcCollector' => __NAMESPACE__.'\\VdcCollector',
             'BRIonosReservedIpv4StatusCollector' => \BRIonosReservedIpv4StatusCollector::class,
             'BRIonosBackupUnitCollector' => \BRIonosBackupUnitCollector::class,
             'BRIonosPrivateCrossConnectCollector' => \BRIonosPrivateCrossConnectCollector::class,
-            'BRIonosLanCollector' => LanCollector::class,
+            'BRIonosLanCollector' => __NAMESPACE__.'\\LanCollector',
             'BRIonosLanIpv4SubnetCollector' => \BRIonosLanIpv4SubnetCollector::class,
             'BRIonosLanIpv4SubnetLinkCollector' => \BRIonosLanIpv4SubnetLinkCollector::class,
             'BRIonosLanIpv6SubnetLinkCollector' => \BRIonosLanIpv6SubnetLinkCollector::class,
@@ -142,7 +143,7 @@ final class IonosCollectionPlan extends CollectionPlan
             'BRIonosVpnIpsecTunnelCollector' => \BRIonosVpnIpsecTunnelCollector::class,
             'BRIonosOSFamilyCollector' => \BRIonosOSFamilyCollector::class,
             'BRIonosOSVersionCollector' => \BRIonosOSVersionCollector::class,
-            'BRIonosVmCollector' => VmCollector::class,
+            'BRIonosVmCollector' => __NAMESPACE__.'\\VmCollector',
             'BRIonosGpuCollector' => \BRIonosGpuCollector::class,
             'BRIonosBlockVolumeCollector' => \BRIonosBlockVolumeCollector::class,
             'BRIonosVolumeAttachmentCollector' => \BRIonosVolumeAttachmentCollector::class,
@@ -223,8 +224,8 @@ final class IonosCollectionPlan extends CollectionPlan
         ];
         $sequence = $this->GetSortedLaunchSequence();
         $enabled = array_column($sequence, 'enable', 'name');
-        $this->hasCrossConnects = ($enabled['BRIonosPrivateCrossConnectCollector'] ?? 'no') === 'yes';
-        if ($this->hasCrossConnects) {
+        $this->bHasCrossConnects = ($enabled['BRIonosPrivateCrossConnectCollector'] ?? 'no') === 'yes';
+        if ($this->bHasCrossConnects) {
             $dependencies['BRIonosLanCollector'][] = 'BRIonosPrivateCrossConnectCollector';
         }
         foreach (['BRIonosOSFamilyCollector', 'BRIonosOSVersionCollector'] as $catalog) {
@@ -239,15 +240,15 @@ final class IonosCollectionPlan extends CollectionPlan
             $dependencies['BRIonosValkeyServerCollector'][] = 'BRIonosDatabaseSoftwareCollector';
         }
         $servicePrerequisites = ['BRIonosLanCollector'];
-        if (self::$useIpam) {
+        if (self::$bUseIpam) {
             $servicePrerequisites[] = 'BRIonosNatIpv4Collector';
-            if (self::$useIpv6) {
+            if (self::$bUseIpv6) {
                 $servicePrerequisites[] = 'BRIonosNatIpv6Collector';
             }
         }
         foreach ($servicePrerequisites as $source) {
             if (($enabled[$source] ?? 'no') === 'yes') {
-                if (self::$useNfsBridge && $source !== 'BRIonosLanCollector') {
+                if (self::$bUseNfsBridge && $source !== 'BRIonosLanCollector') {
                     $dependencies['BRIonosNfsClusterCollector'][] = $source;
                 }
                 $dependencies['BRIonosMariaDbServiceCollector'][] = $source;
@@ -267,7 +268,7 @@ final class IonosCollectionPlan extends CollectionPlan
             static fn ($name) => ($enabled[$name] ?? 'no') === 'yes'
         );
         $dependencies['BRIonosVpnLanCollector'] = $vpnRoots ?: VpnSources::GATEWAY_COLLECTORS;
-        if (self::$useIpam) {
+        if (self::$bUseIpam) {
             if (($enabled['BRIonosNicCollector'] ?? 'no') === 'yes') {
                 $dependencies['BRIonosNatIpv4Collector'][] = 'BRIonosNicCollector';
                 $dependencies['BRIonosNatIpv6Collector'][] = 'BRIonosNicCollector';
@@ -275,7 +276,7 @@ final class IonosCollectionPlan extends CollectionPlan
             $dependencies['BRIonosClassicLoadBalancerCollector'][] = 'BRIonosNatIpv4Collector';
             $addressCollectors = ['BRIonosNatGatewayPublicAddressCollector', 'BRIonosNatGatewayLanAddressCollector',
                 'BRIonosNlbListenerAddressCollector', 'BRIonosNlbBackendAddressCollector'];
-            if (self::$useVpn && $vpnRoots !== []) {
+            if (self::$bUseVpn && $vpnRoots !== []) {
                 // VPN host validation resolves the gateway's Cloud LANs before staging its IPs.
                 $dependencies['BRIonosNatIpv4Collector'][] = 'BRIonosLanCollector';
                 $dependencies['BRIonosNatIpv6Collector'][] = 'BRIonosLanCollector';
@@ -285,19 +286,23 @@ final class IonosCollectionPlan extends CollectionPlan
                 $addressCollectors[] = 'BRIonosVpnLanAddressCollector';
                 $addressCollectors[] = 'BRIonosVpnInterfaceAddressCollector';
             }
-            $assignments = [...$addressCollectors, 'BRIonosNicIpv4LinkCollector', ...(self::$useVpn ? $vpnRoots : [])];
+            $assignments = [...$addressCollectors, 'BRIonosNicIpv4LinkCollector', ...(self::$bUseVpn ? $vpnRoots : [])];
             foreach ($assignments as $source) {
                 if (($enabled[$source] ?? 'no') === 'yes') {
                     $dependencies['BRIonosReservedIpv4StatusCollector'][] = $source;
                 }
             }
             $dependencies['BRIonosAlbTargetGroupMemberCollector'][] = 'BRIonosAlbHttpRuleCollector';
-            array_push($addressCollectors, 'BRIonosAlbListenerAddressCollector',
-                'BRIonosAlbBackendAddressCollector', 'BRIonosAlbTargetGroupMemberCollector');
+            array_push(
+                $addressCollectors,
+                'BRIonosAlbListenerAddressCollector',
+                'BRIonosAlbBackendAddressCollector',
+                'BRIonosAlbTargetGroupMemberCollector'
+            );
             $addressCollectors[] = 'BRIonosNlbRuleTargetCollector';
             foreach ($addressCollectors as $name) {
                 $dependencies[$name][] = 'BRIonosNatIpv4Collector';
-                if (self::$useIpv6) {
+                if (self::$bUseIpv6) {
                     $dependencies[$name][] = 'BRIonosNatIpv6Collector';
                 }
             }
@@ -305,31 +310,60 @@ final class IonosCollectionPlan extends CollectionPlan
         $registered = [];
         foreach ($sequence as $entry) {
             $name = $entry['name'] ?? '';
-            if (!isset($classes[$name]) || !in_array($entry['enable'] ?? '', ['yes', 'no'], true)
-                || !ctype_digit((string) $entry['rank'])) {
+            if (
+                !isset($classes[$name]) || !in_array($entry['enable'] ?? '', ['yes', 'no'], true)
+                || !ctype_digit((string) $entry['rank'])
+            ) {
                 throw new RuntimeException('Invalid entry in collectors_launch_sequence.');
             }
             $certificate = str_starts_with($name, 'BRIonosCertificate');
             $vpn = str_starts_with($name, 'BRIonosVpn');
             $software = $name === 'BRIonosDatabaseSoftwareCollector';
-            $mariaDb = str_starts_with($name, 'BRIonosMariaDb') || ($software && self::$useMariaDb);
-            $postgreSql = str_starts_with($name, 'BRIonosPostgreSql') || ($software && self::$usePostgreSql);
-            $mongoDb = str_starts_with($name, 'BRIonosMongoDb') || ($software && self::$useMongoDb);
-            $valkey = str_starts_with($name, 'BRIonosValkey') || ($software && self::$useValkey);
-            if ($entry['enable'] === 'no' || ($software && !$mariaDb && !$postgreSql && !$mongoDb && !$valkey) || ($vpn && !self::$useVpn) || ($mariaDb && !self::$useMariaDb)
-                || ($certificate && !self::$useCertificates)
-                || ($name === 'BRIonosObjectStorageBucketCollector' && !self::$useBuckets)
-                || (str_starts_with($name, 'BRIonosNfs') && !self::$useNfs)
-                || ($postgreSql && !self::$usePostgreSql)
-                || ($mongoDb && !self::$useMongoDb)
-                || ($valkey && !self::$useValkey)
-                || (in_array($name, ['BRIonosLanIpv4SubnetCollector', 'BRIonosLanIpv4SubnetLinkCollector', 'BRIonosLanIpv6SubnetLinkCollector'], true)
-                    && (!self::$useIpam || ($enabled['BRIonosLanCollector'] ?? 'no') !== 'yes'))
-                || ($name === 'BRIonosLanIpv4SubnetLinkCollector' && ($enabled['BRIonosLanIpv4SubnetCollector'] ?? 'no') !== 'yes')
-                || ($name === 'BRIonosLanIpv6SubnetLinkCollector' && !self::$useIpv6)
-                || (in_array($name, ['BRIonosNatIpv4Collector', 'BRIonosNicIpv4LinkCollector', 'BRIonosReservedIpv4StatusCollector'], true) && !self::$useIpam)
-                || (in_array($name, ['BRIonosNatIpv6Collector', 'BRIonosVdcIpv6BlockCollector', 'BRIonosVdcIpv6AllocationCollector', 'BRIonosNicIpv6LinkCollector'], true)
-                    && !(self::$useIpam && self::$useIpv6))) {
+            $mariaDb = str_starts_with($name, 'BRIonosMariaDb') || ($software && self::$bUseMariaDb);
+            $postgreSql = str_starts_with($name, 'BRIonosPostgreSql') || ($software && self::$bUsePostgreSql);
+            $mongoDb = str_starts_with($name, 'BRIonosMongoDb') || ($software && self::$bUseMongoDb);
+            $valkey = str_starts_with($name, 'BRIonosValkey') || ($software && self::$bUseValkey);
+            if (
+                $entry['enable'] === 'no'
+                || ($software && !$mariaDb && !$postgreSql && !$mongoDb && !$valkey)
+                || ($vpn && !self::$bUseVpn)
+                || ($mariaDb && !self::$bUseMariaDb)
+                || ($certificate && !self::$bUseCertificates)
+                || ($name === 'BRIonosObjectStorageBucketCollector' && !self::$bUseBuckets)
+                || (str_starts_with($name, 'BRIonosNfs') && !self::$bUseNfs)
+                || ($postgreSql && !self::$bUsePostgreSql)
+                || ($mongoDb && !self::$bUseMongoDb)
+                || ($valkey && !self::$bUseValkey)
+                || (in_array(
+                    $name,
+                    [
+                        'BRIonosLanIpv4SubnetCollector',
+                        'BRIonosLanIpv4SubnetLinkCollector',
+                        'BRIonosLanIpv6SubnetLinkCollector'
+                    ],
+                    true
+                )
+                    && (!self::$bUseIpam || ($enabled['BRIonosLanCollector'] ?? 'no') !== 'yes'))
+                || ($name === 'BRIonosLanIpv4SubnetLinkCollector'
+                    && ($enabled['BRIonosLanIpv4SubnetCollector'] ?? 'no') !== 'yes')
+                || ($name === 'BRIonosLanIpv6SubnetLinkCollector' && !self::$bUseIpv6)
+                || (in_array(
+                    $name,
+                    ['BRIonosNatIpv4Collector', 'BRIonosNicIpv4LinkCollector', 'BRIonosReservedIpv4StatusCollector'],
+                    true
+                ) && !self::$bUseIpam)
+                || (in_array(
+                    $name,
+                    [
+                        'BRIonosNatIpv6Collector',
+                        'BRIonosVdcIpv6BlockCollector',
+                        'BRIonosVdcIpv6AllocationCollector',
+                        'BRIonosNicIpv6LinkCollector'
+                    ],
+                    true
+                )
+                    && !(self::$bUseIpam && self::$bUseIpv6))
+            ) {
                 continue;
             }
             // Volume updates are independent, but reported unit UUIDs require the unit source to run first.
@@ -340,30 +374,35 @@ final class IonosCollectionPlan extends CollectionPlan
             if ($name === 'BRIonosLanIpv4SubnetCollector' && isset($registered['BRIonosNatIpv4Collector'])) {
                 throw new RuntimeException("Schedule $name before the IPv4 host collector.");
             }
-            if ($name === 'BRIonosLanIpv6SubnetLinkCollector' && ($enabled['BRIonosVdcIpv6AllocationCollector'] ?? 'no') === 'yes'
-                && !isset($registered['BRIonosVdcIpv6AllocationCollector'])) {
+            if (
+                $name === 'BRIonosLanIpv6SubnetLinkCollector'
+                && ($enabled['BRIonosVdcIpv6AllocationCollector'] ?? 'no') === 'yes'
+                && !isset($registered['BRIonosVdcIpv6AllocationCollector'])
+            ) {
                 throw new RuntimeException("Schedule $name after VDC IPv6 allocation.");
             }
             if (isset($registered[$name]) || array_diff($dependencies[$name], array_keys($registered))) {
-                throw new RuntimeException("Check the order and enabled prerequisites for $name in collectors_launch_sequence.");
+                throw new RuntimeException(
+                    "Check the order and enabled prerequisites for $name in collectors_launch_sequence."
+                );
             }
             if ($certificate) {
-                $this->hasCertificateSources = true;
+                $this->bHasCertificateSources = true;
             }
             if ($vpn) {
-                $this->hasVpnSources = true;
+                $this->bHasVpnSources = true;
             }
             if ($mariaDb || $postgreSql || $mongoDb || $valkey) {
-                $this->hasMariaDbSources = $this->hasMariaDbSources || $mariaDb;
-                $this->hasPostgreSqlSources = $this->hasPostgreSqlSources || $postgreSql;
-                $this->hasMongoDbSources = $this->hasMongoDbSources || $mongoDb;
-                $this->hasValkeySources = $this->hasValkeySources || $valkey;
-                $this->hasDatabaseSources = true;
+                $this->bHasMariaDbSources = $this->bHasMariaDbSources || $mariaDb;
+                $this->bHasPostgreSqlSources = $this->bHasPostgreSqlSources || $postgreSql;
+                $this->bHasMongoDbSources = $this->bHasMongoDbSources || $mongoDb;
+                $this->bHasValkeySources = $this->bHasValkeySources || $valkey;
+                $this->bHasDatabaseSources = true;
             }
             $registered[$name] = array_values($dependencies[$name]);
             Orchestrator::AddCollector(count($registered), $classes[$name]);
         }
-        SourceFailures::configure($registered);
+        SourceFailures::Configure($registered);
         return true;
     }
 }

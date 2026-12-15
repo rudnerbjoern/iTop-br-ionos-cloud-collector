@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector;
 
-require_once __DIR__ . '/DatabaseClusterInventory.php';
+require_once __DIR__.'/DatabaseClusterInventory.php';
 
 /**
  * Read the regional PostgreSQL v2 cluster APIs.

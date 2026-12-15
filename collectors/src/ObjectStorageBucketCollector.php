@@ -12,8 +12,8 @@ declare(strict_types=1);
 use BR\IonosCloud\Collector\ParentScopedCollector;
 use BR\IonosCloud\Collector\S3BucketInventory;
 
-require_once __DIR__ . '/ParentScopedCollector.php';
-require_once __DIR__ . '/S3BucketInventory.php';
+require_once __DIR__.'/ParentScopedCollector.php';
+require_once __DIR__.'/S3BucketInventory.php';
 
 /**
  * Submit one full bucket snapshot for each fully observed user or contract.
@@ -34,38 +34,40 @@ final class BRIonosObjectStorageBucketCollector extends ParentScopedCollector
     /**
      * Project verified S3 observations into native rows and bind even complete empty owner snapshots.
      *
-     * @param array $owners Complete inventories returned by S3BucketInventory.
-     * @param int $org iTop organization owning the bucket CIs.
-     * @param int $provider iTop organization representing IONOS.
-     * @param string $scope Organization and provider qualifier for native sources.
+     * @param array<array-key, mixed> $aOwners Complete inventories returned by S3BucketInventory.
+     * @param int $iOrg iTop organization owning the bucket CIs.
+     * @param int $iProvider iTop organization representing IONOS.
+     * @param string $sScope Organization and provider qualifier for native sources.
      * @return void
      */
-    public static function setOwners(array $owners, int $org, int $provider, string $scope): void
+    public static function SetOwners(array $aOwners, int $iOrg, int $iProvider, string $sScope): void
     {
         $groups = [];
-        foreach ($owners as $key => $owner) {
+        foreach ($aOwners as $key => $owner) {
             $groups[$key] = [];
             foreach ($owner['buckets'] as $bucket) {
                 $groups[$key][] = [
                     'primary_key' => $bucket['name'], 'name' => $bucket['name'],
-                    'org_id' => $org, 'provider_id' => $provider, 'owner_type' => $owner['owner_type'],
-                    'owner_identifier' => $owner['owner_identifier'], 'region' => $bucket['region'], 'status' => 'production',
+                    'org_id' => $iOrg, 'provider_id' => $iProvider, 'owner_type' => $owner['owner_type'],
+                    'owner_identifier' => $owner['owner_identifier'],
+                    'region' => $bucket['region'],
+                    'status' => 'production',
                 ];
             }
         }
-        parent::bindParents($groups, $scope);
+        parent::BindParents($groups, $sScope);
     }
 
     /**
      * Keep each bucket in its own authoritative scope during native CSV validation.
      *
-     * @param array $row Native source row containing its ownership type, identifier and bucket name.
+     * @param array<array-key, mixed> $aRow Native source row containing its ownership type, identifier and bucket name.
      * @return string|null Stable bucket name for the correct owner, or null for a mismatched scope.
      */
-    protected function replicaKey(array $row): ?string
+    protected function ReplicaKey(array $aRow): ?string
     {
-        return S3BucketInventory::ownerKey($row['owner_type'], $row['owner_identifier']) === $this->parentId
-            ? $row['name'] : null;
+        return S3BucketInventory::OwnerKey($aRow['owner_type'], $aRow['owner_identifier']) === $this->sParentId
+            ? $aRow['name'] : null;
     }
 
     /**
@@ -75,6 +77,6 @@ final class BRIonosObjectStorageBucketCollector extends ParentScopedCollector
      */
     public function GetSynchroDataSourceDefinitionFile(): string
     {
-        return dirname(__DIR__) . '/json/ObjectStorageBucketCollector.json';
+        return dirname(__DIR__).'/json/ObjectStorageBucketCollector.json';
     }
 }

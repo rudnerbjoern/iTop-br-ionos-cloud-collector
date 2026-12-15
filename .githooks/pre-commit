@@ -1,0 +1,11 @@
+#!/bin/sh
+# Git starts pre-commit in the worktree root and exports the active index.
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "Commit blocked: install Gitleaks 8.30.1." >&2
+    exit 127
+fi
+gitleaks git --staged --redact=100 --no-banner . >/dev/null 2>&1 || {
+    status=$?
+    echo "Commit blocked: Gitleaks found a secret or could not scan the index. Run the redacted staged check." >&2
+    exit "$status"
+}

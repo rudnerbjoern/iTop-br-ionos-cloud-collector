@@ -45,7 +45,7 @@ From the **Base root**, run `php exec.php --collect_only` to produce the invento
 php exec.php
 ```
 
-A regular run creates a synchronization source when an enabled feature first has records. If that inventory later becomes empty, the source remains so its withdrawal policy can take effect. Schedule the import more frequently than `json_placeholders/full_load_interval` (seven days by default). Check the exit code: independent sources can finish even when one service fails. Keep logs private, especially at `console_log_level=7`, where the Base can print credentials.
+A regular run creates a synchronization source when an enabled feature first has records. If that inventory later becomes empty, the source remains so its withdrawal policy can take effect. Schedule the import more frequently than `json_placeholders/full_load_interval` (seven days by default). Check the exit code: independent sources can finish even when one service fails. The collector masks configured secrets in console output and configuration dumps. Keep logs private. If you enable `eventissue_log_level`, the Base can send raw iTop error responses directly to EventIssue. Restrict access to those records and review their retention period.
 
 ### Import Object Storage buckets
 
@@ -76,3 +76,7 @@ Open the VM’s **GPU cards** tab to see individual cards, their vendor, model a
 ### Server interfaces and host addresses
 
 Open a VM's **Network Interfaces** tab to follow its NICs to their LANs. With TeemIP, you can also open their IP address records. TeemIP IPv6 Management enables IPv6 hosts and allocations.
+
+## Contributing
+
+For local development, see the [verification commands](https://github.com/rudnerbjoern/iTop-br-ionos-cloud-collector/blob/main/.dev/tests/README.md#verification) and [release guide](https://github.com/rudnerbjoern/iTop-br-ionos-cloud-collector/blob/main/scripts/README.md).

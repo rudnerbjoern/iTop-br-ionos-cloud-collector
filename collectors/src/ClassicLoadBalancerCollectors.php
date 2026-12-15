@@ -16,9 +16,9 @@ use BR\IonosCloud\Collector\IpFacts;
 use BR\IonosCloud\Collector\ScopedStagingTable;
 use BR\IonosCloud\Collector\VmInventory;
 
-require_once __DIR__ . '/CloudChildCollector.php';
-require_once __DIR__ . '/ClassicLoadBalancerInventory.php';
-require_once __DIR__ . '/ScopedStagingTable.php';
+require_once __DIR__.'/CloudChildCollector.php';
+require_once __DIR__.'/ClassicLoadBalancerInventory.php';
+require_once __DIR__.'/ScopedStagingTable.php';
 
 /**
  * Native source for Classic Load Balancer CIs.
@@ -32,50 +32,55 @@ require_once __DIR__ . '/ScopedStagingTable.php';
 final class BRIonosClassicLoadBalancerCollector extends CloudChildCollector
 {
     protected const COMPLETE_FULL_LOAD = true;
-    private static bool $ipam = false;
-    private array $columns = [];
+    private static bool $bIpam = false;
+    /** @var array<string,int> */
+    private array $aColumns = [];
 
     /**
      * Select one address representation for this installation.
      *
-     * @param bool $ipam Whether to use TeemIP address references in place of literal addresses.
+     * @param bool $bIpam Whether to use TeemIP address references in place of literal addresses.
      * @return void
      */
-    public static function useIpam(bool $ipam): void
+    public static function UseIpam(bool $bIpam): void
     {
-        self::$ipam = $ipam;
+        self::$bIpam = $bIpam;
     }
 
     /**
      * Replace the literal address column with the bridge field before Base validates the snapshot.
      *
-     * @param array $rows Classic load balancer rows carrying the provider VDC UUID.
-     * @param string $sourceName Full name of the native synchronization source.
+     * @param list<array<string,mixed>> $aRows Classic load balancer rows carrying the provider VDC UUID.
+     * @param string $sSourceName Full name of the native synchronization source.
      * @param Closure(string):int $resolveCloud Resolve a provider VDC UUID to its native Cloud ID.
      * @param string|null $error Coverage failure to report during synchronization, or null for a verified snapshot.
      * @return void
      */
-    public static function setContext(array $rows, string $sourceName, Closure $resolveCloud, ?string $error = null): void
-    {
-        if (self::$ipam) {
-            foreach ($rows as &$row) {
+    public static function SetContext(
+        array $aRows,
+        string $sSourceName,
+        Closure $resolveCloud,
+        ?string $error = null
+    ): void {
+        if (self::$bIpam) {
+            foreach ($aRows as &$row) {
                 $row['ip_address_id'] = $row['ip_address'];
                 unset($row['ip_address']);
             }
             unset($row);
         }
-        parent::setContext($rows, $sourceName, $resolveCloud, $error);
+        parent::SetContext($aRows, $sSourceName, $resolveCloud, $error);
     }
 
     /**
      * Use the provider UUID as the stable replica key.
      *
-     * @param array $row Classic load balancer row with the owning VDC and resource UUIDs.
+     * @param array<array-key, mixed> $aRow Classic load balancer row with the owning VDC and resource UUIDs.
      * @return string|null Balancer UUID, or null when the VDC or resource identity is invalid.
      */
-    protected function replicaKey(array $row): ?string
+    protected function ReplicaKey(array $aRow): ?string
     {
-        return self::isVdcId($row['cloud_id']) ? VmInventory::uuid($row['provider_resource_id']) : null;
+        return self::IsVdcId($aRow['cloud_id']) ? VmInventory::Uuid($aRow['provider_resource_id']) : null;
     }
 
     /**
@@ -86,13 +91,17 @@ final class BRIonosClassicLoadBalancerCollector extends CloudChildCollector
      */
     public function AttributeIsNullified($sAttCode): bool
     {
-        return in_array($sAttCode, ['ip_address', 'ip_address_id', 'dhcp'], true) || parent::AttributeIsNullified($sAttCode);
+        return in_array(
+            $sAttCode,
+            ['ip_address', 'ip_address_id', 'dhcp'],
+            true
+        ) || parent::AttributeIsNullified($sAttCode);
     }
 
     /**
      * Resolve the owning Cloud and the installed bridge's scoped IPv4 host before staging.
      *
-     * @param array $aLineData Ordered CSV cells, updated in place before native synchronization.
+     * @param array<array-key, mixed> $aLineData Ordered CSV cells, updated in place before native synchronization.
      * @param int $iLineIndex Zero-based row index in this chunk. Index zero is the header.
      * @return void
      * @throws \RuntimeException The Cloud or the required TeemIP address cannot be resolved unambiguously.
@@ -100,17 +109,21 @@ final class BRIonosClassicLoadBalancerCollector extends CloudChildCollector
     protected function ProcessLineBeforeSynchro(&$aLineData, $iLineIndex): void
     {
         parent::ProcessLineBeforeSynchro($aLineData, $iLineIndex);
-        if (!self::$ipam) {
+        if (!self::$bIpam) {
             return;
         }
         if ($iLineIndex === 0) {
-            $this->columns = array_flip($aLineData);
+            $this->aColumns = array_flip($aLineData);
             return;
         }
-        $column = $this->columns['ip_address_id'];
+        $column = $this->aColumns['ip_address_id'];
         $address = $aLineData[$column];
         if ($address !== '' && $address !== NULL_VALUE) {
-            $aLineData[$column] = NetworkIpSources::hostId((int) $aLineData[$this->columns['cloud_id']], $address, !IpFacts::isPublic($address));
+            $aLineData[$column] = NetworkIpSources::HostId(
+                (int) $aLineData[$this->aColumns['cloud_id']],
+                $address,
+                !IpFacts::IsPublic($address)
+            );
         }
     }
 
@@ -121,8 +134,8 @@ final class BRIonosClassicLoadBalancerCollector extends CloudChildCollector
      */
     public function GetSynchroDataSourceDefinitionFile(): string
     {
-        $profile = self::$ipam ? 'TeemIp' : '';
-        return dirname(__DIR__) . '/json/ClassicLoadBalancerCollector' . $profile . '.json';
+        $profile = self::$bIpam ? 'TeemIp' : '';
+        return dirname(__DIR__).'/json/ClassicLoadBalancerCollector'.$profile.'.json';
     }
 }
 
@@ -144,26 +157,26 @@ final class BRIonosClassicLoadBalancerNicCollector extends InventorySyncCollecto
     /**
      * Bind only the verified membership snapshot to the native relationship source.
      *
-     * @param array $rows Verified pairs of balancer UUID and NIC UUID.
-     * @param string $name Full name of the native synchronization source.
+     * @param list<array<string,mixed>> $aRows Verified pairs of balancer UUID and NIC UUID.
+     * @param string $sName Full name of the native synchronization source.
      * @param string|null $error Coverage failure to report during synchronization, or null for a verified snapshot.
      * @return void
      */
-    public static function setContext(array $rows, string $name, ?string $error = null): void
+    public static function SetContext(array $aRows, string $sName, ?string $error = null): void
     {
-        parent::setSnapshot($rows, $name, $error);
+        parent::SetSnapshot($aRows, $sName, $error);
     }
 
     /**
      * Identify the membership independently of mutable NIC or balancer details.
      *
-     * @param array $row Attachment row with the load balancer and NIC UUIDs.
+     * @param array<array-key, mixed> $aRow Attachment row with the load balancer and NIC UUIDs.
      * @return string|null Balancer and NIC UUID pair, or null when either identifier is invalid.
      */
-    protected function replicaKey(array $row): ?string
+    protected function ReplicaKey(array $aRow): ?string
     {
-        $balancer = VmInventory::uuid($row['load_balancer_id']);
-        $nic = VmInventory::uuid($row['logicalinterface_id']);
+        $balancer = VmInventory::Uuid($aRow['load_balancer_id']);
+        $nic = VmInventory::Uuid($aRow['logicalinterface_id']);
         return $balancer === null || $nic === null ? null : "$balancer/$nic";
     }
 
@@ -174,6 +187,6 @@ final class BRIonosClassicLoadBalancerNicCollector extends InventorySyncCollecto
      */
     public function GetSynchroDataSourceDefinitionFile(): string
     {
-        return dirname(__DIR__) . '/json/ClassicLoadBalancerNicCollector.json';
+        return dirname(__DIR__).'/json/ClassicLoadBalancerNicCollector.json';
     }
 }

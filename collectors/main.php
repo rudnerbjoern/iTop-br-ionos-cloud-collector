@@ -16,7 +16,11 @@ use Orchestrator;
 use RuntimeException;
 use Utils;
 
-require_once __DIR__ . '/src/Run.php';
+require_once __DIR__.'/src/Run.php';
+require_once __DIR__.'/src/Diagnostics.php';
+require_once __DIR__.'/src/DiagnosticParameters.php';
+
+BaseDiagnostics::Install();
 
 if (Utils::ReadBooleanParameter('dump_config_only', false)) {
     return;
@@ -26,11 +30,13 @@ if (Utils::ReadBooleanParameter('dump_config_only', false)) {
  *
  * @return array<string,mixed> IONOS parameters keyed by name, including the configured bearer credential.
  */
-function inventoryConfig(): array
+function InventoryConfig(): array
 {
     $config = [];
-    foreach (['ionos_token', 'ionos_contract_number', 'ionos_products', 'ionos_api_bases',
-        'ionos_timeout', 'ionos_page_size', 'ionos_max_pages', 'ionos_s3_credentials'] as $key) {
+    foreach (
+        ['ionos_token', 'ionos_contract_number', 'ionos_products', 'ionos_api_bases',
+        'ionos_timeout', 'ionos_page_size', 'ionos_max_pages', 'ionos_s3_credentials'] as $key
+    ) {
         $config[$key] = Utils::GetConfigurationValue($key, null);
     }
     return $config;
@@ -74,8 +80,8 @@ final class IonosCloudInventoryCollector extends Collector
      */
     public function GetVersion()
     {
-        $file = __DIR__ . '/VERSION';
-        return is_file($file) ? trim(file_get_contents($file)) : 'development';
+        $file = __DIR__.'/VERSION';
+        return is_file($file) ? trim(file_get_contents($file) ?: '') : 'development';
     }
 
     /**
@@ -87,7 +93,7 @@ final class IonosCloudInventoryCollector extends Collector
      */
     public function Collect($iMaxChunkSize = 0)
     {
-        return Run::execute(rtrim(APPROOT, '/\\'), inventoryConfig());
+        return Run::Execute(rtrim(APPROOT, '/\\'), InventoryConfig());
     }
 }
 
@@ -95,57 +101,65 @@ Orchestrator::AddRequirement('8.3.0');
 $collectOnly = Utils::ReadBooleanParameter('collect_only', false);
 $configureOnly = Utils::ReadBooleanParameter('configure_only', false);
 if (Utils::ReadBooleanParameter('synchro_only', false) || ($collectOnly && $configureOnly)) {
-    throw new RuntimeException('Use the default command for a fresh VDC sync, or one of --collect_only and --configure_only.');
+    throw new RuntimeException(
+        'Use the default command for a fresh VDC sync, or one of --collect_only and --configure_only.'
+    );
 }
 if ($collectOnly) {
     Orchestrator::AddCollector(1, IonosCloudInventoryCollector::class);
     return;
 }
 
-require_once __DIR__ . '/src/SourceInventory.php';
-require_once __DIR__ . '/src/VdcSync.php';
-require_once __DIR__ . '/src/VdcCollector.php';
-require_once __DIR__ . '/src/LanSync.php';
-require_once __DIR__ . '/src/MariaDbInventory.php';
-require_once __DIR__ . '/src/PostgreSqlInventory.php';
-require_once __DIR__ . '/src/MongoDbInventory.php';
-require_once __DIR__ . '/src/ValkeyInventory.php';
-require_once __DIR__ . '/src/ManagedDatabaseCollectors.php';
-require_once __DIR__ . '/src/CertificateCollectors.php';
-require_once __DIR__ . '/src/ObjectStorageBucketCollector.php';
-require_once __DIR__ . '/src/CertificateInventory.php';
-require_once __DIR__ . '/src/NfsCollectors.php';
-require_once __DIR__ . '/src/NfsInventory.php';
-require_once __DIR__ . '/src/LanCollector.php';
-require_once __DIR__ . '/src/LanSubnetLinkCollectors.php';
-require_once __DIR__ . '/src/PrivateCrossConnectCollector.php';
-require_once __DIR__ . '/src/VolumeCollectors.php';
-require_once __DIR__ . '/src/SecurityGroupCollectors.php';
-require_once __DIR__ . '/src/ClassicLoadBalancerCollectors.php';
-require_once __DIR__ . '/src/VdcIpv6BlockCollector.php';
-require_once __DIR__ . '/src/VdcIpv6AllocationCollector.php';
-require_once __DIR__ . '/src/NatInventory.php';
-require_once __DIR__ . '/src/NatCollectors.php';
-require_once __DIR__ . '/src/NetworkIpSources.php';
-require_once __DIR__ . '/src/NlbInventory.php';
-require_once __DIR__ . '/src/NlbCollectors.php';
-require_once __DIR__ . '/src/AlbCollectors.php';
-require_once __DIR__ . '/src/AlbRoutingCollectors.php';
-require_once __DIR__ . '/src/VpnCollectors.php';
-require_once __DIR__ . '/src/VpnConnectionCollectors.php';
-require_once __DIR__ . '/src/VmOperatingSystems.php';
-require_once __DIR__ . '/src/OSCatalogCollectors.php';
-require_once __DIR__ . '/src/VmCollector.php';
-require_once __DIR__ . '/src/GpuCollector.php';
-require_once __DIR__ . '/src/NicCollectors.php';
+require_once __DIR__.'/src/SourceInventory.php';
+require_once __DIR__.'/src/VdcSync.php';
+require_once __DIR__.'/src/VdcCollector.php';
+require_once __DIR__.'/src/LanSync.php';
+require_once __DIR__.'/src/MariaDbInventory.php';
+require_once __DIR__.'/src/PostgreSqlInventory.php';
+require_once __DIR__.'/src/MongoDbInventory.php';
+require_once __DIR__.'/src/ValkeyInventory.php';
+require_once __DIR__.'/src/ManagedDatabaseCollectors.php';
+require_once __DIR__.'/src/CertificateCollectors.php';
+require_once __DIR__.'/src/ObjectStorageBucketCollector.php';
+require_once __DIR__.'/src/CertificateInventory.php';
+require_once __DIR__.'/src/NfsCollectors.php';
+require_once __DIR__.'/src/NfsInventory.php';
+require_once __DIR__.'/src/LanCollector.php';
+require_once __DIR__.'/src/LanSubnetLinkCollectors.php';
+require_once __DIR__.'/src/PrivateCrossConnectCollector.php';
+require_once __DIR__.'/src/VolumeCollectors.php';
+require_once __DIR__.'/src/SecurityGroupCollectors.php';
+require_once __DIR__.'/src/ClassicLoadBalancerCollectors.php';
+require_once __DIR__.'/src/VdcIpv6BlockCollector.php';
+require_once __DIR__.'/src/VdcIpv6AllocationCollector.php';
+require_once __DIR__.'/src/NatInventory.php';
+require_once __DIR__.'/src/NatCollectors.php';
+require_once __DIR__.'/src/NetworkIpSources.php';
+require_once __DIR__.'/src/NlbInventory.php';
+require_once __DIR__.'/src/NlbCollectors.php';
+require_once __DIR__.'/src/AlbCollectors.php';
+require_once __DIR__.'/src/AlbRoutingCollectors.php';
+require_once __DIR__.'/src/VpnCollectors.php';
+require_once __DIR__.'/src/VpnConnectionCollectors.php';
+require_once __DIR__.'/src/VmOperatingSystems.php';
+require_once __DIR__.'/src/OSCatalogCollectors.php';
+require_once __DIR__.'/src/VmCollector.php';
+require_once __DIR__.'/src/GpuCollector.php';
+require_once __DIR__.'/src/NicCollectors.php';
 
-$org = filter_var(Utils::GetConfigurationValue('ionos_org_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
-$provider = filter_var(Utils::GetConfigurationValue('ionos_provider_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+$org = filter_var(Utils::GetConfigurationValue('ionos_org_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$provider = filter_var(
+    Utils::GetConfigurationValue('ionos_provider_id'),
+    FILTER_VALIDATE_INT,
+    ['options' => ['min_range' => 1]]
+);
 if (!$org || !$provider) {
     throw new RuntimeException('Set ionos_org_id and ionos_provider_id to existing iTop organization IDs.');
 }
-if (trim(Utils::GetConfigurationValue('itop_url')) === ''
-    || (Utils::GetConfigurationValue('itop_token') === '' && Utils::GetConfigurationValue('itop_login') === '')) {
+if (
+    trim(Utils::GetConfigurationValue('itop_url')) === ''
+    || (Utils::GetConfigurationValue('itop_token') === '' && Utils::GetConfigurationValue('itop_login') === '')
+) {
     throw new RuntimeException('Set the iTop URL and target credentials before running VDC synchronization.');
 }
 // Base CSVs share a data directory. Keep configuration, collection and synchronization in one exclusive run.
@@ -159,12 +173,14 @@ register_shutdown_function(
      *
      * @return void
      */
-    static function () use ($lock): void { fclose($lock); }
+    static function () use ($lock): void {
+        fclose($lock);
+    }
 );
 
 $client = new \RestClient();
 $client->SetVersion('1.4');
-$capabilities = VdcSync::targetCapabilities($client->Get(...));
+$capabilities = VdcSync::TargetCapabilities($client->Get(...));
 Utils::CheckModuleInstallation('br-cloud-datamodel/0.4.0', true, $client);
 Utils::CheckModuleInstallation('br-ionos-cloud-datamodel/0.4.0', true, $client);
 if ($capabilities['ipam']) {
@@ -174,31 +190,31 @@ if ($capabilities['ipv6']) {
     Utils::CheckModuleInstallation('teemip-ipv6-mgmt', true, $client);
 }
 $resolver = new VdcResolver($client->Get(...));
-$resolver->organization($org);
-$resolver->organization($provider);
-$config = inventoryConfig();
+$resolver->Organization($org);
+$resolver->Organization($provider);
+$config = InventoryConfig();
 $contract = trim((string) ($config['ionos_contract_number'] ?? ''));
 if ($contract !== '' && !ctype_digit($contract)) {
     throw new RuntimeException('Invalid IONOS contract number.');
 }
-$sourceScope = "org $org - provider $provider" . ($contract === '' ? '' : " - contract $contract");
-SourceDefinitions::load(new CheckedTargetRead($client->Get(...)), $sourceScope);
+$sourceScope = "org $org - provider $provider".($contract === '' ? '' : " - contract $contract");
+SourceDefinitions::Load(new CheckedTargetRead($client->Get(...)), $sourceScope);
 $vdcs = $lans = $gateways = $balancers = [];
 $servers = $vpnGateways = [];
 $report = [];
-require_once __DIR__ . '/src/IonosCollectionPlan.php';
-$products = Run::selectedProducts($config);
-IonosCollectionPlan::$useBuckets = isset($products['objectstoragemanagement']);
-IonosCollectionPlan::$useCertificates = isset($products['cert']);
-IonosCollectionPlan::$useVpn = isset($products['vpn']);
-IonosCollectionPlan::$useMariaDb = isset($products['dbaas/mariadb']) || isset($products['mariadb-v1']);
-IonosCollectionPlan::$usePostgreSql = (bool) array_intersect_key($products, PostgreSqlInventory::PRODUCTS);
-IonosCollectionPlan::$useMongoDb = (bool) array_intersect_key($products, MongoDbInventory::PRODUCTS);
-IonosCollectionPlan::$useValkey = (bool) array_intersect_key($products, ValkeyInventory::PRODUCTS);
-IonosCollectionPlan::$useNfs = isset($products['nfs']) && $capabilities['storage'];
-IonosCollectionPlan::$useNfsBridge = $capabilities['storageBridge'];
-IonosCollectionPlan::$useIpam = $capabilities['ipam'];
-IonosCollectionPlan::$useIpv6 = $capabilities['ipv6'];
+require_once __DIR__.'/src/IonosCollectionPlan.php';
+$products = Run::SelectedProducts($config);
+IonosCollectionPlan::$bUseBuckets = isset($products['objectstoragemanagement']);
+IonosCollectionPlan::$bUseCertificates = isset($products['cert']);
+IonosCollectionPlan::$bUseVpn = isset($products['vpn']);
+IonosCollectionPlan::$bUseMariaDb = isset($products['dbaas/mariadb']) || isset($products['mariadb-v1']);
+IonosCollectionPlan::$bUsePostgreSql = (bool) array_intersect_key($products, PostgreSqlInventory::PRODUCTS);
+IonosCollectionPlan::$bUseMongoDb = (bool) array_intersect_key($products, MongoDbInventory::PRODUCTS);
+IonosCollectionPlan::$bUseValkey = (bool) array_intersect_key($products, ValkeyInventory::PRODUCTS);
+IonosCollectionPlan::$bUseNfs = isset($products['nfs']) && $capabilities['storage'];
+IonosCollectionPlan::$bUseNfsBridge = $capabilities['storageBridge'];
+IonosCollectionPlan::$bUseIpam = $capabilities['ipam'];
+IonosCollectionPlan::$bUseIpv6 = $capabilities['ipv6'];
 Orchestrator::UseCollectionPlan(IonosCollectionPlan::class);
 $plan = IonosCollectionPlan::GetPlan();
 $enabled = array_column($plan->GetSortedLaunchSequence(), 'enable', 'name');
@@ -206,7 +222,7 @@ $ipOrg = $org;
 $ipSources = [\BRIonosNatIpv4Collector::class, \BRIonosNatIpv6Collector::class];
 $lanLinkSources = [4 => \BRIonosLanIpv4SubnetLinkCollector::class, 6 => \BRIonosLanIpv6SubnetLinkCollector::class];
 if ($capabilities['ipam']) {
-    $ipOrg = SourceInventory::prepare(
+    $ipOrg = SourceInventory::Prepare(
         [...$ipSources, \BRIonosLanIpv4SubnetCollector::class, ...$lanLinkSources],
         /**
          * Choose the organization that owns the TeemIP addresses for this run.
@@ -221,9 +237,11 @@ if ($capabilities['ipam']) {
             }
             $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($id === false) {
-                throw new RuntimeException('Set ionos_ip_org_id to an existing positive iTop organization ID or leave it empty.');
+                throw new RuntimeException(
+                    'Set ionos_ip_org_id to an existing positive iTop organization ID or leave it empty.'
+                );
             }
-            return $resolver->organization($id);
+            return $resolver->Organization($id);
         }
     ) ?? $org;
 }
@@ -238,7 +256,7 @@ $gpusEnabled = ($enabled['BRIonosGpuCollector'] ?? 'no') === 'yes';
 $gpus = [];
 $volumesEnabled = ($enabled['BRIonosBlockVolumeCollector'] ?? 'no') === 'yes';
 $attachmentsEnabled = ($enabled['BRIonosVolumeAttachmentCollector'] ?? 'no') === 'yes';
-$nfsEnabled = IonosCollectionPlan::$useNfs && ($enabled['BRIonosNfsClusterCollector'] ?? 'no') === 'yes';
+$nfsEnabled = IonosCollectionPlan::$bUseNfs && ($enabled['BRIonosNfsClusterCollector'] ?? 'no') === 'yes';
 $sharesEnabled = $nfsEnabled && ($enabled['BRIonosNfsShareCollector'] ?? 'no') === 'yes';
 $securitySources = array_intersect([
     'groups' => \BRIonosSecurityGroupCollector::class,
@@ -273,17 +291,30 @@ $natRulesEnabled = ($enabled['BRIonosNatGatewayRuleCollector'] ?? 'no') === 'yes
 $volumes = $attachments = $reservations = $natRules = [];
 $crossConnects = null;
 $databaseEngines = [
-    \BRIonosMariaDbServiceCollector::class => [$plan->hasMariaDbSources, MariaDbInventory::class, MariaDbSources::class],
-    \BRIonosPostgreSqlServiceCollector::class => [$plan->hasPostgreSqlSources, PostgreSqlInventory::class, PostgreSqlSources::class],
-    \BRIonosMongoDbServiceCollector::class => [$plan->hasMongoDbSources, MongoDbInventory::class, MongoDbSources::class],
-    \BRIonosValkeyServiceCollector::class => [$plan->hasValkeySources, ValkeyInventory::class, ValkeySources::class],
+    \BRIonosMariaDbServiceCollector::class => [
+        $plan->bHasMariaDbSources,
+        MariaDbInventory::class,
+        MariaDbSources::class
+    ],
+    \BRIonosPostgreSqlServiceCollector::class => [
+        $plan->bHasPostgreSqlSources,
+        PostgreSqlInventory::class,
+        PostgreSqlSources::class
+    ],
+    \BRIonosMongoDbServiceCollector::class => [
+        $plan->bHasMongoDbSources,
+        MongoDbInventory::class,
+        MongoDbSources::class
+    ],
+    \BRIonosValkeyServiceCollector::class => [$plan->bHasValkeySources, ValkeyInventory::class, ValkeySources::class],
 ];
 $databaseEngines = array_filter(
     $databaseEngines,
     /**
      * Select database engine families needed by this launch plan.
      *
-     * @param array{bool,class-string,class-string} $engine Enabled flag, inventory class and source configuration class.
+     * @param array{bool,class-string,class-string} $engine Enabled flag, inventory class and source configuration
+     *     class.
      * @return bool True when the plan needs the engine.
      */
     static fn (array $engine) => $engine[0]
@@ -291,14 +322,7 @@ $databaseEngines = array_filter(
 $databaseServices = array_fill_keys(array_keys($databaseEngines), []);
 $databaseCatalogComplete = true;
 $vmCatalogInputsValid = true;
-$reportWarning =
-    /**
-     * Send a nonfatal inventory warning to the Base logger.
-     *
-     * @param string $warning Diagnostic supplied by the inventory projection.
-     * @return void
-     */
-    static fn (string $warning) => Utils::Log(LOG_WARNING, $warning);
+$reportWarning = Diagnostics::Warning(...);
 $resolveCloud =
     /**
      * Resolve a VDC in the configured provider and customer organizations.
@@ -307,23 +331,45 @@ $resolveCloud =
      * @return int Native Cloud ID.
      * @throws RuntimeException If the parent Cloud cannot be resolved uniquely.
      */
-    static fn (string $uuid): int => $resolver->cloud($provider, $org, $uuid);
+    static fn (string $uuid): int => $resolver->Cloud($provider, $org, $uuid);
 if (!$configureOnly) {
-    $report = Run::read($config, syncOnly: true, includeOs: $familyEnabled,
-        selectedProducts: $products, includeReservations: $reservationsEnabled,
-        includeVolumes: $volumesEnabled, includeAttachments: $attachmentsEnabled, includeMariaDb: $plan->hasMariaDbSources,
-        includePostgreSql: $plan->hasPostgreSqlSources, includeMongoDb: $plan->hasMongoDbSources,
-        includeValkey: $plan->hasValkeySources, includeNatRules: $natRulesEnabled, includeCrossConnects: $plan->hasCrossConnects,
-        includeNlbRules: $nlbRulesEnabled, includeClassicBalancers: $classicEnabled, includeClassicMemberships: $classicMembersEnabled,
-        includeAlbs: $albEnabled, includeAlbRules: $albRulesEnabled, includeTargetGroups: $groupsEnabled,
-        includeNfs: $nfsEnabled, includeNfsShares: $sharesEnabled, vpnConnectionProtocols: array_keys($vpnConnectionSources),
-        securitySources: array_keys($securitySources), includeBackupUnits: $backupUnitsEnabled,
-        includeCertificates: $plan->hasCertificateSources, includeGpus: $gpusEnabled);
-    if (IonosCollectionPlan::$useBuckets && ($enabled['BRIonosObjectStorageBucketCollector'] ?? 'no') === 'yes') {
-        $bucketOwners = S3BucketInventory::observe($config['ionos_s3_credentials'], (int) $config['ionos_timeout'], SourceFailures::report(...));
+    $report = Run::Read(
+        $config,
+        bSyncOnly: true,
+        bIncludeOs: $familyEnabled,
+        selectedProducts: $products,
+        bIncludeReservations: $reservationsEnabled,
+        bIncludeVolumes: $volumesEnabled,
+        bIncludeAttachments: $attachmentsEnabled,
+        bIncludeMariaDb: $plan->bHasMariaDbSources,
+        bIncludePostgreSql: $plan->bHasPostgreSqlSources,
+        bIncludeMongoDb: $plan->bHasMongoDbSources,
+        bIncludeValkey: $plan->bHasValkeySources,
+        bIncludeNatRules: $natRulesEnabled,
+        bIncludeCrossConnects: $plan->bHasCrossConnects,
+        bIncludeNlbRules: $nlbRulesEnabled,
+        bIncludeClassicBalancers: $classicEnabled,
+        bIncludeClassicMemberships: $classicMembersEnabled,
+        bIncludeAlbs: $albEnabled,
+        bIncludeAlbRules: $albRulesEnabled,
+        bIncludeTargetGroups: $groupsEnabled,
+        bIncludeNfs: $nfsEnabled,
+        bIncludeNfsShares: $sharesEnabled,
+        aVpnConnectionProtocols: array_keys($vpnConnectionSources),
+        aSecuritySources: array_keys($securitySources),
+        bIncludeBackupUnits: $backupUnitsEnabled,
+        bIncludeCertificates: $plan->bHasCertificateSources,
+        bIncludeGpus: $gpusEnabled
+    );
+    if (IonosCollectionPlan::$bUseBuckets && ($enabled['BRIonosObjectStorageBucketCollector'] ?? 'no') === 'yes') {
+        $bucketOwners = S3BucketInventory::Observe(
+            $config['ionos_s3_credentials'],
+            (int) $config['ionos_timeout'],
+            SourceFailures::Report(...)
+        );
     }
-    if ($plan->hasCertificateSources) {
-        $certificates = SourceInventory::prepare(
+    if ($plan->bHasCertificateSources) {
+        $certificates = SourceInventory::Prepare(
             [\BRIonosCertificateProviderCollector::class, \BRIonosCertificateAutomationCollector::class,
                 \BRIonosCertificateCollector::class],
             /**
@@ -332,23 +378,23 @@ if (!$configureOnly) {
              * @return CertificateInventory Contract-wide providers, automation and issued certificates.
              * @throws RuntimeException If any required scope or certificate relationship is incomplete.
              */
-            static fn () => CertificateInventory::fromReport($report, $org, $provider)
+            static fn () => CertificateInventory::FromReport($report, $org, $provider)
         );
     }
     if ($backupUnitsEnabled) {
-        $backupUnits = SourceInventory::prepare(
+        $backupUnits = SourceInventory::Prepare(
             \BRIonosBackupUnitCollector::class,
             /**
              * Prepare current contract units for native lifecycle and provisioning references.
              *
-             * @return array<string,array> Unit rows indexed by provider UUID.
+             * @return array<string,array<array-key, mixed>> Unit rows indexed by provider UUID.
              * @throws RuntimeException If the unit list is incomplete or invalid.
              */
-            static fn () => VolumeInventory::backupUnits($report, $org)
+            static fn () => VolumeInventory::BackupUnits($report, $org)
         );
     }
-    if ($plan->hasCrossConnects) {
-        $crossConnects = SourceInventory::prepare(
+    if ($plan->bHasCrossConnects) {
+        $crossConnects = SourceInventory::Prepare(
             \BRIonosPrivateCrossConnectCollector::class,
             /**
              * Validate the contract-wide private cross-connect inventory.
@@ -357,35 +403,35 @@ if (!$configureOnly) {
              * @throws RuntimeException If the PCC scope or its records fail validation.
              */
             static fn () =>
-                PrivateCrossConnectInventory::fromReport($report, $org)
+                PrivateCrossConnectInventory::FromReport($report, $org)
         );
     }
     if ($reservationsEnabled) {
-        $reservations = SourceInventory::prepare(
+        $reservations = SourceInventory::Prepare(
             \BRIonosReservedIpv4StatusCollector::class,
             /**
              * Read IPv4 reservation membership from the verified compute scope.
              *
-             * @return array Reservation blocks and per-address occupancy evidence.
+             * @return array<array-key, mixed> Reservation blocks and per-address occupancy evidence.
              * @throws RuntimeException If the required compute scope is unavailable.
              * @throws InventoryError If a reservation identity or membership is ambiguous.
              */
             static fn () =>
-                Ipv4Reservations::blocks(SourceInventory::compute($report, Ipv4Reservations::TEMPLATE))
+                Ipv4Reservations::Blocks(SourceInventory::Compute($report, Ipv4Reservations::TEMPLATE))
         ) ?? [];
     }
     $datacenters = '/datacenters';
     $lanTemplate = '/datacenters/{datacenterId}/lans';
-    $vdcs = SourceInventory::prepare(
+    $vdcs = SourceInventory::Prepare(
         \BRIonosVdcCollector::class,
         /**
          * Resolve owning organizations and locations for the observed datacenters.
          *
-         * @return list<array> Native Cloud source rows.
+         * @return list<array<array-key, mixed>> Native Cloud source rows.
          * @throws RuntimeException If VDC coverage, identity or a required reference fails validation.
          */
         static fn () =>
-            VdcSync::rows(SourceInventory::compute($report, $datacenters), $resolver, $org, $provider)
+            VdcSync::Rows(SourceInventory::Compute($report, $datacenters), $resolver, $org, $provider)
     );
     $vmCatalogInputsValid = $vdcs !== null;
     $vdcs ??= [];
@@ -398,256 +444,279 @@ if (!$configureOnly) {
          */
         static function (string $error) use (&$vmCatalogInputsValid): void {
             $vmCatalogInputsValid = false;
-            SourceFailures::block(\BRIonosVmCollector::class, $error);
+            SourceFailures::Block(\BRIonosVmCollector::class, $error);
         };
-    $servers = SourceInventory::prepare(
+    $servers = SourceInventory::Prepare(
         \BRIonosVmCollector::class,
         /**
          * Project the servers observed under each VDC for VM synchronization.
          *
-         * @return array VM rows from the accepted server observations.
+         * @return array<array-key, mixed> VM rows from the accepted server observations.
          */
         static fn () =>
-            VmInventory::rows($report, $vdcs, $invalidServers)
+            VmInventory::Rows($report, $vdcs, $invalidServers)
     );
     $vmCatalogInputsValid = $vmCatalogInputsValid && $servers !== null;
     $servers ??= [];
     if ($gpusEnabled && $vmCatalogInputsValid) {
-        $gpus = SourceInventory::prepare(
+        $gpus = SourceInventory::Prepare(
             \BRIonosGpuCollector::class,
             /**
              * Prepare GPU rows for each VM with a verified card list.
              *
-             * @return array<string,list<array>> Native rows keyed by server UUID.
+             * @return array<string,list<array<array-key, mixed>>> Native rows keyed by server UUID.
              */
-            static fn (): array => GpuInventory::byServer($report, $servers, $org, SourceFailures::report(...))
+            static fn (): array => GpuInventory::ByServer($report, $servers, $org, SourceFailures::Report(...))
         ) ?? [];
     }
     if ($classicEnabled) {
-        $classicBalancers = SourceInventory::prepare(
+        $classicBalancers = SourceInventory::Prepare(
             \BRIonosClassicLoadBalancerCollector::class,
             /**
              * Read classic load balancers from the validated VDC inventory.
              *
-             * @return array Balancers with their provider IDs and network settings.
+             * @return array<array-key, mixed> Balancers with their provider IDs and network settings.
              * @throws RuntimeException If a required collection or balancer is invalid.
              */
             static fn () =>
-                ClassicLoadBalancerInventory::balancers($report, $vdcs)
+                ClassicLoadBalancerInventory::Balancers($report, $vdcs)
         ) ?? [];
     }
     if ($volumesEnabled) {
-        $volumes = SourceInventory::prepare(
+        $volumes = SourceInventory::Prepare(
             \BRIonosBlockVolumeCollector::class,
             /**
              * Collect attached and detached block volumes under the observed VDCs.
              *
-             * @return array Validated volume source rows.
+             * @return array<array-key, mixed> Validated volume source rows.
              * @throws RuntimeException If volume coverage or identity fails validation.
              */
             static fn () =>
-                VolumeInventory::volumes($report, $vdcs, $backupUnits, $reportWarning)
+                VolumeInventory::Volumes($report, $vdcs, $backupUnits, $reportWarning)
         ) ?? [];
     }
     if ($attachmentsEnabled) {
-        $attachments = SourceInventory::prepare(
+        $attachments = SourceInventory::Prepare(
             \BRIonosVolumeAttachmentCollector::class,
             /**
              * Resolve the reported server and disk pairs for the attachment source.
              *
-             * @return array Validated attachment rows.
+             * @return array<array-key, mixed> Validated attachment rows.
              * @throws RuntimeException If the attachment lists are incomplete or report conflicting ownership.
              */
             static fn () =>
-                VolumeInventory::attachments($report, $servers, $volumes)
+                VolumeInventory::Attachments($report, $servers, $volumes)
         ) ?? [];
     }
-    $lans = SourceInventory::prepare(
+    $lans = SourceInventory::Prepare(
         \BRIonosLanCollector::class,
         /**
          * Prepare Cloud LAN rows and match reported private cross-connect memberships.
          *
-         * @return array LAN source rows scoped to their VDCs.
+         * @return array<array-key, mixed> LAN source rows scoped to their VDCs.
          * @throws RuntimeException If the required VDC or LAN inventory fails validation.
          */
         static fn () =>
-            LanSync::rows(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs, $crossConnects, SourceFailures::report(...))
+            LanSync::Rows(
+                SourceInventory::Compute($report, $datacenters, $lanTemplate),
+                $vdcs,
+                $crossConnects,
+                SourceFailures::Report(...)
+            )
     ) ?? [];
     if ($nfsEnabled) {
-        $nfsClusters = SourceInventory::prepare(
+        $nfsClusters = SourceInventory::Prepare(
             \BRIonosNfsClusterCollector::class,
             /**
              * Prepare file storage clusters with their service LANs.
              *
-             * @return array Validated NAS cluster observations.
+             * @return array<array-key, mixed> Validated NAS cluster observations.
              * @throws RuntimeException If the required regional inventory or cluster properties are invalid.
              */
             static fn () =>
-                NfsInventory::clusters($report, $lans)
+                NfsInventory::Clusters($report, $lans)
         ) ?? [];
         if ($sharesEnabled) {
             foreach ($nfsClusters as $cluster) {
                 try {
-                    $nfsShares[$cluster['provider_resource_id']] = NfsInventory::shares($report, $cluster);
+                    $nfsShares[$cluster['provider_resource_id']] = NfsInventory::Shares($report, $cluster);
                 } catch (\Throwable $error) {
                     // Withhold this source. An empty complete list would authorize native expiry.
-                    SourceFailures::report($error->getMessage());
+                    SourceFailures::Report(Diagnostics::Failure($error));
                 }
             }
         }
     }
     if ($subnetsEnabled) {
-        $subnets = SourceInventory::prepare(
+        $subnets = SourceInventory::Prepare(
             \BRIonosLanIpv4SubnetCollector::class,
             /**
              * Collect IPv4 subnet observations from the validated LAN inventory.
              *
-             * @return array Reported prefixes with their VDC and LAN context.
+             * @return array<array-key, mixed> Reported prefixes with their VDC and LAN context.
              * @throws RuntimeException If the required compute scopes are unavailable or invalid.
              */
             static fn () =>
-                LanIpv4Subnets::observations(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs, $lans)
+                LanIpv4Subnets::Observations(
+                    SourceInventory::Compute($report, $datacenters, $lanTemplate),
+                    $vdcs,
+                    $lans
+                )
         ) ?? [];
     }
     if ($lanLinksEnabled) {
-        $linkLans = SourceInventory::prepare(
+        $linkLans = SourceInventory::Prepare(
             $lanLinkSources,
             /**
              * Group reported LAN items by VDC for subnet assignment.
              *
-             * @return array<string,array> LAN lists keyed by VDC UUID.
+             * @return array<string,array<array-key, mixed>> LAN lists keyed by VDC UUID.
              * @throws RuntimeException If the required LAN lists are missing, ambiguous or incomplete.
              */
             static fn () =>
-                VdcChildScopes::items(SourceInventory::compute($report, $datacenters, $lanTemplate), $vdcs, 'lans')
+                VdcChildScopes::Items(SourceInventory::Compute($report, $datacenters, $lanTemplate), $vdcs, 'lans')
         ) ?? [];
     }
-    $gateways = SourceInventory::prepare(
+    $gateways = SourceInventory::Prepare(
         \BRIonosNatGatewayCollector::class,
         /**
          * Validate the NAT gateway inventory for the selected VDCs.
          *
-         * @return array Gateways with their public addresses and LAN attachments.
+         * @return array<array-key, mixed> Gateways with their public addresses and LAN attachments.
          * @throws RuntimeException If the compute scopes or a gateway fail validation.
          */
         static fn () =>
-            NatInventory::gateways(SourceInventory::compute($report, $datacenters, $lanTemplate,
-                '/datacenters/{datacenterId}/natgateways'), $vdcs)
+            NatInventory::Gateways(SourceInventory::Compute(
+                $report,
+                $datacenters,
+                $lanTemplate,
+                '/datacenters/{datacenterId}/natgateways'
+            ), $vdcs)
     );
     if ($natRulesEnabled) {
-        $natRules = SourceInventory::prepare(
+        $natRules = SourceInventory::Prepare(
             \BRIonosNatGatewayRuleCollector::class,
             /**
              * Read translation rules under the observed NAT gateways.
              *
-             * @return array Validated NAT rule rows.
+             * @return array<array-key, mixed> Validated NAT rule rows.
              * @throws RuntimeException If gateway rule coverage or rule properties are invalid.
              */
             static fn () =>
-                NatInventory::rules($report, $gateways ?? [])
+                NatInventory::Rules($report, $gateways ?? [])
         ) ?? [];
     }
-    $balancers = SourceInventory::prepare(
+    $balancers = SourceInventory::Prepare(
         \BRIonosNlbCollector::class,
         /**
          * Resolve listener and backend networks for the observed network load balancers.
          *
-         * @return array Balancer observations with their LAN and address assignments.
+         * @return array<array-key, mixed> Balancer observations with their LAN and address assignments.
          * @throws RuntimeException If inventory coverage or network references fail validation.
          */
         static fn () =>
-            NlbInventory::loadBalancers(SourceInventory::compute($report, $datacenters, $lanTemplate,
-                '/datacenters/{datacenterId}/networkloadbalancers'), $vdcs, $lans)
+            NlbInventory::LoadBalancers(SourceInventory::Compute(
+                $report,
+                $datacenters,
+                $lanTemplate,
+                '/datacenters/{datacenterId}/networkloadbalancers'
+            ), $vdcs, $lans)
     );
     if ($nlbRulesEnabled) {
-        $nlbRules = SourceInventory::prepare(
+        $nlbRules = SourceInventory::Prepare(
             \BRIonosNlbForwardingRuleCollector::class,
             /**
              * Collect the forwarding rules under each observed network load balancer.
              *
-             * @return array Validated rules with their target observations.
+             * @return array<array-key, mixed> Validated rules with their target observations.
              * @throws RuntimeException If any required rule list or rule is invalid.
              */
             static fn () =>
-                NlbForwardingInventory::rules($report, $balancers ?? [])
+                NlbForwardingInventory::Rules($report, $balancers ?? [])
         ) ?? [];
         if (($enabled['BRIonosNlbRuleTargetCollector'] ?? 'no') === 'yes') {
-            $nlbTargets = SourceInventory::prepare(
+            $nlbTargets = SourceInventory::Prepare(
                 \BRIonosNlbRuleTargetCollector::class,
                 /**
                  * Project network load balancer targets for the installed address model.
                  *
-                 * @return array Validated forwarding rule endpoints.
+                 * @return array<array-key, mixed> Validated forwarding rule endpoints.
                  * @throws RuntimeException If target membership or endpoint properties are invalid.
                  */
                 static fn () =>
-                    NlbForwardingInventory::targets($nlbRules, $capabilities['ipam'], $capabilities['ipv6'])
+                    NlbForwardingInventory::Targets($nlbRules, $capabilities['ipam'], $capabilities['ipv6'])
             ) ?? [];
         }
     }
     if ($albEnabled || $reservationsEnabled) {
-        $albs = SourceInventory::prepare(
+        $albs = SourceInventory::Prepare(
             \BRIonosAlbCollector::class,
             /**
              * Project the application load balancers and their two LAN roles.
              *
-             * @return array Validated balancer observations.
+             * @return array<array-key, mixed> Validated balancer observations.
              * @throws RuntimeException If balancer coverage or LAN references fail validation.
              */
             static fn () =>
-                AlbInventory::loadBalancers($report, $vdcs, $lans)
+                AlbInventory::LoadBalancers($report, $vdcs, $lans)
         );
     }
     if ($groupsEnabled) {
-        $targetGroups = SourceInventory::prepare(
+        $targetGroups = SourceInventory::Prepare(
             \BRIonosAlbTargetGroupCollector::class,
             /**
              * Read contract-wide target groups, including groups unused by a listener.
              *
-             * @return array Target group rows carrying their membership observations.
+             * @return array<array-key, mixed> Target group rows carrying their membership observations.
              * @throws RuntimeException If target group coverage or identity fails validation.
              */
             static fn () =>
-                AlbInventory::targetGroups($report, $org)
+                AlbInventory::TargetGroups($report, $org)
         ) ?? [];
     }
     if ($albRulesEnabled) {
-        $albRules = SourceInventory::prepare(
+        $albRules = SourceInventory::Prepare(
             \BRIonosAlbForwardingRuleCollector::class,
             /**
              * Read listeners and their HTTP actions from the application load balancer inventory.
              *
-             * @return array Forwarding rules with their observed HTTP actions.
+             * @return array<array-key, mixed> Forwarding rules with their observed HTTP actions.
              * @throws RuntimeException If required forwarding rule coverage or properties are invalid.
              */
             static fn () =>
-                AlbRoutingInventory::rules($report, $albs ?? [])
+                AlbRoutingInventory::Rules($report, $albs ?? [])
         ) ?? [];
     }
     if ($httpRulesEnabled) {
-        $httpRules = SourceInventory::prepare(
+        $httpRules = SourceInventory::Prepare(
             \BRIonosAlbHttpRuleCollector::class,
             /**
              * Validate the ordered HTTP actions and their target group references.
              *
-             * @return array HTTP rule rows for native synchronization.
+             * @return array<array-key, mixed> HTTP rule rows for native synchronization.
              * @throws RuntimeException If an action or a required group reference is invalid.
              */
             static fn () =>
-                AlbRoutingInventory::httpRules($albRules, $targetGroups)
+                AlbRoutingInventory::HttpRules($albRules, $targetGroups)
         ) ?? [];
     }
     if ($membersEnabled) {
-        $members = SourceInventory::prepare(
+        $members = SourceInventory::Prepare(
             \BRIonosAlbTargetGroupMemberCollector::class,
             /**
              * Project target group endpoints for the installed address model.
              *
-             * @return array Member rows with their backend placement context.
+             * @return array<array-key, mixed> Member rows with their backend placement context.
              * @throws RuntimeException If target membership or endpoint properties are invalid.
              */
             static fn () =>
-                AlbRoutingInventory::members($targetGroups, $httpRules, $albs ?? [], $capabilities['ipam'], $capabilities['ipv6'])
+                AlbRoutingInventory::Members(
+                    $targetGroups,
+                    $httpRules,
+                    $albs ?? [],
+                    $capabilities['ipam'],
+                    $capabilities['ipv6']
+                )
         ) ?? [];
     }
     $databaseLans = ($enabled['BRIonosLanCollector'] ?? 'no') === 'yes' ? $lans : null;
@@ -663,43 +732,56 @@ if (!$configureOnly) {
             static function (string $error) use ($enabled, $source, &$databaseCatalogComplete): void {
                 $databaseCatalogComplete = false;
                 if (($enabled[$source] ?? 'no') === 'yes') {
-                    SourceFailures::block($source, $error);
+                    SourceFailures::Block($source, $error);
                 } else {
-                    SourceFailures::report($error);
+                    SourceFailures::Report($error);
                 }
             };
         try {
-            $databaseServices[$source] = $inventory::snapshot($report, SourceFailures::report(...), $reportWarning,
-                $databaseLans, $missingService);
+            $databaseServices[$source] = $inventory::Snapshot(
+                $report,
+                SourceFailures::Report(...),
+                $reportWarning,
+                $databaseLans,
+                $missingService
+            );
         } catch (\Throwable $error) {
-            $missingService($error->getMessage());
+            $missingService(Diagnostics::Failure($error));
         }
     }
 }
-\BRIonosObjectStorageBucketCollector::setOwners($bucketOwners, $org, $provider, $sourceScope);
-\BRIonosGpuCollector::setServers($gpus, $sourceScope);
-VdcCollector::setContext($vdcs, "IONOS VDCs - $sourceScope");
-\BRIonosPrivateCrossConnectCollector::setContext($crossConnects?->rows ?? [], "IONOS private cross connects - $sourceScope");
-LanCollector::setContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
+\BRIonosObjectStorageBucketCollector::SetOwners($bucketOwners, $org, $provider, $sourceScope);
+\BRIonosGpuCollector::SetServers($gpus, $sourceScope);
+\BRIonosVdcCollector::SetContext($vdcs, "IONOS VDCs - $sourceScope");
+\BRIonosPrivateCrossConnectCollector::SetContext(
+    $crossConnects->aRows ?? [],
+    "IONOS private cross connects - $sourceScope"
+);
+\BRIonosLanCollector::SetContext($lans, "IONOS LANs - $sourceScope", $resolveCloud);
 if ($subnetsEnabled) {
-    \BRIonosLanIpv4SubnetCollector::setContext($subnets, "IONOS LAN IPv4 subnets - $sourceScope", $ipOrg,
-        $resolveCloud, new CheckedTargetRead($client->Get(...)));
+    \BRIonosLanIpv4SubnetCollector::SetContext(
+        $subnets,
+        "IONOS LAN IPv4 subnets - $sourceScope",
+        $ipOrg,
+        $resolveCloud,
+        new CheckedTargetRead($client->Get(...))
+    );
 }
 if ($lanLinksEnabled) {
     $links = new LanSubnetLinks($org, $ipOrg, $resolveCloud, new CheckedTargetRead($client->Get(...)));
     foreach ($lanLinkSources as $linkSource) {
-        $linkSource::setContext($linkLans, $links, $sourceScope);
+        $linkSource::SetContext($linkLans, $links, $sourceScope);
     }
 }
-if ($plan->hasCertificateSources) {
-    \BRIonosCertificateProviderCollector::setContext($certificates->providers ?? [], $sourceScope);
-    \BRIonosCertificateAutomationCollector::setContext($certificates->automations ?? [], $sourceScope);
-    \BRIonosCertificateCollector::setContext($certificates->certificates ?? [], $sourceScope);
+if ($plan->bHasCertificateSources) {
+    \BRIonosCertificateProviderCollector::SetContext($certificates->aProviders ?? [], $sourceScope);
+    \BRIonosCertificateAutomationCollector::SetContext($certificates->aAutomations ?? [], $sourceScope);
+    \BRIonosCertificateCollector::SetContext($certificates->aCertificates ?? [], $sourceScope);
 }
-\BRIonosBackupUnitCollector::setContext(array_values($backupUnits ?? []), "IONOS backup units - $sourceScope");
-\BRIonosBlockVolumeCollector::setContext($volumes, "IONOS block volumes - $sourceScope", $resolveCloud);
-\BRIonosVolumeAttachmentCollector::setContext($attachments, "IONOS volume attachments - $sourceScope", null);
-SourceInventory::prepare(
+\BRIonosBackupUnitCollector::SetContext(array_values($backupUnits ?? []), "IONOS backup units - $sourceScope");
+\BRIonosBlockVolumeCollector::SetContext($volumes, "IONOS block volumes - $sourceScope", $resolveCloud);
+\BRIonosVolumeAttachmentCollector::SetContext($attachments, "IONOS volume attachments - $sourceScope", null);
+SourceInventory::Prepare(
     \BRIonosNatGatewayCollector::class,
     /**
      * Bind the NAT gateway, attachment, address and rule source snapshots.
@@ -707,9 +789,9 @@ SourceInventory::prepare(
      * @return void
      */
     static fn () =>
-        NatSources::setContext($gateways ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $natRules)
+        NatSources::SetContext($gateways ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $natRules)
 );
-SourceInventory::prepare(
+SourceInventory::Prepare(
     \BRIonosNlbCollector::class,
     /**
      * Bind the network load balancer, forwarding rule and target snapshots.
@@ -717,9 +799,17 @@ SourceInventory::prepare(
      * @return void
      */
     static fn () =>
-        NlbSources::setContext($balancers ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $nlbRules, $nlbTargets)
+        NlbSources::SetContext(
+            $balancers ?? [],
+            $sourceScope,
+            $org,
+            $provider,
+            $capabilities['ipam'],
+            $nlbRules,
+            $nlbTargets
+        )
 );
-SourceInventory::prepare(
+SourceInventory::Prepare(
     \BRIonosAlbCollector::class,
     /**
      * Bind the application load balancer and its listener and backend address snapshots.
@@ -727,31 +817,37 @@ SourceInventory::prepare(
      * @return void
      */
     static fn () =>
-        AlbSources::setContext($albs ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $capabilities['ipv6'])
+        AlbSources::SetContext($albs ?? [], $sourceScope, $org, $provider, $capabilities['ipam'], $capabilities['ipv6'])
 );
-\BRIonosAlbTargetGroupCollector::setContext($targetGroups, "IONOS ALB target groups - $sourceScope");
-AlbRoutingSources::setContext($albRules, $httpRules, $members, $sourceScope, $org, $provider, $capabilities['ipam']);
+\BRIonosAlbTargetGroupCollector::SetContext($targetGroups, "IONOS ALB target groups - $sourceScope");
+AlbRoutingSources::SetContext($albRules, $httpRules, $members, $sourceScope, $org, $provider, $capabilities['ipam']);
 $catalogSources = [\BRIonosOSFamilyCollector::class, \BRIonosOSVersionCollector::class, \BRIonosVmCollector::class];
-$osCoverage = $configureOnly || !$familyEnabled ? ['complete' => true, 'noServers' => true] : VmBootImages::catalogCoverage($report);
+$osCoverage = $configureOnly || !$familyEnabled ? [
+    'complete' => true,
+    'noServers' => true
+] : VmBootImages::CatalogCoverage($report);
 if ($familyEnabled && !$vmCatalogInputsValid) {
     $osCoverage = ['complete' => false, 'noServers' => false];
 }
 $familySource = "IONOS OS families - $sourceScope";
 $versionSource = "IONOS OS versions - $sourceScope";
-$familyReady = $osCoverage['complete'] || SourceDefinitions::exists($familySource);
-$versionReady = $versionEnabled && $familyReady && ($osCoverage['complete'] || SourceDefinitions::exists($versionSource));
+$familyReady = $osCoverage['complete'] || SourceDefinitions::Exists($familySource);
+$versionReady = $versionEnabled
+    && $familyReady
+    && ($osCoverage['complete'] || SourceDefinitions::Exists($versionSource));
 if (!$osCoverage['complete']) {
-    Utils::Log(LOG_WARNING, 'Incomplete boot image or VM inventory. Deferring first use of OS catalog sources.');
+    Diagnostics::Warning('Incomplete boot image or VM inventory. Deferring first use of OS catalog sources.');
 }
-$os = SourceInventory::prepare(
+$os = SourceInventory::Prepare(
     $catalogSources,
     /**
      * Map boot images to the available OS catalogs and enrich the VM rows.
      *
-     * @return array{families:array,versions:array,servers:array} Catalog rows and VM rows for this run.
+     * @return array{families:array<array-key, mixed>,versions:array<array-key, mixed>,servers:array<array-key, mixed>}
+     *     Catalog rows and VM rows for this run.
      */
     static function () use ($configureOnly, $familyEnabled, $familyReady, $versionReady, $report, $servers) {
-        $images = !$configureOnly && $familyEnabled ? VmBootImages::byServer($report) : [];
+        $images = !$configureOnly && $familyEnabled ? VmBootImages::ByServer($report) : [];
         $familyMapping = new \MappingTable('os_family_mapping');
         $versionMapping = new \MappingTable('os_version_mapping');
         $unknown =
@@ -762,89 +858,107 @@ $os = SourceInventory::prepare(
          * @return null No classification.
          */
             static fn (string $value): ?string => null;
-        return VmOperatingSystems::prepare($servers, $images, $familyReady ? $familyMapping->MapValue(...) : $unknown,
-            $versionReady ? $versionMapping->MapValue(...) : $unknown);
+        return VmOperatingSystems::Prepare(
+            $servers,
+            $images,
+            $familyReady ? $familyMapping->MapValue(...) : $unknown,
+            $versionReady ? $versionMapping->MapValue(...) : $unknown
+        );
     }
 ) ?? ['families' => [], 'versions' => [], 'servers' => []];
-\BRIonosOSFamilyCollector::setContext($os['families'], $familySource);
-\BRIonosOSVersionCollector::setContext($os['versions'], $versionSource);
+\BRIonosOSFamilyCollector::SetContext($os['families'], $familySource);
+\BRIonosOSVersionCollector::SetContext($os['versions'], $versionSource);
 if (!$osCoverage['noServers']) {
     // A VM can be present without a usable image or OS mapping. Only observed catalog rows may run.
-    \BRIonosOSFamilyCollector::withholdEmptyLoad();
-    \BRIonosOSVersionCollector::withholdEmptyLoad();
+    \BRIonosOSFamilyCollector::WithholdEmptyLoad();
+    \BRIonosOSVersionCollector::WithholdEmptyLoad();
 }
-VmCollector::setContext($os['servers'], [], "IONOS VMs - $sourceScope", $org, $provider);
+\BRIonosVmCollector::SetContext($os['servers'], [], "IONOS VMs - $sourceScope", $org, $provider);
 $nics = [];
 if (!$configureOnly && ($reservationsEnabled || ($enabled['BRIonosNicCollector'] ?? 'no') === 'yes')) {
-    $nics = SourceInventory::prepare(
+    $nics = SourceInventory::Prepare(
         \BRIonosNicCollector::class,
         /**
          * Read the server interfaces and their address observations.
          *
-         * @return array NICs with per-family host evidence.
+         * @return array<array-key, mixed> NICs with per-family host evidence.
          * @throws RuntimeException If the required interface inventory fails validation.
          */
-        static fn () => NicInventory::observations($report, $vdcs, $lans)
+        static fn () => NicInventory::Observations($report, $vdcs, $lans)
     );
 }
 $securityGroups = [];
 if (isset($securitySources['groups'])) {
-    $securityGroups = $configureOnly ? [] : SourceInventory::prepare(
+    $securityGroups = $configureOnly ? [] : SourceInventory::Prepare(
         \BRIonosSecurityGroupCollector::class,
         /**
          * Project groups after validating the complete VDC inventory.
          *
-         * @return array Security group source rows.
+         * @return array<array-key, mixed> Security group source rows.
          */
-        static fn () => SecurityGroupInventory::groups($report, $vdcs)
+        static fn () => SecurityGroupInventory::Groups($report, $vdcs)
     ) ?? [];
-    \BRIonosSecurityGroupCollector::setContext($securityGroups, \BRIonosSecurityGroupCollector::LABEL . " - $sourceScope", $resolveCloud);
+    \BRIonosSecurityGroupCollector::SetContext(
+        $securityGroups,
+        \BRIonosSecurityGroupCollector::LABEL." - $sourceScope",
+        $resolveCloud
+    );
 }
 foreach ($securitySources as $kind => $worker) {
     if ($kind === 'groups') {
         continue;
     }
-    $rows = $configureOnly ? [] : SourceInventory::prepare(
+    $rows = $configureOnly ? [] : SourceInventory::Prepare(
         $worker,
         /**
          * Verify the selected ownership or membership snapshot independently.
          *
-         * @return array Firewall rule or membership rows for one native source.
+         * @return array<array-key, mixed> Firewall rule or membership rows for one native source.
          */
         static fn () => match ($kind) {
-            'groupRules' => SecurityGroupInventory::groupRules($report, $securityGroups),
-            'nicRules' => SecurityGroupInventory::nicRules($report, $nics ?? []),
-            'vmMemberships' => SecurityGroupInventory::memberships($report, $vdcs, $securityGroups, 'vm'),
-            'nicMemberships' => SecurityGroupInventory::memberships($report, $vdcs, $securityGroups, 'nic'),
+            'groupRules' => SecurityGroupInventory::GroupRules($report, $securityGroups),
+            'nicRules' => SecurityGroupInventory::NicRules($report, $nics ?? []),
+            'vmMemberships' => SecurityGroupInventory::Memberships($report, $vdcs, $securityGroups, 'vm'),
+            'nicMemberships' => SecurityGroupInventory::Memberships($report, $vdcs, $securityGroups, 'nic'),
         }
     ) ?? [];
-    $worker::setContext($rows, $worker::LABEL . " - $sourceScope");
+    $worker::SetContext($rows, $worker::LABEL." - $sourceScope");
 }
 if (!$configureOnly && $classicMembersEnabled) {
-    $classicMembers = SourceInventory::prepare(
+    $classicMembers = SourceInventory::Prepare(
         \BRIonosClassicLoadBalancerNicCollector::class,
         /**
          * Match each classic balancer membership to an observed VM interface.
          *
-         * @return array Balancer and NIC UUID pairs.
+         * @return array<array-key, mixed> Balancer and NIC UUID pairs.
          * @throws RuntimeException If the membership list is incomplete or an endpoint cannot be matched.
          */
         static fn () =>
-            ClassicLoadBalancerInventory::memberships($report, $classicBalancers, $nics ?? [])
+            ClassicLoadBalancerInventory::Memberships($report, $classicBalancers, $nics ?? [])
     ) ?? [];
 }
-\BRIonosClassicLoadBalancerCollector::useIpam($capabilities['ipam']);
-\BRIonosClassicLoadBalancerCollector::setContext($classicBalancers, "IONOS classic load balancers - $sourceScope", $resolveCloud);
-\BRIonosClassicLoadBalancerNicCollector::setContext($classicMembers, "IONOS classic load balancer NICs - $sourceScope");
+\BRIonosClassicLoadBalancerCollector::UseIpam($capabilities['ipam']);
+\BRIonosClassicLoadBalancerCollector::SetContext(
+    $classicBalancers,
+    "IONOS classic load balancers - $sourceScope",
+    $resolveCloud
+);
+\BRIonosClassicLoadBalancerNicCollector::SetContext($classicMembers, "IONOS classic load balancer NICs - $sourceScope");
 $nicSync = new NicSync(new CheckedTargetRead($client->Get(...)), $nics, null, $org, $provider, $ipOrg, [
     4 => $capabilities['ipam'] && ($enabled['BRIonosNicIpv4LinkCollector'] ?? 'no') === 'yes',
     6 => $capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosNicIpv6LinkCollector'] ?? 'no') === 'yes',
 ]);
-foreach ([\BRIonosNicCollector::class, \BRIonosNicIpv4LinkCollector::class, \BRIonosNicIpv6LinkCollector::class] as $source) {
-    $source::setContext($nicSync, $sourceScope);
+foreach (
+    [
+    \BRIonosNicCollector::class,
+    \BRIonosNicIpv4LinkCollector::class,
+    \BRIonosNicIpv6LinkCollector::class
+    ] as $source
+) {
+    $source::SetContext($nicSync, $sourceScope);
 }
 if ($capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosVdcIpv6BlockCollector'] ?? 'no') === 'yes') {
-    $allocations = $configureOnly ? [] : SourceInventory::prepare(
+    $allocations = $configureOnly ? [] : SourceInventory::Prepare(
         \BRIonosVdcIpv6BlockCollector::class,
         /**
          * Read the IPv6 block allocation reported by each VDC.
@@ -853,12 +967,12 @@ if ($capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosVdcIpv6B
          * @throws RuntimeException If VDC coverage or allocation data fails validation.
          */
         static fn () =>
-            VdcSync::ipv6Allocations(SourceInventory::compute($report, '/datacenters')['scopes'][0]['items'])
+            VdcSync::Ipv6Allocations(SourceInventory::Compute($report, '/datacenters')['scopes'][0]['items'])
     ) ?? [];
-    \BRIonosVdcIpv6BlockCollector::setContext($allocations, "IONOS VDC IPv6 blocks - $sourceScope", $org);
-    \BRIonosVdcIpv6AllocationCollector::setContext($allocations, "IONOS VDC IPv6 - $sourceScope", $org, $provider);
+    \BRIonosVdcIpv6BlockCollector::SetContext($allocations, "IONOS VDC IPv6 blocks - $sourceScope", $org);
+    \BRIonosVdcIpv6AllocationCollector::SetContext($allocations, "IONOS VDC IPv6 - $sourceScope", $org, $provider);
 }
-if ($plan->hasVpnSources) {
+if ($plan->bHasVpnSources) {
     $vpnSources = array_filter(
         VpnSources::GATEWAY_COLLECTORS,
         /**
@@ -871,19 +985,27 @@ if ($plan->hasVpnSources) {
     );
     $incompleteVpn = [];
     if (!$configureOnly) {
-        $vpnGateways = SourceInventory::prepare(
+        $vpnGateways = SourceInventory::Prepare(
             $vpnSources,
             /**
              * Collect visible gateways and record incomplete regional VPN scopes.
              *
-             * @return array Gateway observations accepted for the selected protocols.
+             * @return array<array-key, mixed> Gateway observations accepted for the selected protocols.
              */
             static function () use ($report, $vdcs, $lans, $reportWarning, $vpnSources, &$incompleteVpn) {
-                return VpnInventory::snapshot($report, $vdcs, $lans, SourceFailures::report(...), $reportWarning, array_keys($vpnSources), $incompleteVpn);
+                return VpnInventory::Snapshot(
+                    $report,
+                    $vdcs,
+                    $lans,
+                    SourceFailures::Report(...),
+                    $reportWarning,
+                    array_keys($vpnSources),
+                    $incompleteVpn
+                );
             }
         ) ?? [];
     }
-    SourceInventory::prepare(
+    SourceInventory::Prepare(
         $vpnSources,
         /**
          * Bind VPN gateways and network assignments to their verified regional scopes.
@@ -891,12 +1013,20 @@ if ($plan->hasVpnSources) {
          * @return void
          */
         static function () use ($vpnGateways, $sourceScope, $org, $provider, $capabilities, $enabled, $incompleteVpn) {
-            VpnSources::setContext($vpnGateways, $sourceScope, $org, $provider, $capabilities['ipam']);
-            VpnTargetScopes::configure($vpnGateways, $org, $provider, $capabilities['ipam'], $capabilities['ipv6'], $enabled, $incompleteVpn);
+            VpnSources::SetContext($vpnGateways, $sourceScope, $org, $provider, $capabilities['ipam']);
+            VpnTargetScopes::Configure(
+                $vpnGateways,
+                $org,
+                $provider,
+                $capabilities['ipam'],
+                $capabilities['ipv6'],
+                $enabled,
+                $incompleteVpn
+            );
         }
     );
     foreach ($vpnConnectionSources as $protocol => $source) {
-        SourceInventory::prepare(
+        SourceInventory::Prepare(
             $source,
             /**
              * Bind this protocol's complete child lists to their gateway-specific native sources.
@@ -906,18 +1036,23 @@ if ($plan->hasVpnSources) {
             static function () use ($protocol, $source, $sourceScope, $report, $vpnGateways, $configureOnly): void {
                 $groups = [];
                 if (!$configureOnly) {
-                    $connections = VpnConnectionInventory::snapshot($report, $vpnGateways, [$protocol], SourceFailures::report(...));
+                    $connections = VpnConnectionInventory::Snapshot(
+                        $report,
+                        $vpnGateways,
+                        [$protocol],
+                        SourceFailures::Report(...)
+                    );
                     foreach ($connections as $group) {
                         $groups[$group['gateway']['id']] = $group;
                     }
                 }
-                $source::setGroups($groups, $sourceScope);
+                $source::SetGroups($groups, $sourceScope);
             }
         );
     }
 }
-if ($plan->hasDatabaseSources && ($enabled['BRIonosDatabaseSoftwareCollector'] ?? 'no') === 'yes') {
-    SourceInventory::prepare(
+if ($plan->bHasDatabaseSources && ($enabled['BRIonosDatabaseSoftwareCollector'] ?? 'no') === 'yes') {
+    SourceInventory::Prepare(
         \BRIonosDatabaseSoftwareCollector::class,
         /**
          * Configure the shared database software source from the observed engines.
@@ -926,13 +1061,17 @@ if ($plan->hasDatabaseSources && ($enabled['BRIonosDatabaseSoftwareCollector'] ?
          */
         static function () use ($databaseServices, $sourceScope, $databaseCatalogComplete) {
             $vendorMapping = new \MappingTable('db_software_vendor_mapping');
-            \BRIonosDatabaseSoftwareCollector::setContext(array_merge(...array_values($databaseServices)), $vendorMapping->MapValue(...),
-                "IONOS database software - $sourceScope", $databaseCatalogComplete);
+            \BRIonosDatabaseSoftwareCollector::SetContext(
+                array_merge(...array_values($databaseServices)),
+                $vendorMapping->MapValue(...),
+                "IONOS database software - $sourceScope",
+                $databaseCatalogComplete
+            );
         }
     );
 }
 if ($nfsEnabled) {
-    SourceInventory::prepare(
+    SourceInventory::Prepare(
         \BRIonosNfsClusterCollector::class,
         /**
          * Bind the regional NAS cluster and per-cluster share snapshots.
@@ -940,9 +1079,19 @@ if ($nfsEnabled) {
          * @return void
          */
         static fn () =>
-            NfsSources::setContext($nfsClusters, $nfsShares, $sourceScope, $org, $provider, $capabilities['storageBridge'],
-                $capabilities['ipam'] && $capabilities['ipv6'] && ($enabled['BRIonosNatIpv6Collector'] ?? 'no') === 'yes', $ipOrg,
-                $capabilities['ipam'] && ($enabled['BRIonosNatIpv4Collector'] ?? 'no') === 'yes')
+            NfsSources::SetContext(
+                $nfsClusters,
+                $nfsShares,
+                $sourceScope,
+                $org,
+                $provider,
+                $capabilities['storageBridge'],
+                $capabilities['ipam']
+                && $capabilities['ipv6']
+                && ($enabled['BRIonosNatIpv6Collector'] ?? 'no') === 'yes',
+                $ipOrg,
+                $capabilities['ipam'] && ($enabled['BRIonosNatIpv4Collector'] ?? 'no') === 'yes'
+            )
     );
 }
 $databaseNetwork = $enabled;
@@ -950,7 +1099,7 @@ if (!$capabilities['ipv6']) {
     $databaseNetwork['BRIonosNatIpv6Collector'] = 'no';
 }
 foreach ($databaseEngines as $source => [, , $context]) {
-    SourceInventory::prepare(
+    SourceInventory::Prepare(
         $source,
         /**
          * Configure the service, server and supported schema sources for one database engine.
@@ -958,21 +1107,35 @@ foreach ($databaseEngines as $source => [, , $context]) {
          * @return void
          */
         static fn () =>
-            $context::setContext($databaseServices[$source], $sourceScope, $org, $provider, $capabilities['ipam'], $ipOrg, $databaseNetwork)
+            $context::SetContext(
+                $databaseServices[$source] ?? throw new RuntimeException("Missing database inventory for $source."),
+                $sourceScope,
+                $org,
+                $provider,
+                $capabilities['ipam'],
+                $ipOrg,
+                $databaseNetwork
+            )
     );
 }
 if ($capabilities['ipam']) {
     if ($reservations !== []) {
-        $reservations = SourceInventory::prepare(
+        $reservations = SourceInventory::Prepare(
             \BRIonosReservedIpv4StatusCollector::class,
             /**
              * Combine reservation membership with NIC and network appliance usage.
              *
-             * @return array Reservations with confirmed or unknown occupancy per address.
+             * @return array<array-key, mixed> Reservations with confirmed or unknown occupancy per address.
              */
             static fn () =>
-                Ipv4Reservations::withNetworkUsage($reservations, $nics, $gateways,
-                    $balancers, $report['scopes'], $albs)
+                Ipv4Reservations::WithNetworkUsage(
+                    $reservations,
+                    $nics,
+                    $gateways,
+                    $balancers,
+                    $report['scopes'],
+                    $albs
+                )
         ) ?? [];
     }
     $databaseHosts = array_intersect_key($databaseServices, array_filter(
@@ -986,26 +1149,48 @@ if ($capabilities['ipam']) {
         static fn ($flag) => $flag === 'yes'
     ));
     // Failed producer inventories cannot establish that the shared address family is fully covered.
-    $hostInputs = [\BRIonosNlbRuleTargetCollector::class, \BRIonosAlbTargetGroupMemberCollector::class, ...array_keys($databaseHosts)];
+    $hostInputs = [
+        \BRIonosNlbRuleTargetCollector::class,
+        \BRIonosAlbTargetGroupMemberCollector::class,
+        ...array_keys($databaseHosts)
+    ];
     if ($capabilities['storageBridge'] && $org === $ipOrg) {
         $hostInputs[] = \BRIonosNfsClusterCollector::class;
     }
     $completeHosts = $gateways !== null && $balancers !== null && $albs !== null
-        && !array_filter($hostInputs, SourceFailures::isBlocked(...));
-    $completeIpv4 = $completeHosts && !SourceFailures::isBlocked(\BRIonosClassicLoadBalancerCollector::class)
-        && !SourceFailures::isBlocked(\BRIonosReservedIpv4StatusCollector::class);
-    SourceInventory::prepare(
+        && !array_filter($hostInputs, SourceFailures::IsBlocked(...));
+    $completeIpv4 = $completeHosts && !SourceFailures::IsBlocked(\BRIonosClassicLoadBalancerCollector::class)
+        && !SourceFailures::IsBlocked(\BRIonosReservedIpv4StatusCollector::class);
+    SourceInventory::Prepare(
         $ipSources,
         /**
          * Combine verified address observations for the two shared TeemIP host sources.
          *
          * @return void
-         * @throws RuntimeException If the address organization cannot be resolved or IPv6 observations require unavailable IPv6 support.
+         * @throws RuntimeException If the address organization cannot be resolved or IPv6 observations require
+         *     unavailable IPv6 support.
          */
         static fn () =>
-            NetworkIpSources::setContext($gateways ?? [], $balancers ?? [], $sourceScope, $org, $provider, $ipOrg,
-                $resolver->organizationName($ipOrg), $capabilities['ipv6'], $enabled, $vpnGateways, $nicSync, $reservations,
-                array_merge(...array_values($databaseHosts)), $nlbTargets, $classicBalancers, $albs ?? [], AlbRoutingInventory::memberHosts($members),
-                $capabilities['storageBridge'] && $org === $ipOrg ? $nfsClusters : [], [4 => $completeIpv4, 6 => $completeHosts])
+            NetworkIpSources::SetContext(
+                $gateways ?? [],
+                $balancers ?? [],
+                $sourceScope,
+                $org,
+                $provider,
+                $ipOrg,
+                $resolver->OrganizationName($ipOrg),
+                $capabilities['ipv6'],
+                $enabled,
+                $vpnGateways,
+                $nicSync,
+                $reservations,
+                array_merge(...array_values($databaseHosts)),
+                $nlbTargets,
+                $classicBalancers,
+                $albs ?? [],
+                AlbRoutingInventory::MemberHosts($members),
+                $capabilities['storageBridge'] && $org === $ipOrg ? $nfsClusters : [],
+                [4 => $completeIpv4, 6 => $completeHosts]
+            )
     );
 }

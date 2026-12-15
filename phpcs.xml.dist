@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="Collector PHP" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:noNamespaceSchemaLocation="vendor/squizlabs/php_codesniffer/phpcs.xsd">
+    <description>Project-owned PHP under the applicable Architecture Baseline.</description>
+    <file>.</file>
+    <arg name="extensions" value="php,inc,phtml"/>
+    <config name="ignore_warnings_on_exit" value="1"/>
+    <exclude-pattern>*/.tmp/*</exclude-pattern>
+    <exclude-pattern>*/vendor/*</exclude-pattern>
+    <exclude-pattern>*/node_modules/*</exclude-pattern>
+    <exclude-pattern>*/upstream/*</exclude-pattern>
+    <exclude-pattern>*/third-party/*</exclude-pattern>
+    <exclude-pattern>*/generated/*</exclude-pattern>
+    <exclude-pattern>*/build/*</exclude-pattern>
+    <exclude-pattern>*/dist/*</exclude-pattern>
+    <exclude-pattern>*/.dev/architecture-handbook/*</exclude-pattern>
+
+    <exclude-pattern>*/.dev/collector-base/*</exclude-pattern>
+    <exclude-pattern>*/.dev/runtime/*</exclude-pattern>
+
+    <exclude-pattern>*/.dev/runtime-history/*</exclude-pattern>
+    <rule ref="PSR12">
+        <!-- PSR-1 naming, autoload layout and side-effect policies are outside the formatting decision. -->
+        <exclude name="PSR1.Methods.CamelCapsMethodName"/>
+        <exclude name="PSR1.Classes.ClassDeclaration"/>
+        <exclude name="PSR1.Files.SideEffects"/>
+        <exclude name="Squiz.Classes.ValidClassName"/>
+        <exclude name="Generic.NamingConventions.UpperCaseConstantName"/>
+        <!-- PSR-12 groups concatenation with all other operators in one sniff. -->
+        <exclude name="PSR12.Operators.OperatorSpacing"/>
+    </rule>
+    <rule ref="Squiz.Strings.ConcatenationSpacing">
+        <properties>
+            <property name="spacing" value="0"/>
+            <property name="ignoreNewlines" value="true"/>
+        </properties>
+    </rule>
+    <!-- Preserve the PSR-12 minimum spacing for other operators, including aligned expressions. -->
+    <rule ref="Squiz.WhiteSpace.OperatorSpacing">
+        <exclude name="Squiz.WhiteSpace.OperatorSpacing.SpacingBefore"/>
+        <exclude name="Squiz.WhiteSpace.OperatorSpacing.SpacingAfter"/>
+        <exclude name="Squiz.WhiteSpace.OperatorSpacing.SpacingBeforeAmp"/>
+        <exclude name="Squiz.WhiteSpace.OperatorSpacing.SpacingAfterAmp"/>
+    </rule>
+    <rule ref="Squiz.WhiteSpace.LogicalOperatorSpacing">
+        <exclude name="Squiz.WhiteSpace.LogicalOperatorSpacing.TooMuchSpaceBefore"/>
+        <exclude name="Squiz.WhiteSpace.LogicalOperatorSpacing.TooMuchSpaceAfter"/>
+    </rule>
+    <!-- Leave semantic changes for an explicit source edit. -->
+    <rule ref="SlevomatCodingStandard.TypeHints.DeclareStrictTypes" phpcs-only="true">
+        <properties>
+            <property name="spacesCountAroundEqualsSign" value="0"/>
+        </properties>
+        <exclude name="SlevomatCodingStandard.TypeHints.DeclareStrictTypes.IncorrectWhitespaceBeforeDeclare"/>
+        <exclude name="SlevomatCodingStandard.TypeHints.DeclareStrictTypes.IncorrectWhitespaceAfterDeclare"/>
+    </rule>
+    <rule ref="SlevomatCodingStandard.Operators.DisallowEqualOperators" phpcs-only="true"/>
+    <rule ref="./.dev/tests/handbook/ExtensionStandard/Sniffs/Functions/StrictSearchSniff.php"/>
+    <rule ref="./.dev/tests/handbook/ExtensionStandard/Sniffs/Naming/DeclarationNamesSniff.php"/>
+</ruleset>

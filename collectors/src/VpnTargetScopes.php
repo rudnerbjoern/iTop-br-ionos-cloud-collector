@@ -13,7 +13,7 @@ namespace BR\IonosCloud\Collector;
 
 use RuntimeException;
 
-require_once __DIR__ . '/NetworkLookup.php';
+require_once __DIR__.'/NetworkLookup.php';
 
 /**
  * Coverage and reference checks for regional VPN synchronization.
@@ -27,45 +27,53 @@ require_once __DIR__ . '/NetworkLookup.php';
 final class VpnTargetScopes
 {
     /** @var array<string,string> Regional API collection for each gateway's VDC/gateway ID key. */
-    private static array $collections = [];
-    /** @var array<string,list<array>> Gateways indexed by regional API collection. */
-    private static array $pending = [];
+    private static array $aCollections = [];
+    /** @var array<string,list<array<array-key, mixed>>> Gateways indexed by regional API collection. */
+    private static array $aPending = [];
     /** @var array<string,string> Rejected regional collections and their reference errors. */
-    private static array $errors = [];
+    private static array $aErrors = [];
     /** @var array<string,true> Protocols missing a complete provider inventory. */
-    private static array $incompleteProtocols = [];
-    private static int $org;
-    private static int $provider;
-    private static bool $ipam;
-    private static bool $ipv6;
-    private static array $enabled = [];
+    private static array $aIncompleteProtocols = [];
+    private static int $iOrg;
+    private static int $iProvider;
+    private static bool $bIpam;
+    private static bool $bIpv6;
+    /** @var array<string,string> */
+    private static array $aEnabled = [];
 
     /**
      * Bind the validated snapshot without looking up references until synchronization starts.
      *
-     * @param list<array> $gateways Normalized gateways carrying their collection, VDC and gateway identity.
-     * @param int $org Customer organization ID used for target lookups.
-     * @param int $provider Cloud provider organization ID used for VDC lookup.
-     * @param bool $ipam Validate TeemIP address placement when true.
-     * @param bool $ipv6 Whether IPv6 management is available for observed IPv6 hosts.
-     * @param array<string,string> $enabled Collector names mapped to their launch-sequence enable flags.
-     * @param array<string,true> $incompleteProtocols Protocols whose regional inventory is incomplete.
+     * @param list<array<array-key, mixed>> $aGateways Normalized gateways carrying their collection, VDC and gateway
+     *     identity.
+     * @param int $iOrg Customer organization ID used for target lookups.
+     * @param int $iProvider Cloud provider organization ID used for VDC lookup.
+     * @param bool $bIpam Validate TeemIP address placement when true.
+     * @param bool $bIpv6 Whether IPv6 management is available for observed IPv6 hosts.
+     * @param array<string,string> $aEnabled Collector names mapped to their launch-sequence enable flags.
+     * @param array<string,true> $aIncompleteProtocols Protocols whose regional inventory is incomplete.
      * @return void
      */
-    public static function configure(array $gateways, int $org, int $provider, bool $ipam, bool $ipv6, array $enabled,
-        array $incompleteProtocols = []): void
-    {
-        self::$incompleteProtocols = $incompleteProtocols;
-        self::$collections = self::$pending = self::$errors = [];
-        foreach ($gateways as $gateway) {
-            self::$collections[$gateway['key']] = $gateway['scope'];
-            self::$pending[$gateway['scope']][] = $gateway;
+    public static function Configure(
+        array $aGateways,
+        int $iOrg,
+        int $iProvider,
+        bool $bIpam,
+        bool $bIpv6,
+        array $aEnabled,
+        array $aIncompleteProtocols = []
+    ): void {
+        self::$aIncompleteProtocols = $aIncompleteProtocols;
+        self::$aCollections = self::$aPending = self::$aErrors = [];
+        foreach ($aGateways as $gateway) {
+            self::$aCollections[$gateway['key']] = $gateway['scope'];
+            self::$aPending[$gateway['scope']][] = $gateway;
         }
-        self::$org = $org;
-        self::$provider = $provider;
-        self::$ipam = $ipam;
-        self::$ipv6 = $ipv6;
-        self::$enabled = $enabled;
+        self::$iOrg = $iOrg;
+        self::$iProvider = $iProvider;
+        self::$bIpam = $bIpam;
+        self::$bIpv6 = $bIpv6;
+        self::$aEnabled = $aEnabled;
     }
 
     /**
@@ -74,13 +82,13 @@ final class VpnTargetScopes
      * @param string|null $protocol Protocol name to check, or null to check every VPN collection.
      * @return bool True if all selected collections are complete and their target references are eligible.
      */
-    public static function complete(?string $protocol = null): bool
+    public static function Complete(?string $protocol = null): bool
     {
-        if ($protocol === null ? self::$incompleteProtocols !== [] : isset(self::$incompleteProtocols[$protocol])) {
+        if ($protocol === null ? self::$aIncompleteProtocols !== [] : isset(self::$aIncompleteProtocols[$protocol])) {
             return false;
         }
-        foreach (array_keys(self::$pending + self::$errors) as $collection) {
-            if (($protocol === null || str_ends_with($collection, '/' . $protocol)) && !self::accepts($collection)) {
+        foreach (array_keys(self::$aPending + self::$aErrors) as $collection) {
+            if (($protocol === null || str_ends_with($collection, '/'.$protocol)) && !self::Accepts($collection)) {
                 return false;
             }
         }
@@ -90,83 +98,86 @@ final class VpnTargetScopes
     /**
      * Locate a gateway or child row's originating collection independently of its native replica key.
      *
-     * @param string $key Composite replica key beginning with the VDC and gateway identities.
+     * @param string $sKey Composite replica key beginning with the VDC and gateway identities.
      * @return bool True when the owning regional collection passed the target checks.
      * @throws RuntimeException If no gateway maps the row to a known collection.
      */
-    public static function acceptsRow(string $key): bool
+    public static function AcceptsRow(string $sKey): bool
     {
-        $gateway = implode('/', array_slice(explode('/', $key, 3), 0, 2));
-        $collection = self::$collections[$gateway] ?? throw new RuntimeException("Unknown VPN gateway key $gateway.");
-        return self::accepts($collection);
+        $gateway = implode('/', array_slice(explode('/', $sKey, 3), 0, 2));
+        $collection = self::$aCollections[$gateway] ?? throw new RuntimeException("Unknown VPN gateway key $gateway.");
+        return self::Accepts($collection);
     }
 
     /**
      * Return whether every gateway in this regional collection has eligible Cloud, LAN and IP references.
      *
-     * @param string $collection Regional scope in region/protocol form.
+     * @param string $sCollection Regional scope in region/protocol form.
      * @return bool False after a reference check fails in this collection, otherwise true.
      */
-    public static function accepts(string $collection): bool
+    public static function Accepts(string $sCollection): bool
     {
-        if (isset(self::$pending[$collection])) {
+        if (isset(self::$aPending[$sCollection])) {
             $clouds = $lans = $hosts = [];
             try {
-                foreach (self::$pending[$collection] as $gateway) {
+                foreach (self::$aPending[$sCollection] as $gateway) {
                     $uuid = $gateway['cloud'];
-                    $cloud = $clouds[$uuid] ??= NetworkLookup::cloud(self::$org, self::$provider, $uuid);
-                    $org = self::$org;
+                    $cloud = $clouds[$uuid] ??= NetworkLookup::Cloud(self::$iOrg, self::$iProvider, $uuid);
+                    $org = self::$iOrg;
                     $class = VpnInventory::GATEWAY_CLASSES[$gateway['protocol']];
                     $id = $gateway['id'];
-                    $other = NetworkLookup::value("SELECT CloudVpnGateway WHERE cloud_id = $cloud"
-                        . " AND provider_resource_id = '$id' AND finalclass != '$class'", 'id');
+                    $other = NetworkLookup::Value("SELECT CloudVpnGateway WHERE cloud_id = $cloud"
+                        ." AND provider_resource_id = '$id' AND finalclass != '$class'", 'id');
                     if ($other !== null) {
                         throw new RuntimeException("Gateway $id already exists in this Cloud with a different class.");
                     }
                     foreach ($gateway['attachments'] as $lan => $_) {
-                        $lans["$cloud/$lan"] ??= NetworkLookup::id("SELECT CloudLan WHERE org_id = $org"
-                            . " AND cloud_id = $cloud AND provider_resource_id = '$lan'");
+                        $lans["$cloud/$lan"] ??= NetworkLookup::Id("SELECT CloudLan WHERE org_id = $org"
+                            ." AND cloud_id = $cloud AND provider_resource_id = '$lan'");
                     }
-                    if (self::$ipam) {
-                        foreach (self::addresses($gateway, self::$enabled) as [$scope, $ip]) {
-                            if (!self::$ipv6 && str_contains($ip, ':')) {
+                    if (self::$bIpam) {
+                        foreach (self::Addresses($gateway, self::$aEnabled) as [$scope, $ip]) {
+                            if (!self::$bIpv6 && str_contains($ip, ':')) {
                                 throw new RuntimeException("IPv6 management is required for $ip.");
                             }
-                            $hosts["$scope/$ip"] ??= NetworkIpSources::subnetId($cloud, $ip, $scope !== 'public');
+                            $hosts["$scope/$ip"] ??= NetworkIpSources::SubnetId($cloud, $ip, $scope !== 'public');
                         }
                     }
                 }
             } catch (RuntimeException $error) {
-                self::$errors[$collection] = "IONOS VPN $collection, gateway {$gateway['id']}: {$error->getMessage()}";
-                SourceFailures::report(self::$errors[$collection]);
+                self::$aErrors[$sCollection] =
+                    "IONOS VPN $sCollection, gateway {$gateway['id']}: {$error->getMessage()}";
+                SourceFailures::Report(self::$aErrors[$sCollection]);
             }
-            unset(self::$pending[$collection]);
+            unset(self::$aPending[$sCollection]);
         }
-        return !isset(self::$errors[$collection]);
+        return !isset(self::$aErrors[$sCollection]);
     }
 
     /**
      * Yield address space and canonical host for each enabled native source.
      *
-     * @param array $gateway Normalized gateway with its protocol, public endpoint, LAN hosts and interface hosts.
-     * @param array<string,string> $enabled Collector names mapped to their launch-sequence enable flags.
-     * @return iterable<int,array{string,string}> Pairs of address scope and host literal. The scope is public or the VDC UUID.
+     * @param array<array-key, mixed> $aGateway Normalized gateway with its protocol, public endpoint, LAN hosts and
+     *     interface hosts.
+     * @param array<string,string> $aEnabled Collector names mapped to their launch-sequence enable flags.
+     * @return iterable<int,array{string,string}> Pairs of address scope and host literal. The scope is public or the
+     *     VDC UUID.
      */
-    public static function addresses(array $gateway, array $enabled): iterable
+    public static function Addresses(array $aGateway, array $aEnabled): iterable
     {
-        if (($enabled[VpnSources::GATEWAY_COLLECTORS[$gateway['protocol']]] ?? 'no') === 'yes') {
-            yield ['public', $gateway['endpoint']];
+        if (($aEnabled[VpnSources::GATEWAY_COLLECTORS[$aGateway['protocol']]] ?? 'no') === 'yes') {
+            yield ['public', $aGateway['endpoint']];
         }
-        if (($enabled['BRIonosVpnLanAddressCollector'] ?? 'no') === 'yes') {
-            foreach ($gateway['attachments'] as $addresses) {
+        if (($aEnabled['BRIonosVpnLanAddressCollector'] ?? 'no') === 'yes') {
+            foreach ($aGateway['attachments'] as $addresses) {
                 foreach ($addresses as $ip) {
-                    yield [$gateway['cloud'], $ip];
+                    yield [$aGateway['cloud'], $ip];
                 }
             }
         }
-        if (($enabled['BRIonosVpnInterfaceAddressCollector'] ?? 'no') === 'yes') {
-            foreach ($gateway['interface'] as $ip) {
-                yield [$gateway['cloud'], $ip];
+        if (($aEnabled['BRIonosVpnInterfaceAddressCollector'] ?? 'no') === 'yes') {
+            foreach ($aGateway['interface'] as $ip) {
+                yield [$aGateway['cloud'], $ip];
             }
         }
     }

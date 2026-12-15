@@ -3,6 +3,12 @@
 These instructions apply to every AI agent working in this repository.
 Treat MUST and MUST NOT as mandatory requirements.
 
+## Development checks
+
+Start with the [README](README.md) and follow the [verification commands](.dev/tests/README.md#verification). Keep external instructions self-contained. Authorized internal contributors consult the approved local reference read-only and keep internal review evidence private.
+
+Keep custom implementation under `collectors/` and leave Collector Base unchanged. Use the pinned Base and locked development dependencies. Keep PHPUnit scenarios in `.dev/tests/native/`, fixture support in `.dev/tests/support/` and installed-target scenarios in `.dev/tests/integration/`. Keep engineering checks separate. Retain the staged secret scan, PHPStan level 8 and the blocking CI checks. Check maintained JSON for duplicate keys and applicable schema and semantic constraints.
+
 ## Shared architecture
 
 The [shared cloud inventory architecture](https://github.com/rudnerbjoern/iTop-br-cloud-datamodel/blob/main/docs/architecture/README.md) is the sole source of implementation-specific requirements for all three repositories.
@@ -46,7 +52,7 @@ This repository owns the external IONOS Cloud inventory collector. Keep runtime 
 ## Docker acceptance
 
 For Cloud Docker acceptance, use the collector's existing
-`tests/Invoke-VdcSyncIntegration.ps1` with `-Variant Both`. Run the full suite
+`.dev/tests/Invoke-VdcSyncIntegration.ps1` with `-Variant Both`. Run the full suite
 once without TeemIP (Bare) and once with TeemIP (Bridge).
 Run both installed model suites and one collector import per profile. Before executing
 the full acceptance command, verify that it specifies `-Variant Both` without
@@ -58,6 +64,8 @@ scenarios only when the owner explicitly requests them.
 Agents MUST retain [the backlog](docs/backlog.md) and its entry template even when no open items remain. An empty backlog is never grounds for deleting the file.
 
 ## Release notes
+
+- Follow the [release preparation instructions](scripts/README.md). Verify the installation guidance and dependencies before opening a release PR. Describe version-specific changes and compatibility in the PR.
 
 - `.github/release-notes.md` MUST contain only general installation instructions. Write them once and update them only when the installation procedure changes.
 - The GitHub release workflow generates the notes for each release. NEVER add feature descriptions, changelog entries, or version-specific notes to this file.
@@ -135,6 +143,7 @@ Agents MUST retain [the backlog](docs/backlog.md) and its entry template even wh
   section headings and fill them with information about the actual change.
   You MUST NOT replace it with a generic or independently invented PR template.
 - You MUST inspect the complete pull request diff against `main`.
+- For authorized PR creation, follow the [request labels](.dev/tests/README.md#request-labels). Use only existing labels and preserve other labels.
 - You MUST target `main` and use the same header format and validation rules for
   the pull request title as for commit messages.
 - You MUST describe the complete final pull request scope in the title. You MUST
