@@ -18,10 +18,12 @@ use Utils;
  * Diagnostic view of the effective Base parameters.
  *
  * Responsibilities:
- *  - Filter the XML dump before Base routes it to any logging destination.
+ * - Filter the XML dump before Base routes it to any logging destination.
  *
  * Notes:
- *  - Parameter lookup, substitution and updates retain their native behaviour.
+ * - Parameter lookup, substitution and updates retain their native behaviour.
+ *
+ * @since 0.3.0
  */
 final class DiagnosticParameters extends Parameters
 {
@@ -36,10 +38,12 @@ final class DiagnosticParameters extends Parameters
  * Install the diagnostic view on the configuration already loaded by Base.
  *
  * Responsibilities:
- *  - Preserve the merged settings and the operator's selected log levels.
+ * - Preserve the merged settings and the operator's selected log levels.
  *
  * Notes:
- *  - Base calls DumpConfig after loading the collector, even in dump-only mode.
+ * - Base calls DumpConfig after loading the collector, even in dump-only mode.
+ *
+ * @since 0.3.0
  */
 final class BaseDiagnostics extends Utils
 {

@@ -18,7 +18,11 @@ use RuntimeException;
 
 require_once __DIR__.'/../../../../collectors/src/VdcSync.php';
 
-/** Select synchronization capabilities from the installed iTop modules. */
+/**
+ * Select synchronization capabilities from the installed iTop modules.
+ *
+ * @since 0.3.0
+ */
 final class TargetModulesTest extends TestCase
 {
     private const BASE = 'br-cloud-datamodel';
@@ -56,7 +60,11 @@ final class TargetModulesTest extends TestCase
         yield 'both installed' => [[$bridge, $ipv6], true];
     }
 
-    /** @param list<array> $aExtra Optional module installations alongside the required modules. */
+    /**
+     * @param list<array> $aExtra Optional module installations alongside the required modules.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('optionalModules')]
     public function testIpv6LinkSupportRequiresBridgeAndIpv6Module(array $aExtra, bool $bSupported): void
     {
@@ -66,7 +74,12 @@ final class TargetModulesTest extends TestCase
         self::assertSame($bSupported, VdcSync::CanSyncIpv6Links($lookup));
     }
 
-    /** The NFS writer uses the optional storage modules installed on the current target. */
+    /**
+     * The NFS writer uses the optional storage modules installed on the current target.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testStorageModuleSelectsTheNfsAddressRepresentation(): void
     {
         $modules = [self::Module(self::BASE), self::Module(self::IONOS)];
@@ -84,7 +97,9 @@ final class TargetModulesTest extends TestCase
         }
     }
 
-    /** @return iterable<string,array{array}> Incomplete, ambiguous or incompatible installation results. */
+    /**
+     * @return iterable<string,array{array<mixed>}> Incomplete, ambiguous or incompatible installation results.
+     */
     public static function InvalidModuleReplies(): iterable
     {
         $base = self::Module(self::BASE);
@@ -100,7 +115,10 @@ final class TargetModulesTest extends TestCase
         yield 'duplicate base module' => [['code' => 0, 'objects' => [$base, $base, $ionos]]];
     }
 
-    /** @param array<string,mixed> $aReply Unusable target module reply. */
+    /**
+     * @param array<string,mixed> $aReply Unusable target module reply.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('invalidModuleReplies')]
     public function testRejectsInvalidTargetInstallations(array $aReply): void
     {

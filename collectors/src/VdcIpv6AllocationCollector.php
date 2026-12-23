@@ -27,6 +27,8 @@ namespace BR\IonosCloud\Collector {
      * Notes:
      *  - Each source uses the same definition with a separate native replica table.
      * @phpstan-consistent-constructor
+     *
+     * @since 0.3.0
      */
     abstract class VdcIpv6AllocationCollector extends InventorySyncCollector
     {
@@ -265,6 +267,8 @@ namespace {
      *
      * Notes:
      *  - The global class name is used in CSV filenames.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVdcIpv6AllocationCollector extends \BR\IonosCloud\Collector\VdcIpv6AllocationCollector
     {

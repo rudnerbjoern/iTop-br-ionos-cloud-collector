@@ -17,10 +17,12 @@ use RuntimeException;
  * Check the complete collection of one VDC child resource for every observed parent.
  *
  * Responsibilities:
- *  - Verify and gather the requested child collection for every observed VDC.
+ * - Verify and gather the requested child collection for every observed VDC.
  *
  * Notes:
- *  - An incomplete parent scope prevents that collection from being treated as a full load.
+ * - An incomplete parent scope prevents that collection from being treated as a full load.
+ *
+ * @since 0.1.0
  */
 final class VdcChildScopes
 {

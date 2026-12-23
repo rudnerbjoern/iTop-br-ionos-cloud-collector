@@ -23,10 +23,12 @@ require_once __DIR__.'/VmInventory.php';
  * CSV directory selection for per-parent sources.
  *
  * Responsibilities:
- *  - Keep each worker's Base chunks under its own parent directory.
+ * - Keep each worker's Base chunks under its own parent directory.
  *
  * Notes:
- *  - Restore the original Base path after each operation, including failures.
+ * - Restore the original Base path after each operation, including failures.
+ *
+ * @since 0.3.0
  */
 final class ParentSourceFiles extends Utils
 {
@@ -56,12 +58,14 @@ final class ParentSourceFiles extends Utils
  * Per-parent native sources with isolated Base state and CSV chunks.
  *
  * Responsibilities:
- *  - Dispatch the four Base phases to one worker per verified parent.
- *  - Refresh confirmed empty groups and preserve parents missing from the snapshot.
+ * - Dispatch the four Base phases to one worker per verified parent.
+ * - Refresh confirmed empty groups and preserve parents missing from the snapshot.
  *
  * Notes:
- *  - Configuration-only runs discover existing definitions from source metadata.
+ * - Configuration-only runs discover existing definitions from source metadata.
  * @phpstan-consistent-constructor
+ *
+ * @since 0.3.0
  */
 abstract class ParentScopedCollector extends InventorySyncCollector
 {

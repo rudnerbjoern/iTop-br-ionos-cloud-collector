@@ -15,7 +15,13 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Test adoption, native replicas, scoped IPAM matches, retries and retention. */
+/**
+ * Test adoption, native replicas, scoped IPAM matches, retries and retention.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNatImport(string $sDir, string $sUuid, int $iCloud, int $iLan, int $iOrg, bool $bBridge): void
 {
     $natUuid = 'f0ea7840-01e1-428e-ac33-e33b99cd4971';
@@ -150,8 +156,8 @@ function VerifyNatImport(string $sDir, string $sUuid, int $iCloud, int $iLan, in
         );
         $privateIp = $key('192.0.2.33');
         $createdIp = $key('203.0.113.11');
-        VerifyNativeReplica('IPv4Address', $privateIp, "$iOrg/192.0.2.33");
-        VerifyNativeReplica('IPv4Address', $createdIp, "$iOrg/203.0.113.11");
+        VerifyNativeReplica('IPv4Address', (int) $privateIp, "$iOrg/192.0.2.33");
+        VerifyNativeReplica('IPv4Address', (int) $createdIp, "$iOrg/203.0.113.11");
         VerifyNativeReplica('IPv6Address', $v6Key, "$iOrg/$v6Subnet/2001:db8:abcd:3412::1234");
         Verify(
             (int) $public->Get('ipaddress_id') === $publicIp && (int) $private->Get('ipaddress_id') === $privateIp
@@ -244,13 +250,19 @@ function VerifyNatImport(string $sDir, string $sUuid, int $iCloud, int $iLan, in
         ['attachment' => $attachment->GetKey(), 'host' => $key('192.0.2.33')]
     );
     Verify(
-        $privateSet->Count() === 1 && $privateSet->Fetch()->GetKey() === $private->GetKey(),
+        $privateSet->Count() === 1 && FetchFixture($privateSet)->GetKey() === $private->GetKey(),
         'An omitted private assignment must retain its identity.'
     );
     echo "Native NAT adoption, replica keys, rename, prefix changes, scoped IPs, retries and retention passed.\n";
 }
 
-/** Verify scoped SNAT rules and failure handling through native synchronization in both profiles. */
+/**
+ * Verify scoped SNAT rules and failure handling through native synchronization in both profiles.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNatRuleImport(
     string $sDir,
     string $sGatewayKey,
@@ -358,7 +370,14 @@ function VerifyNatRuleImport(
     Verify((int) $lookup($iGatewayId)->GetKey() === $ruleId, 'The source retains omitted rules.');
 }
 
-/** A failed source preserves its CIs while independent later sources still finish before the CLI reports failure. */
+/**
+ * A failed source preserves its CIs while independent later sources still finish before the CLI reports failure.
+ *
+ * @param array<string,mixed> $aRule
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNetworkSourceIsolation(string $sDir, string $sVdc, string $sRulePath, array $aRule): void
 {
     $configPath = "$sDir/conf/params.local.xml";
@@ -368,7 +387,7 @@ function VerifyNetworkSourceIsolation(string $sDir, string $sVdc, string $sRuleP
     $vpnId = 'ec7aabbe-96ac-4285-a27d-dc881343033b';
     $databaseId = 'e86079af-fc05-4d40-8909-8b5a11f486ba';
     try {
-        $config = simplexml_load_string($settings);
+        $config = FixtureXml($settings);
         $config->ionos_products = 'compute,vpn,dbaas/mariadb';
         $config->ionos_api_bases = 'https://127.0.0.1:8443,'
             .'https://vpn.de-txl.localhost:8443,'

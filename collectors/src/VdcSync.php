@@ -20,11 +20,13 @@ require_once __DIR__.'/VdcResolver.php';
  * Target capability detection and VDC synchronization mapping.
  *
  * Responsibilities:
- *  - Read the installed target modules and select the supported address model.
- *  - Prepare Cloud rows and VDC IPv6 allocations for native synchronization.
+ * - Read the installed target modules and select the supported address model.
+ * - Prepare Cloud rows and VDC IPv6 allocations for native synchronization.
  *
  * Notes:
- *  - A failed module lookup cannot establish that a bridge is absent.
+ * - A failed module lookup cannot establish that a bridge is absent.
+ *
+ * @since 0.1.0
  */
 final class VdcSync
 {

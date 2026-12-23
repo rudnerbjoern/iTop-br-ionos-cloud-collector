@@ -21,7 +21,11 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/LanSubnetLinks.php';
 require_once __DIR__.'/../../support/RestResponse.php';
 
-/** Verify provider evidence, scoped endpoint reconciliation and family-specific withdrawal. */
+/**
+ * Verify provider evidence, scoped endpoint reconciliation and family-specific withdrawal.
+ *
+ * @since 0.3.0
+ */
 final class LanSubnetLinksTest extends TestCase
 {
     /** Wrap synthetic responses in the Base REST response shape. */
@@ -31,7 +35,12 @@ final class LanSubnetLinksTest extends TestCase
             RestResponse::Rows($class, $lookup($class, $query)));
     }
 
-    /** Explicit withdrawal and empty complete lists can expire links without reading the parent again. */
+    /**
+     * Explicit withdrawal and empty complete lists can expire links without reading the parent again.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testCompleteEmptyAndExplicitWithdrawal(): void
     {
         $links = new LanSubnetLinks(2, 9, self::fail(...), self::read(self::fail(...)));
@@ -46,7 +55,11 @@ final class LanSubnetLinksTest extends TestCase
         ));
     }
 
-    /** A null prefix on an unidentified LAN does not constitute a verified empty inventory. */
+    /**
+     * A null prefix on an unidentified LAN does not constitute a verified empty inventory.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testMissingLanIdentityBlocksWithdrawal(): void
     {
         $links = new LanSubnetLinks(2, 9, self::fail(...), self::read(self::fail(...)));
@@ -61,7 +74,12 @@ final class LanSubnetLinksTest extends TestCase
         );
     }
 
-    /** The same LAN number in two VDCs and a shared IPv4 CIDR still yield distinct target pairs. */
+    /**
+     * The same LAN number in two VDCs and a shared IPv4 CIDR still yield distinct target pairs.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testIpv4UsesEffectiveBlockAndScopedLanIdentity(): void
     {
         $read = self::read(static function ($class, $query): array {
@@ -88,7 +106,12 @@ final class LanSubnetLinksTest extends TestCase
         self::assertSame(['21/41', '22/42'], array_column($rows, 'primary_key'));
     }
 
-    /** Positive IPv6 links proceed while active own links on unknown LANs are retained without adopting manual ones. */
+    /**
+     * Positive IPv6 links proceed while active own links on unknown LANs are retained without adopting manual ones.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testIpv6LookupAndScopedRetention(): void
     {
         $warnings = [];
@@ -98,7 +121,7 @@ final class LanSubnetLinksTest extends TestCase
         $read = self::read(static function ($class, $query): array {
             if ($class === 'CloudLan') {
                 preg_match("/provider_resource_id = '([0-9]+)'/", $query, $id);
-                return [(int) $id[1] => []];
+                return [(int) ($id[1] ?? self::fail('Missing LAN identity.')) => []];
             }
             if ($class === 'IPv6Subnet') {
                 self::assertStringContainsString('s.org_id = 9', $query);
@@ -136,7 +159,12 @@ final class LanSubnetLinksTest extends TestCase
         self::assertStringContainsString('2 eligible subnets', $warnings[0]);
     }
 
-    /** Unsupported IPv6 lengths and host bits cannot create a subnet or withdraw a previous link. */
+    /**
+     * Unsupported IPv6 lengths and host bits cannot create a subnet or withdraw a previous link.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testInvalidIpv6PrefixesProtectAffectedLinks(): void
     {
         $errors = [];

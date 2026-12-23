@@ -16,7 +16,12 @@ use MetaModel;
 const CLASSIC_BALANCER = 'CloudClassicLoadBalancer';
 const CLASSIC_MEMBERSHIP = 'lnkCloudClassicLoadBalancerToLogicalInterface';
 
-/** Verify the forward and reverse views of all four test CIs and return the single link's ID. */
+/**
+ * Verify the forward and reverse views of all four test CIs and return the single link's ID.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyClassicMembership(int $iOwner, int $iEmpty, int $iNic, int $iSpare): int
 {
     Verify(
@@ -32,11 +37,17 @@ function VerifyClassicMembership(int $iOwner, int $iEmpty, int $iNic, int $iSpar
     )->GetKey();
 }
 
-/** Synchronize a VM, its two NICs and two Classic Load Balancers through the native Base. */
+/**
+ * Synchronize a VM, its two NICs and two Classic Load Balancers through the native Base.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyClassicLoadBalancerImport(string $sDir, string $sVdc, int $iOrg, bool $bBridge): void
 {
     $period = 86400;
-    $config = simplexml_load_file("$sDir/conf/params.local.xml");
+    $config = FixtureXml(file_get_contents("$sDir/conf/params.local.xml"));
     $config->ionos_page_size = '1';
     $config->json_placeholders->full_load_interval = (string) $period;
     EnableFixtureSources($config, $sDir, ['BRIonosVdcCollector', 'BRIonosPrivateCrossConnectCollector',
@@ -99,7 +110,7 @@ function VerifyClassicLoadBalancerImport(string $sDir, string $sVdc, int $iOrg, 
         && strlen($table.'_bi') <= 64 && !$source->CheckDBConsistency(true, false),
         'Classic NIC membership must use a scoped staging table with valid native triggers.'
     );
-    $raw = $replica->LoadExtendedDataFromTable($table);
+    $raw = ReplicaData($replica, $table);
     Verify(
         $raw['primary_key'] === $a['id'].'/'.NIC_A && $raw['load_balancer_id'] === $a['id']
         && $raw['logicalinterface_id'] === NIC_A && (int) $source->Get('full_load_periodicity') === $period,

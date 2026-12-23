@@ -21,6 +21,11 @@ require_once __DIR__.'/../../../../collectors/src/Inventory.php';
 require_once __DIR__.'/../../../../collectors/src/IonosApi.php';
 require_once __DIR__.'/../../../../collectors/src/NlbInventory.php';
 
+/**
+ * Project a real VDC collection and compare its NLB IDs with the embedded references.
+ *
+ * @since 0.3.0
+ */
 final class NlbInventoryTest extends TestCase
 {
     private const VDC = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
@@ -30,6 +35,10 @@ final class NlbInventoryTest extends TestCase
         'ips' => ['203.0.113.10'], 'lbPrivateIps' => ['10.20.0.7/24', '2001:0db8::8/64'],
     ];
 
+    /**
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testProjectionRetainsDistinctRolesAndCanonicalHosts(): void
     {
         [$balancer] = self::read(self::PROPERTIES);
@@ -40,7 +49,11 @@ final class NlbInventoryTest extends TestCase
         self::assertSame(['10.20.0.7', '2001:db8::8'], $balancer['backend_ips']);
     }
 
-    /** An unknown or malformed address collection cannot authorize a complete refresh. */
+    /**
+     * An unknown or malformed address collection cannot authorize a complete refresh.
+     *
+     * @return iterable<array<mixed>>
+     */
     public static function MalformedProperties(): iterable
     {
         yield 'listener list absent from properties' => ['ips', null];
@@ -50,6 +63,9 @@ final class NlbInventoryTest extends TestCase
         yield 'target LAN belongs to another VDC' => ['targetLan', 8];
     }
 
+    /**
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('malformedProperties')]
     public function testRejectsIncompleteOrMalformedProperties(string $sField, mixed $Value): void
     {
@@ -57,13 +73,23 @@ final class NlbInventoryTest extends TestCase
         self::read(array_replace(self::PROPERTIES, [$sField => $Value]));
     }
 
+    /**
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testIncompleteParentCrossCheckPreventsImport(): void
     {
         $this->expectExceptionMessage('incomplete IONOS inventory');
         self::read(self::PROPERTIES, false);
     }
 
-    /** Project a real VDC collection and compare its NLB IDs with the embedded references. */
+    /**
+     * Project a real VDC collection and compare its NLB IDs with the embedded references.
+     *
+     * @param array<string,mixed> $aProperties
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Read(array $aProperties, bool $bConfirmed = true): array
     {
         $vdc = '/datacenters/'.self::VDC;
@@ -73,6 +99,7 @@ final class NlbInventoryTest extends TestCase
                 'items' => [['id' => self::NLB, 'properties' => $aProperties, 'ips' => []]]
             ],
             $vdc => ['entities' => ['networkloadbalancers' => ['items' => $bConfirmed ? [['id' => self::NLB]] : []]]],
+            default => self::fail('Unexpected fixture request.'),
         };
         $report = (new Inventory($get))->Collect(['compute' => [
             'bases' => ['https://example.invalid'],

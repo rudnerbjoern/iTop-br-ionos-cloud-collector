@@ -27,6 +27,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Source configuration can also run with an empty context.
+     *
+     * @since 0.3.0
      */
     final class NatSources
     {
@@ -41,6 +43,7 @@ namespace BR\IonosCloud\Collector {
          * @param list<array<array-key, mixed>> $aRules Validated NAT translation rule rows.
          * @param string|null $ruleError Reason the rule inventory was withheld, or null when it succeeded.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(
             array $aGateways,
@@ -121,6 +124,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Private host lookups use the LAN attachment's context.
+     *
+     * @since 0.3.0
      */
     abstract class NatCollector extends NetworkInventoryCollector
     {
@@ -180,6 +185,8 @@ namespace {
      *
      * Notes:
      *  - The owning Cloud supplies the parent part of the replica key.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNatGatewayCollector extends NatCollector
     {
@@ -196,6 +203,8 @@ namespace {
      *
      * Notes:
      *  - Each attachment is identified by its gateway and Cloud LAN.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNatGatewayLanCollector extends NatCollector
     {
@@ -212,6 +221,8 @@ namespace {
      *
      * Notes:
      *  - The attachment scopes the address identity.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNatGatewayLanAddressCollector extends NatCollector
     {
@@ -228,6 +239,8 @@ namespace {
      *
      * Notes:
      *  - An omitted destination port bound is sent with the native null marker.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNatGatewayRuleCollector extends NatCollector
     {
@@ -256,6 +269,8 @@ namespace {
      *
      * Notes:
      *  - The gateway and address identify the assignment consumed by the rule source.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNatGatewayPublicAddressCollector extends NatCollector
     {

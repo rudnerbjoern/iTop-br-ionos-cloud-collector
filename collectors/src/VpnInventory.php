@@ -21,10 +21,12 @@ require_once __DIR__.'/VpnConnectionInventory.php';
  * Regional inventory of IPsec and WireGuard gateways.
  *
  * Responsibilities:
- *  - Validate regional IPsec and WireGuard lists and extract gateway and address observations.
+ * - Validate regional IPsec and WireGuard lists and extract gateway and address observations.
  *
  * Notes:
- *  - Ambiguous gateway identities are rejected before rows are staged.
+ * - Ambiguous gateway identities are rejected before rows are staged.
+ *
+ * @since 0.3.0
  */
 final class VpnInventory
 {

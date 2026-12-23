@@ -15,10 +15,12 @@ namespace BR\IonosCloud\Collector;
  * Prepare VM rows and the two native OS catalogs from the same boot-image observations.
  *
  * Responsibilities:
- *  - Build VM OS attributes and distinct family and version rows from boot-image observations.
+ * - Build VM OS attributes and distinct family and version rows from boot-image observations.
  *
  * Notes:
- *  - Ambiguous classifications are withheld from the OS catalogs.
+ * - Ambiguous classifications are withheld from the OS catalogs.
+ *
+ * @since 0.3.0
  */
 final class VmOperatingSystems
 {

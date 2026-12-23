@@ -21,6 +21,11 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 
+/**
+ * Verify GPU card projection, per-server pagination and scope isolation.
+ *
+ * @since 0.3.0
+ */
 final class GpuInventoryTest extends TestCase
 {
     private const CLOUD = 'dd12e943-4081-458b-8bad-a8bf168452d1';
@@ -33,23 +38,40 @@ final class GpuInventoryTest extends TestCase
         ['provider_resource_id' => self::B, 'virtualhost_id' => self::CLOUD],
     ];
 
-    /** Read two servers through the distributed plan. The second explicitly has no cards. */
+    /**
+     * Read two servers through the distributed plan. The second explicitly has no cards.
+     *
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Observe(callable $gpuPage): array
     {
         $plan = Run::SyncProducts(Run::SelectedProducts(['ionos_products' => 'compute']), false, bIncludeGpus: true);
         $routes = ['/datacenters', VmInventory::TEMPLATE, GpuInventory::TEMPLATE];
-        $plan['compute']['resources'] = array_intersect_key($plan['compute']['resources'], array_flip($routes));
+        $compute = $plan['compute'] ?? self::fail('Missing Compute plan.');
+        $plan['compute'] = $compute;
+        $plan['compute']['resources'] = array_intersect_key($compute['resources'], array_flip($routes));
         $cloud = '/datacenters/'.self::CLOUD;
         $get = static fn ($base, $path, $query) => match ($path) {
             '/datacenters' => ['totalCount' => 1, 'items' => [['id' => self::CLOUD]]],
             "$cloud/servers" => ['totalCount' => 2, 'items' => [['id' => self::A], ['id' => self::B]]],
             "$cloud/servers/".self::B.'/gpus' => ['items' => []],
             "$cloud/servers/".self::A.'/gpus' => $gpuPage($base, $path, $query),
+            default => self::fail('Unexpected fixture request.'),
         };
         return (new Inventory($get))->Collect($plan);
     }
 
-    /** Two distinct same-model cards survive a page boundary. Only reported properties enter inventory. */
+    /**
+     * Two distinct same-model cards survive a page boundary. Only reported properties enter inventory.
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testSameModelCardsAreDistinctAndEmptyVmIsAuthoritative(): void
     {
         $properties = ['vendor' => 'NVIDIA', 'model' => 'A100', 'ignored' => 'private sample'];
@@ -73,6 +95,9 @@ final class GpuInventoryTest extends TestCase
         self::assertSame([], $groups[self::B]);
     }
 
+    /**
+     * @return array<array-key,mixed>
+     */
     public static function IncompletePages(): array
     {
         $row = ['id' => self::FIRST, 'properties' => []];
@@ -92,7 +117,14 @@ final class GpuInventoryTest extends TestCase
         ];
     }
 
-    /** A partial or invalid list withholds only its VM, even after a valid first page. */
+    /**
+     * A partial or invalid list withholds only its VM, even after a valid first page.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('incompletePages')]
     public function testIncompleteVmWithholdsItsFullLoad(callable $gpuPage): void
     {
@@ -107,6 +139,12 @@ final class GpuInventoryTest extends TestCase
         self::assertStringContainsString(self::A, $errors[0]);
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testDisabledSourceDoesNotSelectGpuLists(): void
     {
         $plan = Run::SyncProducts(Run::SelectedProducts(['ionos_products' => 'compute']), false);

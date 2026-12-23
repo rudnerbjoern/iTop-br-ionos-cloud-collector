@@ -20,6 +20,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Catalog rows use the replica keys expected by the vSphere reference.
+     *
+     * @since 0.3.0
      */
     abstract class OSCatalogCollector extends InventorySyncCollector
     {
@@ -41,6 +43,7 @@ namespace BR\IonosCloud\Collector {
          * @param list<array<string,mixed>> $aRows Validated synchronization rows for this source.
          * @param string $sSourceName Scoped native synchronization source name.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(array $aRows, string $sSourceName): void
         {
@@ -60,6 +63,8 @@ namespace {
      *
      * Notes:
      *  - The family name identifies the replica and reconciles the iTop object.
+     *
+     * @since 0.3.0
      */
     final class BRIonosOSFamilyCollector extends OSCatalogCollector
     {
@@ -85,6 +90,8 @@ namespace {
      *
      * Notes:
      *  - Family and version together distinguish otherwise identical version names.
+     *
+     * @since 0.3.0
      */
     final class BRIonosOSVersionCollector extends OSCatalogCollector
     {

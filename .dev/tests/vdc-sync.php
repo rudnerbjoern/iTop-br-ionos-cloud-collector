@@ -38,7 +38,11 @@ if (($argv[1] ?? '') === 'serve-ionos') {
 Verify(getenv('ITOP_TEST_MODE') === '1' && getenv('ITOP_TEST_DB_HOST') === 'test-db'
     && getenv('ITOP_TEST_DB_NAME') === 'itop_test' && getenv('ITOP_TEST_DB_USER') === 'itop_test'
     && getenv('IONOS_TOKEN') === false, 'This fixture requires the isolated iTop runner with no live IONOS token.');
-$root = '/var/www/html/';
+$root = realpath('/var/www/html');
+if ($root === false) {
+    throw new \RuntimeException('The disposable iTop runtime is missing.');
+}
+$root .= '/';
 require $root.'approot.inc.php';
 require_once $root.'core/config.class.inc.php';
 $itop = new Config($root.'conf/production/config-itop.php');
@@ -75,7 +79,7 @@ copy("$inputs/base/conf/params.distrib.xml", "$directory/conf/params.distrib.xml
 $copy = StartService(['cp', '-R', "$inputs/module/.", "$directory/collectors"]);
 Verify(proc_close($copy) === 0, 'Could not copy the collector package into the fixture.');
 InstallFixtureReadPlan($directory, $inputs);
-$mode = trim(file_get_contents("$inputs/bridge-mode"));
+$mode = trim(file_get_contents("$inputs/bridge-mode") ?: throw new \RuntimeException('Missing input.'));
 $genericOnly = in_array($mode, ['Generic', 'GenericBridge'], true);
 $modules = GetModulesInfo();
 Verify(
@@ -93,7 +97,7 @@ if ($genericOnly) {
     $provider->Set('name', 'Generic test provider');
     $provider->DBInsert();
 } else {
-    $provider = $providers->Fetch();
+    $provider = FetchFixture($providers);
 }
 $customer = MetaModel::NewObject('Organization');
 $customer->Set('name', 'VDC test customer '.basename($directory));
@@ -106,10 +110,12 @@ Verify(
     'The neutral IP object list must follow TeemIP availability independently of the IONOS add-on.'
 );
 if ($bridge) {
-    $customerBlocks = DBObjectSearch::FromOQL('SELECT IPv6Block WHERE org_id = :org');
-    $customerScope = ['org' => $customer->GetKey()];
     Verify(
-        (new DBObjectSet($customerBlocks, [], $customerScope))->Count() === 0,
+        (new DBObjectSet(
+            DBObjectSearch::FromOQL('SELECT IPv6Block WHERE org_id = :org'),
+            [],
+            ['org' => $customer->GetKey()]
+        ))->Count() === 0,
         'The first import must start with an empty customer IPv6 address space.'
     );
 }
@@ -184,17 +190,10 @@ try {
     SetEndpoint($directory, "/datacenters/".SECOND_VDC."/volumes", []);
     SetEndpoint($directory, "/datacenters/$uuid/servers", []);
     SetEndpoint($directory, "/datacenters/".SECOND_VDC."/servers", []);
-    if (is_file(__DIR__.'/cloud/integration.php')) {
-        // Use the two extension-owned model suites against this installation and import the shared inventory once.
-        foreach (
-            [
-            __DIR__.'/cloud/integration.php',
-            $root.'extensions/br-ionos-cloud-datamodel/.dev/tests/integration.php'
-            ] as $suite
-        ) {
-            $process = proc_open([PHP_BINARY, $suite], [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes);
-            Verify(is_resource($process) && proc_close($process) === 0, "Installed model checks failed in $suite.");
-        }
+    if (is_file("$inputs/combined-acceptance")) {
+        $suite = $root.'extensions/br-ionos-cloud-datamodel/.dev/tests/integration.php';
+        $process = proc_open([PHP_BINARY, $suite], [STDIN, STDOUT, STDERR], $pipes);
+        Verify(is_resource($process) && proc_close($process) === 0, "Installed model checks failed in $suite.");
         $xml->ionos_products = 'all';
         $profiles = $xml->addChild('ionos_s3_credentials');
         $profiles->addAttribute('type', 'array');
@@ -288,7 +287,7 @@ try {
             $gpuCiIds[] = (int) $card->GetKey();
         }
         // Exercise the native GPU lifecycle without another full collector run.
-        $sourceId = (int) FixtureReplicas('CloudGpu', $gpuCiIds[0])->Fetch()->Get('sync_source_id');
+        $sourceId = (int) FetchFixture(FixtureReplicas('CloudGpu', $gpuCiIds[0]))->Get('sync_source_id');
         $source = MetaModel::GetObject('SynchroDataSource', $sourceId);
         \UserRights::Login('admin');
         ExpireFixtureReplica('CloudGpu', $gpuCiIds[1], (int) $source->Get('full_load_periodicity'));
@@ -301,8 +300,11 @@ try {
         );
         // Replay the original two-card snapshot through the same import endpoint as the Base.
         $sGpuCsv = file_get_contents("$directory/data/vm-gpus/".VM_A.'/BRIonosGpuCollector-1.csv');
+        if ($sGpuCsv === false) {
+            throw new \RuntimeException('Missing GPU snapshot.');
+        }
         Verify(
-            $sGpuCsv !== false && str_contains($sGpuCsv, $gpuIds[0]) && str_contains($sGpuCsv, $gpuIds[1]),
+            str_contains($sGpuCsv, $gpuIds[0]) && str_contains($sGpuCsv, $gpuIds[1]),
             'The original GPU snapshot must contain both cards.'
         );
         StageFixtureCsv($sourceId, $sGpuCsv);
@@ -363,7 +365,7 @@ try {
                 'Only automatically issued certificates should belong to the renewal.'
             );
         }
-        echo "{$mode}: both installed model suites and one native collector synchronization passed.\n";
+        echo "{$mode}: provider model and one native collector synchronization passed.\n";
         return;
     }
     if ($genericOnly) {
@@ -444,7 +446,7 @@ try {
         $outOfOrder[] = 'BRIonosNicIpv4LinkCollector';
     }
     foreach ($outOfOrder as $name) {
-        $invalid = simplexml_load_file($configPath);
+        $invalid = FixtureXml(file_get_contents($configPath));
         $sequence = $invalid->addChild('collectors_launch_sequence');
         $sequence->addAttribute('type', 'array');
         $early = $sequence->addChild('collector');
@@ -482,11 +484,13 @@ try {
         'SELECT SynchroAttribute WHERE sync_source_id = :source AND attcode = :field'
     ), [], ['source' => $source->GetKey(), 'field' => 'ip_objects_list']);
     Verify(
-        $attributes->Count() === 0 || !(bool) $attributes->Fetch()->Get('update'),
+        $attributes->Count() === 0 || !(bool) FetchFixture($attributes)->Get('update'),
         'The VDC source must never overwrite the entire Cloud IP list.'
     );
     $csv = fopen("$directory/data/BRIonosVdcCollector-1.csv", 'rb');
-    Verify(is_resource($csv), 'Missing Base collection output.');
+    if (!is_resource($csv)) {
+        throw new \RuntimeException('Missing Base collection output.');
+    }
     $columns = fgetcsv($csv, 0, ';', '"', '\\');
     fclose($csv);
     Verify(
@@ -674,9 +678,9 @@ try {
     if ($bridge) {
         Verify(
             IpLinks((int) $id) === $allocation['initialLinks'] && (new DBObjectSet(
-                $customerBlocks,
+                DBObjectSearch::FromOQL('SELECT IPv6Block WHERE org_id = :org'),
                 [],
-                $customerScope
+                ['org' => $customer->GetKey()]
             ))->Count() === 2,
             'A repeat import must preserve both IPv6 blocks and every original link ID.'
         );

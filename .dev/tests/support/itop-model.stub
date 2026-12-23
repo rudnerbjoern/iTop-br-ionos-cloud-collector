@@ -1,0 +1,156 @@
+<?php
+
+// Static analysis only. The installed iTop runtime supplies these symbols.
+
+namespace Combodo\iTop\Core\AttributeDefinition {
+    abstract class AttributeDefinition {}
+
+    class AttributeExternalKey extends AttributeDefinition
+    {
+        public function GetTargetClass(int $iType = \EXTKEY_RELATIVE): string {}
+    }
+}
+
+namespace {
+    use Combodo\iTop\Core\AttributeDefinition\AttributeDefinition;
+
+    const EXTKEY_RELATIVE = 1;
+    const OPT_ATT_READONLY = 2;
+    const OPT_ATT_SLAVE = 32;
+
+    class CoreException extends \Exception {}
+    class OQLException extends CoreException {}
+
+    /** @return array<string, mixed> */
+    function GetModulesInfo(): array {}
+
+    class Config
+    {
+        public function __construct(?string $sConfigFile = null, bool $bLoadConfig = true) {}
+        public function Get(string $sPropCode): mixed {}
+    }
+
+    class DeletionPlan {}
+
+    abstract class DBObject
+    {
+        public function Get(string $sAttCode): mixed {}
+        public function GetKey(): int|string {}
+        public function Set(string $sAttCode, mixed $value): void {}
+        public function Reload(): void {}
+        public function DBInsert(): int {}
+        public function DBUpdate(): int {}
+        public function DBDelete(?DeletionPlan &$oDeletionPlan = null): DeletionPlan {}
+        public function IsObsolete(?string $sKeyAttCode = null): bool {}
+        /** @param array<array-key, mixed>|null $aReasons */
+        public function GetAttributeFlags(string $sAttCode, ?array &$aReasons = [], string $sTargetState = ''): int {}
+        /** @param array<array-key, mixed>|null $aReason */
+        public function GetSynchroReplicaFlags(string $sAttCode, ?array &$aReason): int {}
+    }
+
+    abstract class CMDBChange extends DBObject {}
+
+    class MetaModel
+    {
+        /** @param array<string, mixed>|null $aValues */
+        public static function NewObject(string $sClass, ?array $aValues = null): DBObject {}
+        /**
+         * @param array<string, mixed>|null $aModifierProperties
+         * @return ($sClass is 'SynchroDataSource'
+         *     ? ($bMustBeFound is true ? SynchroDataSource : SynchroDataSource|null)
+         *     : ($bMustBeFound is true ? DBObject : DBObject|null))
+         */
+        public static function GetObject(
+            string $sClass,
+            int|string $iKey,
+            bool $bMustBeFound = true,
+            bool $bAllowAllData = false,
+            ?array $aModifierProperties = null
+        ): ?DBObject {}
+        public static function IsValidAttCode(string $sClass, string $sAttCode): bool {}
+        public static function IsValidClass(string $sClass): bool {}
+        public static function IsAbstract(string $sClass): bool {}
+        /** @return list<string> */
+        public static function GetReconcKeys(string $sClass): array {}
+        public static function GetAttributeDef(string $sClass, string $sAttCode): AttributeDefinition {}
+    }
+
+    abstract class ModelReflection {}
+
+    abstract class DBSearch
+    {
+        /**
+         * @param array<string, mixed>|null $aParams
+         * @return ($sQuery is non-falsy-string ? DBSearch : DBSearch|null)
+         * @throws OQLException
+         */
+        public static function FromOQL(
+            string $sQuery,
+            ?array $aParams = null,
+            ?ModelReflection $oMetaModel = null
+        ): ?DBSearch {}
+        abstract public function AddCondition(string $sFilterCode, mixed $value, ?string $sOpCode = null): void;
+    }
+
+    class DBObjectSearch extends DBSearch
+    {
+        public function __construct(string $sClass, ?string $sClassAlias = null) {}
+        public function AddCondition(
+            string $sFilterCode,
+            mixed $value,
+            ?string $sOpCode = null,
+            bool $bParseSearchString = false
+        ): void {}
+    }
+
+    class DBObjectSet
+    {
+        /**
+         * @param array<string, bool> $aOrderBy
+         * @param array<string, mixed> $aArgs
+         * @param array<string, mixed>|null $aExtendedDataSpec
+         */
+        public function __construct(
+            DBSearch $oFilter,
+            array $aOrderBy = [],
+            array $aArgs = [],
+            ?array $aExtendedDataSpec = null,
+            int $iLimitCount = 0,
+            int $iLimitStart = 0,
+            bool $bSort = true
+        ) {}
+        public function Fetch(string $sRequestedClassAlias = ''): DBObject|false {}
+        public function Count(): int {}
+        /** @return array<int|string, mixed> */
+        public function GetColumnAsArray(string $sAttCode, bool $bWithId = true): array {}
+    }
+
+    class SynchroDataSource extends DBObject
+    {
+        public function GetDataTable(): string {}
+        public function CheckDBConsistency(bool $bDiagnostics, bool $bVerbose, ?CMDBChange $oChange = null): bool {}
+    }
+
+    class SynchroReplica extends DBObject
+    {
+        /** @return array<string, mixed>|false|null */
+        public function LoadExtendedDataFromTable(string $sSQLTable): array|false|null {}
+    }
+
+    class SynchroLog extends DBObject
+    {
+        public function GetErrorCount(): int {}
+    }
+
+    class SynchroExecution
+    {
+        public function __construct(SynchroDataSource $oDataSource, ?\DateTime $oImportPhaseStartDate = null) {}
+        public static function GetDataBaseCurrentDateTime(): \DateTime {}
+        public function Process(): SynchroLog {}
+    }
+
+    class UserRights
+    {
+        public static function Login(string $sLogin, string $sAuthentication = 'any'): bool {}
+    }
+}

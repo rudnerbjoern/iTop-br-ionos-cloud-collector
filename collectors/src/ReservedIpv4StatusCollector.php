@@ -22,6 +22,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Only addresses accepted by the host phase with known usage receive an update.
+     *
+     * @since 0.3.0
      */
     abstract class ReservedIpv4StatusCollector extends InventorySyncCollector
     {
@@ -37,11 +39,12 @@ namespace BR\IonosCloud\Collector {
          * Publish only observations from the current snapshot, scoped to the address organization.
          *
          * @param array<string,?bool> $aUsage Occupancy by IPv4 literal: true for allocated, false for reserved and null
-         *     for unknown.
+         * for unknown.
          * @param int $iOrg ID of the iTop organization that owns the addresses.
          * @param string $sOrgName Organization name used for native reconciliation.
          * @param string $sScope Customer and provider scope appended to the source name.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(array $aUsage, int $iOrg, string $sOrgName, string $sScope): void
         {
@@ -142,6 +145,8 @@ namespace {
      *
      * Notes:
      *  - Its parent updates existing reservation members after TeemIP link processing.
+     *
+     * @since 0.3.0
      */
     final class BRIonosReservedIpv4StatusCollector extends \BR\IonosCloud\Collector\ReservedIpv4StatusCollector
     {

@@ -20,8 +20,17 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/CheckedTargetRead.php';
 require_once __DIR__.'/../../support/RestResponse.php';
 
+/**
+ * Verify completeness checks for native iTop query results.
+ *
+ * @since 0.3.0
+ */
 final class CheckedTargetReadTest extends TestCase
 {
+    /**
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testDistinguishConfirmedEmptyAndMultipleCandidates(): void
     {
         $empty = new CheckedTargetRead(static fn () => ['code' => 0, 'message' => 'Found: 0', 'objects' => null]);
@@ -36,7 +45,11 @@ final class CheckedTargetReadTest extends TestCase
         $reader->UniqueId('Cloud', 'SELECT Cloud', 'test Cloud');
     }
 
-    /** Incomplete or ambiguous target responses cannot establish an absent reference. */
+    /**
+     * Incomplete or ambiguous target responses cannot establish an absent reference.
+     *
+     * @return iterable<array<mixed>>
+     */
     public static function InvalidReplies(): iterable
     {
         $good = RestResponse::One('Cloud', 15, ['provider_id' => '17']) + ['message' => 'Found: 1'];
@@ -55,6 +68,10 @@ final class CheckedTargetReadTest extends TestCase
         }
     }
 
+    /**
+     * @param array<string,mixed> $aReply
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('invalidReplies')]
     public function testIncompleteRepliesCannotAuthorizeAbsence(array $aReply): void
     {
@@ -63,6 +80,10 @@ final class CheckedTargetReadTest extends TestCase
         $reader->Objects('Cloud', 'SELECT Cloud', ['provider_id']);
     }
 
+    /**
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testVerifiedTargetIdAndFields(): void
     {
         $reply = RestResponse::One('Cloud', 15, ['provider_id' => '17']) + ['message' => 'Found: 1'];

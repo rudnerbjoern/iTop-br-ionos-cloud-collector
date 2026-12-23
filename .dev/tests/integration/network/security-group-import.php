@@ -13,11 +13,17 @@ namespace BR\IonosCloud\Collector\Tests;
 
 use MetaModel;
 
-/** Synchronize a VM with two interfaces and replay complete, changed and incomplete memberships. */
+/**
+ * Synchronize a VM with two interfaces and replay complete, changed and incomplete memberships.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifySecurityGroupImport(string $sDir, string $sVdc): void
 {
     $period = 86400;
-    $config = simplexml_load_file("$sDir/conf/params.local.xml");
+    $config = FixtureXml(file_get_contents("$sDir/conf/params.local.xml"));
     $config->ionos_page_size = '1';
     $config->json_placeholders->full_load_interval = (string) $period;
     EnableFixtureSources($config, $sDir, ['BRIonosVdcCollector', 'BRIonosPrivateCrossConnectCollector',

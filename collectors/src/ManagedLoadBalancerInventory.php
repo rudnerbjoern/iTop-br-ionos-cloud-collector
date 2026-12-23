@@ -20,11 +20,13 @@ require_once __DIR__.'/IpFacts.php';
  * Validate both LAN roles and the load balancer's own addresses for every observed VDC.
  *
  * Responsibilities:
- *  - Match the listener and backend LANs in the reporting VDC.
- *  - Prepare the balancer row and the address assignments for each role.
+ * - Match the listener and backend LANs in the reporting VDC.
+ * - Prepare the balancer row and the address assignments for each role.
  *
  * Notes:
- *  - LAN numbers are interpreted in the reporting VDC.
+ * - LAN numbers are interpreted in the reporting VDC.
+ *
+ * @since 0.3.0
  */
 final class ManagedLoadBalancerInventory
 {

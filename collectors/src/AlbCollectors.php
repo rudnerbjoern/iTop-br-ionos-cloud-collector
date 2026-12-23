@@ -21,6 +21,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Coverage is evaluated separately for listener and backend addresses.
+     *
+     * @since 0.3.0
      */
     final class AlbSources
     {
@@ -34,6 +36,7 @@ namespace BR\IonosCloud\Collector {
          * @param bool $bIpam Whether to use TeemIP address references in place of literal addresses.
          * @param bool $bIpv6 Whether the installed TeemIP profile supports IPv6 hosts.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(
             array $aBalancers,
@@ -101,6 +104,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The installed address model determines how to resolve a host.
+     *
+     * @since 0.3.0
      */
     abstract class AlbCollector extends NetworkInventoryCollector
     {
@@ -145,6 +150,8 @@ namespace {
      *
      * Notes:
      *  - The provider resource ID identifies the balancer within its parent.
+     *
+     * @since 0.3.0
      */
     final class BRIonosAlbCollector extends AlbCollector
     {
@@ -162,6 +169,8 @@ namespace {
      *
      * Notes:
      *  - The assignment key combines the balancer and listener address.
+     *
+     * @since 0.3.0
      */
     final class BRIonosAlbListenerAddressCollector extends AlbCollector
     {
@@ -178,6 +187,8 @@ namespace {
      *
      * Notes:
      *  - Backend addresses are scoped to their balancer and resolved in its backend network.
+     *
+     * @since 0.3.0
      */
     final class BRIonosAlbBackendAddressCollector extends AlbCollector
     {
@@ -194,6 +205,8 @@ namespace {
      *
      * Notes:
      *  - The group UUID remains stable when members or forwarding rules change.
+     *
+     * @since 0.3.0
      */
     final class BRIonosAlbTargetGroupCollector extends InventorySyncCollector
     {
@@ -205,6 +218,7 @@ namespace {
          * @param list<array<string,mixed>> $aGroups Target group rows with the reported member lists.
          * @param string $sSourceName Full name of the native synchronization source.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(array $aGroups, string $sSourceName): void
         {

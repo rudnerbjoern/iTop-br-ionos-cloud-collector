@@ -20,7 +20,12 @@ const ALB_MEMBER = 'CloudLoadBalancerTargetGroupMember';
 const ALB_LISTENER = 'CloudApplicationLoadBalancerForwardingRule';
 const ALB_HTTP = 'CloudApplicationLoadBalancerHttpRule';
 
-/** Read a single organization's fixture CI using its provider UUID. */
+/**
+ * Read a single organization's fixture CI using its provider UUID.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function AlbCi(string $sClass, string $sUuid, int $iOrg): DBObject
 {
     return One(
@@ -29,7 +34,12 @@ function AlbCi(string $sClass, string $sUuid, int $iOrg): DBObject
     );
 }
 
-/** Return native member IDs and settings by canonical IP and port independently of display order. */
+/**
+ * Return native member IDs and settings by canonical IP and port independently of display order.
+ *
+ * @return array<array-key,mixed>
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function AlbMembers(int $iGroup, bool $bBridge, int $iIpOrg): array
 {
     $targets = MetaModel::GetObject(ALB_GROUP, $iGroup)->Get('targets_list');
@@ -50,12 +60,18 @@ function AlbMembers(int $iGroup, bool $bBridge, int $iIpOrg): array
     return $result;
 }
 
-/** Synchronize two VDCs and separate the CMDB and IPAM owners to exercise normal configuration. */
+/**
+ * Synchronize two VDCs and separate the CMDB and IPAM owners to exercise normal configuration.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyAlbImport(string $sDir, string $sVdc, int $iOrg, bool $bBridge): void
 {
     $period = 86400;
     $ipOrg = $bBridge ? CreateFixtureObject('Organization', ['name' => 'ALB IP address management']) : $iOrg;
-    $config = simplexml_load_file("$sDir/conf/params.local.xml");
+    $config = FixtureXml(file_get_contents("$sDir/conf/params.local.xml"));
     $config->ionos_ip_org_id = (string) $ipOrg;
     $config->ionos_page_size = '1';
     $config->json_placeholders->full_load_interval = (string) $period;

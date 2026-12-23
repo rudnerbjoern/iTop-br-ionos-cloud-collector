@@ -15,7 +15,13 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Verify scoped adoption, repeated imports, manual relationships and retention of absent inventory. */
+/**
+ * Verify scoped adoption, repeated imports, manual relationships and retention of absent inventory.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNlbImport(string $sDir, string $sUuid, int $iCloud, int $iBackendLan, int $iOrg, bool $bBridge): void
 {
     $resource = '12ea7840-01e1-428e-ac33-e33b99cd4971';
@@ -63,7 +69,7 @@ function VerifyNlbImport(string $sDir, string $sUuid, int $iCloud, int $iBackend
         while ($row = $set->Fetch()) {
             $value = $row->Get($address);
             $ip = $bBridge ? MetaModel::GetObject('IPAddress', $value)->Get('ip') : $value;
-            $host = inet_ntop(inet_pton((string) $ip));
+            $host = inet_ntop((inet_pton((string) $ip) ?: throw new \RuntimeException('Invalid IP.')));
             Verify(!isset($rows[$host]), "Duplicate NLB $role assignment for $host.");
             $rows[$host] = ['id' => (int) $row->GetKey(), 'host' => $bBridge ? (int) $value : $host];
         }
@@ -154,9 +160,9 @@ function VerifyNlbImport(string $sDir, string $sUuid, int $iCloud, int $iBackend
             (int) $shared->Get('ipaddress_id') === $listeners['198.51.100.10']['host'],
             'NAT and NLB must share the same public host.'
         );
-        VerifyNativeReplica('IPv4Address', $listeners['198.51.100.10']['host'], "$iOrg/198.51.100.10");
-        VerifyNativeReplica('IPv4Address', $backends['10.20.0.7']['host'], "$iOrg/10.20.0.7");
-        VerifyNativeReplica('IPv6Address', $backends[$v6]['host'], "$iOrg/$subnet6/$v6");
+        VerifyNativeReplica('IPv4Address', (int) $listeners['198.51.100.10']['host'], "$iOrg/198.51.100.10");
+        VerifyNativeReplica('IPv4Address', (int) $backends['10.20.0.7']['host'], "$iOrg/10.20.0.7");
+        VerifyNativeReplica('IPv6Address', (int) $backends[$v6]['host'], "$iOrg/$subnet6/$v6");
     }
     RunCollector($sDir, true);
     $repeat = $getBalancer($iCloud);
@@ -251,14 +257,19 @@ function VerifyNlbImport(string $sDir, string $sUuid, int $iCloud, int $iBackend
     echo "Native NLB replicas, adoption, scoped LANs, address updates, partial coverage and retention passed.\n";
 }
 
-/** Return the native target identities and weights by address and port in either model. */
+/**
+ * Return the native target identities and weights by address and port in either model.
+ *
+ * @return array<array-key,mixed>
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function NlbRuleTargets(int $iRule, bool $bBridge): array
 {
     $targets = [];
     $set = MetaModel::GetObject('CloudNetworkLoadBalancerForwardingRule', $iRule)->Get('targets_list');
     while ($row = $set->Fetch()) {
         $ip = $bBridge ? MetaModel::GetObject('IPAddress', $row->Get('ipaddress_id'))->Get('ip') : $row->Get('address');
-        $key = inet_ntop(inet_pton((string) $ip)).'/'.$row->Get('port');
+        $key = inet_ntop((inet_pton((string) $ip) ?: throw new \RuntimeException('Invalid IP.'))).'/'.$row->Get('port');
         Verify(!isset($targets[$key]), 'The same endpoint occurs twice on one rule.');
         $targets[$key] = ['id' => (int) $row->GetKey(), 'weight' => (int) $row->Get('weight'),
             'host' => $bBridge ? (int) $row->Get('ipaddress_id') : $ip];
@@ -267,7 +278,13 @@ function NlbRuleTargets(int $iRule, bool $bBridge): array
     return $targets;
 }
 
-/** Verify creation, scoped identity, incomplete reads and native expiry of forwarding rules and targets. */
+/**
+ * Verify creation, scoped identity, incomplete reads and native expiry of forwarding rules and targets.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNlbRules(
     string $sDir,
     string $sVdc,

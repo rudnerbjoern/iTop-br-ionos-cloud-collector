@@ -22,13 +22,22 @@ require_once __DIR__.'/../../../../collectors/src/IonosApi.php';
 require_once __DIR__.'/../../../../collectors/src/Inventory.php';
 require_once __DIR__.'/../../../../collectors/src/VpnInventory.php';
 
+/**
+ * Verify regional IPsec and WireGuard gateway inventory and completeness checks.
+ *
+ * @since 0.3.0
+ */
 final class VpnInventoryTest extends TestCase
 {
     private const BASE = 'https://vpn.de-txl.ionos.com';
     private const VDC = 'aaaa0000-0000-4000-8000-123456789abc';
     private const OTHER = 'bbbb0000-0000-4000-8000-123456789abc';
 
-    /** One regional gateway with LAN connections, a public endpoint and interface addresses. */
+    /**
+     * One regional gateway with LAN connections, a public endpoint and interface addresses.
+     *
+     * @return array<array-key,mixed>
+     */
     private static function WireGuard(): array
     {
         return ['id' => 'gateway-1', 'metadata' => ['status' => 'AVAILABLE', 'publicKey' => 'discarded'],
@@ -39,7 +48,11 @@ final class VpnInventoryTest extends TestCase
                 'peers' => ['discarded']]];
     }
 
-    /** Return an IPsec gateway from the fixture VDC with its own resource ID and IKE version. */
+    /**
+     * Return an IPsec gateway from the fixture VDC with its own resource ID and IKE version.
+     *
+     * @return array<array-key,mixed>
+     */
     private static function Ipsec(): array
     {
         return ['id' => 'ipsec-2', 'properties' => [
@@ -48,7 +61,13 @@ final class VpnInventoryTest extends TestCase
         ]];
     }
 
-    /** Read the two protocol-specific resource lists as independent provider observations. */
+    /**
+     * Read the two protocol-specific resource lists as independent provider observations.
+     *
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function GatewayReport(): array
     {
         return (new Inventory(static fn (string $base, string $path) =>
@@ -56,7 +75,13 @@ final class VpnInventoryTest extends TestCase
             ->Collect(self::Plan('/ipsecgateways', '/wireguardgateways'));
     }
 
-    /** A complete empty protocol and a failed protocol produce the same rows but different source coverage. */
+    /**
+     * A complete empty protocol and a failed protocol produce the same rows but different source coverage.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testEmptyAndFailedProtocolsRemainDistinct(): void
     {
         $report = self::GatewayReport();
@@ -101,7 +126,13 @@ final class VpnInventoryTest extends TestCase
         self::assertSame(['Missing IONOS VPN wireguard inventory.'], $errors);
     }
 
-    /** Losing sight of one VDC must not suppress a peer gateway from the same regional list. */
+    /**
+     * Losing sight of one VDC must not suppress a peer gateway from the same regional list.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testMissingVdcWarnsOnceAndKeepsSameScopePeer(): void
     {
         $report = self::GatewayReport();
@@ -138,13 +169,23 @@ final class VpnInventoryTest extends TestCase
         }
     }
 
-    /** Use the supplied gateway paths in one regional VPN read plan. */
+    /**
+     * Use the supplied gateway paths in one regional VPN read plan.
+     *
+     * @return array<string,array{bases:list<string>,resources:array<string,array<mixed>>}>
+     */
     private static function Plan(string ...$sPaths): array
     {
         return ['vpn' => ['bases' => [self::BASE], 'resources' => array_fill_keys($sPaths, ['offset' => true])]];
     }
 
-    /** Route each gateway to its concrete type while keeping its VDC-scoped identity. */
+    /**
+     * Route each gateway to its concrete type while keeping its VDC-scoped identity.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testSnapshotUsesVdcAndGatewayIdAndRejectsDuplicateScopes(): void
     {
         $report = self::GatewayReport();
@@ -172,10 +213,17 @@ final class VpnInventoryTest extends TestCase
         $rows = VpnInventory::Snapshot($report, $vdcs, $lans, $error, self::fail(...));
         self::assertSame([self::VDC.'/gateway-1'], array_column($rows, 'key'));
         self::assertCount(1, $errors);
-        self::assertStringContainsString('de-txl/ipsec: Duplicate VPN collection', $errors[0]);
+        self::assertStringContainsString('de-txl/ipsec: Duplicate VPN collection', implode(' ', $errors));
     }
 
-    /** The same gateway ID in two clouds denotes two CIs. A conflicting observation of one CI is ambiguous. */
+    /**
+     * The same gateway ID in two clouds denotes two CIs. A conflicting observation of one CI is ambiguous.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \PHPUnit\Framework\GeneratorNotSupportedException If the assertion receives a generator.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRegionalReadsRespectVdcIdentity(): void
     {
         $report = self::GatewayReport();
@@ -215,7 +263,13 @@ final class VpnInventoryTest extends TestCase
         self::assertSame([self::VDC.'/gateway-1'], array_column($rows, 'key'));
     }
 
-    /** A disabled gateway source contributes neither rows nor errors for its regional request. */
+    /**
+     * A disabled gateway source contributes neither rows nor errors for its regional request.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testDisabledGatewayTypeIsSkipped(): void
     {
         $report = self::GatewayReport();
@@ -235,7 +289,12 @@ final class VpnInventoryTest extends TestCase
         self::assertSame([self::VDC.'/gateway-1'], array_column($rows, 'key'));
     }
 
-    /** The provider LAN list cannot authorize arbitrary strings as numeric VPN attachment IDs. */
+    /**
+     * The provider LAN list cannot authorize arbitrary strings as numeric VPN attachment IDs.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRejectsANonnumericLanEvenWhenPresentInTheInventory(): void
     {
         $item = self::WireGuard();
@@ -246,6 +305,12 @@ final class VpnInventoryTest extends TestCase
         VpnInventory::Gateways($report['scopes'][0], [self::VDC => true], [self::VDC => ['synthetic-lan' => true]]);
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testProjectsOnlyGatewayFieldsAndKeepsAddressRoles(): void
     {
         $report = (new Inventory(static fn () => ['totalCount' => 1, 'items' => [self::WireGuard()]]))
@@ -266,6 +331,11 @@ final class VpnInventoryTest extends TestCase
         self::assertSame(51820, $rows[0]['fields']['listen_port']);
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testFailedSecondPageRetainsIndependentScopeAndPartialEvidence(): void
     {
         $requests = [];
@@ -285,6 +355,9 @@ final class VpnInventoryTest extends TestCase
         self::assertSame([1, 1], array_column($report['scopes'], 'pages'));
     }
 
+    /**
+     * @return iterable<array<mixed>>
+     */
     public static function InvalidAttachments(): iterable
     {
         yield 'missing' => [[], 'missing or invalid LAN connections'];
@@ -312,6 +385,11 @@ final class VpnInventoryTest extends TestCase
             'ipv6CIDR' => '2001:db8::1']], 'invalid ipv6CIDR'];
     }
 
+    /**
+     * @param array<array-key,mixed> $aConnections
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('invalidAttachments')]
     public function testInvalidConnectionsIdentifyTheAffectedGateway(array $aConnections, string $sReason): void
     {

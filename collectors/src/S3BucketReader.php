@@ -21,12 +21,14 @@ require_once __DIR__.'/IonosApi.php';
  * Read bucket metadata for one authenticated owner using the IONOS S3 API.
  *
  * Responsibilities:
- *  - Use the regional endpoint for the requested ownership model and sign read-only requests.
- *  - Preserve evidence of listed buckets when their individual locations are unavailable.
+ * - Use the regional endpoint for the requested ownership model and sign read-only requests.
+ * - Preserve evidence of listed buckets when their individual locations are unavailable.
  *
  * Notes:
- *  - A successful ListBuckets response covers the owner across regions.
- *  - Only a complete, explicitly present bucket list can establish absence.
+ * - A successful ListBuckets response covers the owner across regions.
+ * - Only a complete, explicitly present bucket list can establish absence.
+ *
+ * @since 0.3.0
  */
 final class S3BucketReader
 {
@@ -40,6 +42,8 @@ final class S3BucketReader
      * @param callable(string,string):string|null $get Optional XML transport for synthetic observations.
      * @return array{owner_id:string,buckets:list<array{name:string,region:?string}>} Complete owner snapshot.
      * @throws InventoryError For missing credentials, failed lists, invalid identities or incomplete evidence.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the packaged resource plan cannot be read.
      */
     public static function Read(
         string $sOwnership,

@@ -24,10 +24,12 @@ require_once __DIR__.'/ScopedStagingTable.php';
  * Native source for Classic Load Balancer CIs.
  *
  * Responsibilities:
- *  - Stage classic load balancers and select the address column installed in iTop.
+ * - Stage classic load balancers and select the address column installed in iTop.
  *
  * Notes:
- *  - The balancer UUID remains the replica key across address changes.
+ * - The balancer UUID remains the replica key across address changes.
+ *
+ * @since 0.3.0
  */
 final class BRIonosClassicLoadBalancerCollector extends CloudChildCollector
 {
@@ -55,6 +57,7 @@ final class BRIonosClassicLoadBalancerCollector extends CloudChildCollector
      * @param Closure(string):int $resolveCloud Resolve a provider VDC UUID to its native Cloud ID.
      * @param string|null $error Coverage failure to report during synchronization, or null for a verified snapshot.
      * @return void
+     * @throws \RuntimeException If a source name or inventory snapshot is invalid.
      */
     public static function SetContext(
         array $aRows,
@@ -143,10 +146,12 @@ final class BRIonosClassicLoadBalancerCollector extends CloudChildCollector
  * Native membership source for Classic Load Balancer interfaces.
  *
  * Responsibilities:
- *  - Stage pairs of balancer and NIC UUIDs for native reconciliation.
+ * - Stage pairs of balancer and NIC UUIDs for native reconciliation.
  *
  * Notes:
- *  - The staging table name is scoped to the source. Changes to a NIC's display fields preserve membership identity.
+ * - The staging table name is scoped to the source. Changes to a NIC's display fields preserve membership identity.
+ *
+ * @since 0.3.0
  */
 final class BRIonosClassicLoadBalancerNicCollector extends InventorySyncCollector
 {
@@ -161,6 +166,7 @@ final class BRIonosClassicLoadBalancerNicCollector extends InventorySyncCollecto
      * @param string $sName Full name of the native synchronization source.
      * @param string|null $error Coverage failure to report during synchronization, or null for a verified snapshot.
      * @return void
+     * @throws \RuntimeException If a source name or inventory snapshot is invalid.
      */
     public static function SetContext(array $aRows, string $sName, ?string $error = null): void
     {

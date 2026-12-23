@@ -1,5 +1,7 @@
 <?php
 
+/** Check declaration names without renaming framework callbacks. */
+
 declare(strict_types=1);
 
 namespace ExtensionStandard\Sniffs\Naming;
@@ -13,7 +15,11 @@ use SlevomatCodingStandard\Helpers\DocCommentHelper;
 use SlevomatCodingStandard\Helpers\NamespaceHelper;
 use SlevomatCodingStandard\Helpers\PropertyHelper;
 
-/** @since 0.0.0-draft */
+/**
+ * Check declaration names against the project conventions.
+ *
+ * @since 0.3.0
+ */
 final class DeclarationNamesSniff implements Sniff
 {
     /** @return array<int> */
@@ -23,6 +29,9 @@ final class DeclarationNamesSniff implements Sniff
         return [T_FUNCTION, T_VARIABLE];
     }
 
+    /**
+     * @throws \PHP_CodeSniffer\Exceptions\RuntimeException If token inspection fails.
+     */
     #[\Override]
     public function process(File $phpcsFile, int $stackPtr): void
     {
@@ -73,7 +82,10 @@ final class DeclarationNamesSniff implements Sniff
     }
 
     // Inspect declared contracts without loading or executing project code.
-    /** @param array<int, true> $aVisited */
+    /**
+     * @param array<int, true> $aVisited
+     * @throws \PHP_CodeSniffer\Exceptions\RuntimeException If token inspection fails.
+     */
     private function HasContract(
         File $oFile,
         int $iScope,

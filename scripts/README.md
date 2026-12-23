@@ -12,11 +12,11 @@ Preparation updates `VERSION` and runs the native tests. Verify the version chan
 
 ## GitHub publication
 
-**Merging an authorized same-repository release PR into protected `main` triggers automatic publication.** The [release workflow](../.github/workflows/release.yml) checks the merged PR, the successful `CI / PR checks` result and the exact merge commit. It compares the release branch with `VERSION` and reruns [CI](../.github/workflows/ci.yml) on that commit. The publishing job validates the package and checksum before pushing the annotated `vX.Y.Z` tag. GitHub combines the [installation instructions](../.github/release-notes.md) with the [label-based summary](../.dev/tests/README.md#request-labels).
+**Merging an authorized same-repository release PR into protected `main` triggers automatic publication.** The [release workflow](../.github/workflows/release.yml) checks the merged PR, the successful `CI / PR checks` result and the exact merge commit. It compares the release branch with `VERSION` and reruns [CI](../.github/workflows/ci.yml) on that commit. The publishing job validates the package, checksum and separate CycloneDX 1.7 JSON inventory before pushing the annotated `vX.Y.Z` tag. GitHub combines the [installation instructions](../.github/release-notes.md) with the [label-based summary](../.dev/tests/README.md#request-labels).
 
 - Protect `main` against direct pushes, force pushes and deletion. Require `PR checks` from GitHub Actions and restrict merge access.
 - Allow the pinned actions and local reusable CI. Only the publishing job needs `contents: write`. Allow it to create release tags and restrict updates and deletion of `v*` tags. Check that the release token can create tags under the effective rules.
-- Enable immutable releases in the repository settings. Confirm that the published tag targets the authorized revision and that the downloaded ZIP matches its checksum.
+- Enable immutable releases in the repository settings. Confirm that the published tag targets the authorized revision and that the downloaded ZIP matches its checksum. Verify the SHA-256 digests of the ZIP, checksum and SBOM against the locally verified artifacts.
 
 To recover an interrupted release, retry the original run or dispatch the workflow from `main` with the merged PR number (`request`) and full merge SHA (`commit`). A retry preserves matching uploads and replaces incomplete uploads in a draft. Conflicting tags or assets stop publication.
 

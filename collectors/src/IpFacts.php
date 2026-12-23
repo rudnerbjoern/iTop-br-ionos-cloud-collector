@@ -15,10 +15,12 @@ namespace BR\IonosCloud\Collector;
  * IP address and network prefix observations from provider attributes.
  *
  * Responsibilities:
- *  - Extract host addresses and prefixes, retaining their source fields and address families.
+ * - Extract host addresses and prefixes, retaining their source fields and address families.
  *
  * Notes:
- *  - Private and link-local addresses carry network context used during placement.
+ * - Private and link-local addresses carry network context used during placement.
+ *
+ * @since 0.1.0
  */
 final class IpFacts
 {

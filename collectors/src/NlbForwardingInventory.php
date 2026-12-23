@@ -21,10 +21,12 @@ require_once __DIR__.'/VmInventory.php';
  * Validate forwarding rules and their embedded endpoint lists from the same NLB snapshot.
  *
  * Responsibilities:
- *  - Validate rule pages and project the reported backend endpoints for each rule.
+ * - Validate rule pages and project the reported backend endpoints for each rule.
  *
  * Notes:
- *  - The target source requires complete membership coverage before it can expire missing endpoints.
+ * - The target source requires complete membership coverage before it can expire missing endpoints.
+ *
+ * @since 0.3.0
  */
 final class NlbForwardingInventory
 {

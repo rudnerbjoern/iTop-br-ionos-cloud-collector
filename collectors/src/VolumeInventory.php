@@ -21,11 +21,13 @@ require_once __DIR__.'/VmBootImages.php';
  * Project a single compute snapshot into authoritative volume and attachment sources.
  *
  * Responsibilities:
- *  - Project every disk reported by the VDC, including detached volumes.
- *  - Validate server-reported attachments before emitting volume and VM UUID pairs.
+ * - Project every disk reported by the VDC, including detached volumes.
+ * - Validate server-reported attachments before emitting volume and VM UUID pairs.
  *
  * Notes:
- *  - An attachment full load requires complete server lists with consistent disk ownership.
+ * - An attachment full load requires complete server lists with consistent disk ownership.
+ *
+ * @since 0.3.0
  */
 final class VolumeInventory
 {

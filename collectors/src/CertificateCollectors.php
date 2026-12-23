@@ -22,6 +22,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - All rows in one snapshot originate from the same complete inventory.
+     *
+     * @since 0.3.0
      */
     abstract class CertificateResourceCollector extends InventorySyncCollector
     {
@@ -35,6 +37,7 @@ namespace BR\IonosCloud\Collector {
          * @param list<array<array-key, mixed>> $aRows Validated native synchronization rows.
          * @param string $sScope Organization and provider qualifier for the source.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(array $aRows, string $sScope): void
         {
@@ -75,6 +78,8 @@ namespace {
      *
      * Notes:
      *  - The configured IONOS cloud organization is separate from the issuance provider.
+     *
+     * @since 0.3.0
      */
     final class BRIonosCertificateProviderCollector extends CertificateResourceCollector
     {
@@ -89,6 +94,8 @@ namespace {
      *
      * Notes:
      *  - Issued certificates reference the configuration by its provider UUID.
+     *
+     * @since 0.3.0
      */
     final class BRIonosCertificateAutomationCollector extends CertificateResourceCollector
     {
@@ -103,6 +110,8 @@ namespace {
      *
      * Notes:
      *  - The optional automation reference remains empty for uploaded certificates.
+     *
+     * @since 0.3.0
      */
     final class BRIonosCertificateCollector extends CertificateResourceCollector
     {

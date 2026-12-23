@@ -5,9 +5,16 @@ Treat MUST and MUST NOT as mandatory requirements.
 
 ## Development checks
 
-Start with the [README](README.md) and follow the [verification commands](.dev/tests/README.md#verification). Keep external instructions self-contained. Authorized internal contributors consult the approved local reference read-only and keep internal review evidence private.
+Start with the [README](README.md) and follow the [verification commands](.dev/tests/README.md#verification). Keep external instructions self-contained. Authorized internal contributors must automatically apply the [architecture compliance skill](.agents/skills/itop-architecture-compliance/SKILL.md) before planning, changing or reviewing this project. If automatic activation fails, read and apply the skill directly. Verify the approved tag and commit at `.dev/architecture-handbook/`, consult it read-only, apply its requirements and keep internal evidence private. Public builds and tests run independently of that checkout.
 
 Keep custom implementation under `collectors/` and leave Collector Base unchanged. Use the pinned Base and locked development dependencies. Keep PHPUnit scenarios in `.dev/tests/native/`, fixture support in `.dev/tests/support/` and installed-target scenarios in `.dev/tests/integration/`. Keep engineering checks separate. Retain the staged secret scan, PHPStan level 8 and the blocking CI checks. Check maintained JSON for duplicate keys and applicable schema and semantic constraints.
+
+## Local SBOM
+
+Use Git Bash on Windows or Bash on Linux. Run `composer sbom` and `composer test:sbom`.
+Use the shared package build for HEAD and for the verified release revision. Keep the ZIP, checksum, SBOM and
+verified tools under `.tmp/`. Check shipped files for libraries without recognizable metadata.
+Treat Base as an external requirement. Never publish local evidence with the package.
 
 ## Shared architecture
 

@@ -21,7 +21,11 @@ require_once __DIR__.'/../../../../collectors/src/Inventory.php';
 require_once __DIR__.'/../../../../collectors/src/IonosApi.php';
 require_once __DIR__.'/../../support/InventoryFixture.php';
 
-/** Exercise collection and projection with synthetic IONOS responses. */
+/**
+ * Exercise collection and projection with synthetic IONOS responses.
+ *
+ * @since 0.3.0
+ */
 final class InventoryTest extends TestCase
 {
     /** Nested resources used to verify propagation of parent coverage. */
@@ -34,7 +38,13 @@ final class InventoryTest extends TestCase
         ],
     ]];
 
-    /** A short page can precede the terminal empty page. */
+    /**
+     * A short page can precede the terminal empty page.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testOffsetPaginationReadsEveryPage(): void
     {
         $pages = [
@@ -49,7 +59,13 @@ final class InventoryTest extends TestCase
         self::assertSame(['a', 'b', 'c'], array_column($scope['items'], 'id'));
     }
 
-    /** Exported inventory only includes allowlisted properties. */
+    /**
+     * Exported inventory only includes allowlisted properties.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testProjectionOmitsPrivateProperties(): void
     {
         $scope = InventoryFixture::CollectScope(static fn () => ['items' => [
@@ -59,7 +75,13 @@ final class InventoryTest extends TestCase
         self::assertSame(['name' => 'VM'], $scope['items'][0]['attributes']);
     }
 
-    /** A forbidden request reports its HTTP status and incomplete coverage. */
+    /**
+     * A forbidden request reports its HTTP status and incomplete coverage.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testDeniedAccessMarksScopeAsIncomplete(): void
     {
         $scope = InventoryFixture::CollectScope(static fn () => throw new InventoryError('forbidden', 403));
@@ -69,7 +91,13 @@ final class InventoryTest extends TestCase
         self::assertSame(403, $scope['http']);
     }
 
-    /** Rows already observed survive an error on the next page. */
+    /**
+     * Rows already observed survive an error on the next page.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testFailedLaterPageRetainsPartialInventory(): void
     {
         $scope = InventoryFixture::CollectScope(static fn ($base, $path, $query) => $query['offset'] === 0
@@ -82,7 +110,13 @@ final class InventoryTest extends TestCase
         self::assertSame(['a', 'b'], array_column($scope['items'], 'id'));
     }
 
-    /** Repeated IDs indicate that the endpoint ignored the requested offset. */
+    /**
+     * Repeated IDs indicate that the endpoint ignored the requested offset.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRepeatedOffsetPageLeavesCoverageIncomplete(): void
     {
         $scope = InventoryFixture::CollectScope(static fn () => ['items' => [['id' => 'a'], ['id' => 'b']]]);
@@ -91,7 +125,13 @@ final class InventoryTest extends TestCase
         self::assertSame('missing_or_repeated_id', $scope['status']);
     }
 
-    /** Stopping at the configured page limit leaves the result incomplete. */
+    /**
+     * Stopping at the configured page limit leaves the result incomplete.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testPageLimitLeavesCoverageIncomplete(): void
     {
         $scope = InventoryFixture::CollectScope(static fn () => ['items' => [['id' => 'a']]], iMaxPages: 1);
@@ -100,7 +140,9 @@ final class InventoryTest extends TestCase
         self::assertSame('page_limit', $scope['status']);
     }
 
-    /** @return iterable<string,array{array,array,string,bool}> A response, options and expected coverage. */
+    /**
+     * @return iterable<string,array{array<mixed>,array<mixed>,string,bool}> A response, options and expected coverage.
+     */
     public static function CollectionResponses(): iterable
     {
         $offset = ['offset' => true];
@@ -128,7 +170,15 @@ final class InventoryTest extends TestCase
         ];
     }
 
-    /** The envelope and continuation determine whether a response covers its scope. */
+    /**
+     * The envelope and continuation determine whether a response covers its scope.
+     *
+     * @param array<string,mixed> $aOptions
+     * @param array<array-key,mixed> $aPage
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('collectionResponses')]
     public function testCollectionResponseCoverage(
         array $aPage,
@@ -142,7 +192,13 @@ final class InventoryTest extends TestCase
         self::assertSame($bComplete, $scope['complete']);
     }
 
-    /** The collector decodes the next token without changing its opaque bytes. */
+    /**
+     * The collector decodes the next token without changing its opaque bytes.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testOpaqueCursorReadsTheNextPage(): void
     {
         $scope = InventoryFixture::CollectScope(static function ($base, $path, $query): array {
@@ -157,7 +213,13 @@ final class InventoryTest extends TestCase
         self::assertSame(['a', 'b'], array_column($scope['items'], 'id'));
     }
 
-    /** A cursor URL on another origin is rejected before a second request. */
+    /**
+     * A cursor URL on another origin is rejected before a second request.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testForeignCursorIsNeverRequested(): void
     {
         $calls = 0;
@@ -170,7 +232,13 @@ final class InventoryTest extends TestCase
         self::assertSame(1, $calls);
     }
 
-    /** Child scopes inherit incomplete coverage from the parent collection. */
+    /**
+     * Child scopes inherit incomplete coverage from the parent collection.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testInaccessibleParentLeavesChildScopeIncomplete(): void
     {
         $inventory = new Inventory(static fn ($base, $path) => match ($path) {
@@ -184,7 +252,13 @@ final class InventoryTest extends TestCase
         self::assertSame('parent_incomplete', $report['scopes'][2]['status']);
     }
 
-    /** A complete empty parent collection has no children to request. */
+    /**
+     * A complete empty parent collection has no children to request.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testEmptyParentsRequireNoChildRequests(): void
     {
         $inventory = new Inventory(static function ($base, $path): array {
@@ -197,7 +271,12 @@ final class InventoryTest extends TestCase
         self::assertSame('no_parents', $report['scopes'][2]['status']);
     }
 
-    /** A missing resource plan cannot produce a complete report. */
+    /**
+     * A missing resource plan cannot produce a complete report.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testEmptyPlanIsRejected(): void
     {
         $inventory = new Inventory(static fn () => self::fail('Unexpected fixture request.'));
@@ -213,7 +292,14 @@ final class InventoryTest extends TestCase
         yield 'missing resource ID' => [[], false];
     }
 
-    /** Unpaged load balancers can be corroborated by the parent datacenter. */
+    /**
+     * Unpaged load balancers can be corroborated by the parent datacenter.
+     *
+     * @param array<array-key,mixed> $aReferences
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('embeddedReferences')]
     public function testEmbeddedReferencesVerifyUnpagedList(array $aReferences, bool $bComplete): void
     {

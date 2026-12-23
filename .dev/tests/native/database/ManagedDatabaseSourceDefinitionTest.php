@@ -18,7 +18,11 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
-/** Check the native identities and ownership boundaries of the managed database sources. */
+/**
+ * Check the native identities and ownership boundaries of the managed database sources.
+ *
+ * @since 0.3.0
+ */
 final class ManagedDatabaseSourceDefinitionTest extends TestCase
 {
     /** @return array<string,array{string,string,list<string>}> Filename, target and native reconciliation keys. */
@@ -55,7 +59,12 @@ final class ManagedDatabaseSourceDefinitionTest extends TestCase
         ];
     }
 
-    /** A version from one engine cannot establish a shared source while another engine's cluster list is incomplete. */
+    /**
+     * A version from one engine cannot establish a shared source while another engine's cluster list is incomplete.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[RunInSeparateProcess]
     public function testFirstSoftwareSourceRequiresCompleteEngineCoverage(): void
     {
@@ -72,7 +81,14 @@ final class ManagedDatabaseSourceDefinitionTest extends TestCase
         }
     }
 
-    /** Missing database names and changing connection addresses retain their native destinations. */
+    /**
+     * Missing database names and changing connection addresses retain their native destinations.
+     *
+     * @param list<string> $aKeys
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('sources')]
     public function testNativeSource(string $sFile, string $sTarget, array $aKeys): void
     {

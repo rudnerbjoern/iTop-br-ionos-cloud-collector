@@ -17,10 +17,12 @@ require_once __DIR__.'/ManagedLoadBalancerInventory.php';
  * Read configured network load balancers from every observed VDC.
  *
  * Responsibilities:
- *  - Read VDC-scoped network load balancers using the common managed balancer projection.
+ * - Read VDC-scoped network load balancers using the common managed balancer projection.
  *
  * Notes:
- *  - The projection retains distinct listener and backend LAN roles.
+ * - The projection retains distinct listener and backend LAN roles.
+ *
+ * @since 0.2.0
  */
 final class NlbInventory
 {

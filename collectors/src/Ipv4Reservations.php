@@ -19,10 +19,12 @@ require_once __DIR__.'/VpnInventory.php';
  * Read IONOS reservation membership and per-member IPv4 consumer evidence.
  *
  * Responsibilities:
- *  - Project reservation members and reconcile per-address evidence of consumers.
+ * - Project reservation members and reconcile per-address evidence of consumers.
  *
  * Notes:
- *  - Missing or malformed membership data cannot establish that an address is free.
+ * - Missing or malformed membership data cannot establish that an address is free.
+ *
+ * @since 0.3.0
  */
 final class Ipv4Reservations
 {

@@ -20,6 +20,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The owning VDC UUID disambiguates LAN numbers reused in other VDCs.
+     *
+     * @since 0.1.0
      */
     abstract class LanCollectorBase extends CloudChildCollector
     {
@@ -54,9 +56,10 @@ namespace BR\IonosCloud\Collector {
          * A sequence without a PCC source leaves LAN membership outside its managed attributes.
          *
          * @param array<array-key, mixed> $aPlaceHolders Configured replacements for native source definition
-         *     placeholders.
+         * placeholders.
          * @return string Source definition JSON for the active LAN synchronization attributes.
          * @throws \JsonException If the native source definition cannot be decoded or encoded.
+         * @throws \RuntimeException If the collection plan cannot be loaded.
          */
         public function GetSynchroDataSourceDefinition($aPlaceHolders = []): string
         {
@@ -99,6 +102,8 @@ namespace {
      *
      * Notes:
      *  - Combodo Base uses this global class name when naming CSV files.
+     *
+     * @since 0.1.0
      */
     final class BRIonosLanCollector extends \BR\IonosCloud\Collector\LanCollectorBase
     {

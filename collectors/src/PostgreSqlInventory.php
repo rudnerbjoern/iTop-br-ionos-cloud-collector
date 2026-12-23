@@ -17,10 +17,12 @@ require_once __DIR__.'/DatabaseClusterInventory.php';
  * Read the regional PostgreSQL v2 cluster APIs.
  *
  * Responsibilities:
- *  - Select PostgreSQL v2 cluster observations for the shared service mapping.
+ * - Select PostgreSQL v2 cluster observations for the shared service mapping.
  *
  * Notes:
- *  - The regional cluster list supplies the observed service and its initial database name.
+ * - The regional cluster list supplies the observed service and its initial database name.
+ *
+ * @since 0.3.0
  */
 final class PostgreSqlInventory extends DatabaseClusterInventory
 {

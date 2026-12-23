@@ -19,10 +19,21 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 
-/** Verify the regional product selection and fields supplied to the native Valkey sources. */
+/**
+ * Verify the regional product selection and fields supplied to the native Valkey sources.
+ *
+ * @since 0.3.0
+ */
 final class ValkeyInventoryTest extends TestCase
 {
-    /** A normal sync reads only clusters; snapshots and supported versions stay available in inventory reports. */
+    /**
+     * A normal sync reads only clusters; snapshots and supported versions stay available in inventory reports.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testSelectsClusterListForValkey(): void
     {
         $products = Run::SelectedProducts(['ionos_products' => 'all']);
@@ -34,7 +45,9 @@ final class ValkeyInventoryTest extends TestCase
         self::assertArrayNotHasKey('dbaas/mongo', $selected);
     }
 
-    /** @return array<string,array{array,?string,int}> Snapshot options, expected display and diagnostic count. */
+    /**
+     * @return array<string,array{array<mixed>,?string,int}> Snapshot options, expected display and diagnostic count.
+     */
     public static function Schedules(): array
     {
         return [
@@ -47,7 +60,14 @@ final class ValkeyInventoryTest extends TestCase
         ];
     }
 
-    /** Format only confirmed schedules and keep the other valid backup settings even if an hour is invalid. */
+    /**
+     * Format only confirmed schedules and keep the other valid backup settings even if an hour is invalid.
+     *
+     * @param array<string,mixed> $aOptions
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('schedules')]
     public function testBackupConfiguration(array $aOptions, ?string $expected, int $iDiagnostics): void
     {
@@ -71,7 +91,14 @@ final class ValkeyInventoryTest extends TestCase
         self::assertCount($iDiagnostics, $errors);
     }
 
-    /** The engine name differs from the endpoint prefix. Only the primary node supplies the service endpoint. */
+    /**
+     * The engine name differs from the endpoint prefix. Only the primary node supplies the service endpoint.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRegionalFieldsAndCredentialExclusion(): void
     {
         $base = 'https://in-memory-db.es-vit.ionos.com/v2';

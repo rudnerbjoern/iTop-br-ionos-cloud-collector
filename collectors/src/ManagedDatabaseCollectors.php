@@ -27,6 +27,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The address organization and installed bridge determine which endpoint reference can be submitted.
+     *
+     * @since 0.3.0
      */
     abstract class ManagedDatabaseSources
     {
@@ -131,6 +133,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The schema source receives the database name observed on its MariaDB cluster.
+     *
+     * @since 0.3.0
      */
     final class MariaDbSources extends ManagedDatabaseSources
     {
@@ -150,6 +154,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The schema source receives the database name observed on its PostgreSQL cluster.
+     *
+     * @since 0.3.0
      */
     final class PostgreSqlSources extends ManagedDatabaseSources
     {
@@ -169,6 +175,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The schema source receives the database name observed on its MongoDB cluster.
+     *
+     * @since 0.3.0
      */
     final class MongoDbSources extends ManagedDatabaseSources
     {
@@ -188,6 +196,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Valkey uses service and server sources only.
+     *
+     * @since 0.3.0
      */
     final class ValkeySources extends ManagedDatabaseSources
     {
@@ -206,6 +216,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Composite parents can be resolved during synchronization after their own sources have run.
+     *
+     * @since 0.3.0
      */
     abstract class ManagedDatabaseCollector extends InventorySyncCollector
     {
@@ -231,6 +243,7 @@ namespace BR\IonosCloud\Collector {
          * @param bool $bIpam True when the target uses TeemIP address references, false for literal addresses.
          * @param int $iIpOrg Native organization ID that owns the TeemIP addresses.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function Configure(
             array $aRows,
@@ -351,6 +364,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The cluster UUID is its stable replica key. Omitted optional properties preserve earlier observations.
+     *
+     * @since 0.3.0
      */
     abstract class ManagedDatabaseServiceCollector extends ManagedDatabaseCollector
     {
@@ -489,6 +504,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - A cluster rename or scaling event keeps the logical server identity.
+     *
+     * @since 0.3.0
      */
     abstract class ManagedDatabaseServerCollector extends ManagedDatabaseCollector
     {
@@ -551,6 +568,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The cluster is part of schema identity so names can recur on different servers.
+     *
+     * @since 0.3.0
      */
     abstract class ManagedDatabaseSchemaCollector extends ManagedDatabaseCollector
     {
@@ -605,6 +624,8 @@ namespace {
      *
      * Notes:
      *  - First use of the shared source requires complete coverage of the selected engines.
+     *
+     * @since 0.3.0
      */
     final class BRIonosDatabaseSoftwareCollector extends InventorySyncCollector
     {
@@ -751,6 +772,8 @@ namespace {
      *
      * Notes:
      *  - The cluster UUID identifies the service across renames and scaling.
+     *
+     * @since 0.3.0
      */
     final class BRIonosMariaDbServiceCollector extends ManagedDatabaseServiceCollector
     {
@@ -765,6 +788,8 @@ namespace {
      *
      * Notes:
      *  - The hosting cluster scopes the engine. A version-qualified software reference is resolved when available.
+     *
+     * @since 0.3.0
      */
     final class BRIonosMariaDbServerCollector extends ManagedDatabaseServerCollector
     {
@@ -779,6 +804,8 @@ namespace {
      *
      * Notes:
      *  - The hosting DBServer scopes the schema so other clusters can use the same name.
+     *
+     * @since 0.3.0
      */
     final class BRIonosMariaDbSchemaCollector extends ManagedDatabaseSchemaCollector
     {
@@ -794,6 +821,8 @@ namespace {
      *
      * Notes:
      *  - The cluster UUID identifies the service across renames and scaling.
+     *
+     * @since 0.3.0
      */
     final class BRIonosPostgreSqlServiceCollector extends ManagedDatabaseServiceCollector
     {
@@ -808,6 +837,8 @@ namespace {
      *
      * Notes:
      *  - The hosting cluster scopes the engine. A version-qualified software reference is resolved when available.
+     *
+     * @since 0.3.0
      */
     final class BRIonosPostgreSqlServerCollector extends ManagedDatabaseServerCollector
     {
@@ -822,6 +853,8 @@ namespace {
      *
      * Notes:
      *  - The hosting DBServer scopes the schema so other clusters can use the same name.
+     *
+     * @since 0.3.0
      */
     final class BRIonosPostgreSqlSchemaCollector extends ManagedDatabaseSchemaCollector
     {
@@ -837,6 +870,8 @@ namespace {
      *
      * Notes:
      *  - The cluster UUID identifies the service across renames and scaling.
+     *
+     * @since 0.3.0
      */
     final class BRIonosMongoDbServiceCollector extends ManagedDatabaseServiceCollector
     {
@@ -851,6 +886,8 @@ namespace {
      *
      * Notes:
      *  - The hosting cluster scopes the engine. A version-qualified software reference is resolved when available.
+     *
+     * @since 0.3.0
      */
     final class BRIonosMongoDbServerCollector extends ManagedDatabaseServerCollector
     {
@@ -865,6 +902,8 @@ namespace {
      *
      * Notes:
      *  - The hosting DBServer scopes the schema so other clusters can use the same name.
+     *
+     * @since 0.3.0
      */
     final class BRIonosMongoDbSchemaCollector extends ManagedDatabaseSchemaCollector
     {
@@ -880,6 +919,8 @@ namespace {
      *
      * Notes:
      *  - The cluster UUID identifies the service across renames and scaling.
+     *
+     * @since 0.3.0
      */
     final class BRIonosValkeyServiceCollector extends ManagedDatabaseServiceCollector
     {
@@ -894,6 +935,8 @@ namespace {
      *
      * Notes:
      *  - The hosting cluster scopes the engine. A version-qualified software reference is resolved when available.
+     *
+     * @since 0.3.0
      */
     final class BRIonosValkeyServerCollector extends ManagedDatabaseServerCollector
     {

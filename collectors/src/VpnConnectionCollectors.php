@@ -22,6 +22,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Each gateway has an independent source and CSV directory.
+     *
+     * @since 0.3.0
      */
     abstract class VpnConnectionCollector extends ParentScopedCollector
     {
@@ -37,9 +39,10 @@ namespace BR\IonosCloud\Collector {
          * Accept verified lists for a single protocol, including empty lists.
          *
          * @param array<string,array{gateway:array<array-key, mixed>,rows:list<array<array-key, mixed>>}> $aGroups
-         *     Complete groups by gateway UUID.
+         * Complete groups by gateway UUID.
          * @param string $sScope Customer and provider scope appended to native source names.
          * @return void
+         * @throws \RuntimeException If the VPN protocol or source snapshot is invalid.
          */
         public static function SetGroups(array $aGroups, string $sScope): void
         {
@@ -103,6 +106,8 @@ namespace {
      *
      * Notes:
      *  - Native reconciliation resolves each gateway by its provider resource ID.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVpnWireGuardPeerCollector extends VpnConnectionCollector
     {
@@ -131,6 +136,8 @@ namespace {
      *
      * Notes:
      *  - Gateway configuration and authentication keys are outside the tunnel source.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVpnIpsecTunnelCollector extends VpnConnectionCollector
     {

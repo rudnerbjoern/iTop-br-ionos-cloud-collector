@@ -30,6 +30,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - IPsec and WireGuard have separate gateway source definitions.
+     *
+     * @since 0.3.0
      */
     final class VpnSources
     {
@@ -45,6 +47,7 @@ namespace BR\IonosCloud\Collector {
          * @param string $sProtocol Provider VPN protocol (ipsec or wireguard).
          * @param string $sScope Organization and provider scope appended to the source name.
          * @return string Stable name used for target discovery and native gateway imports.
+         * @throws \RuntimeException If the VPN protocol is unsupported.
          */
         public static function GatewaySourceName(string $sProtocol, string $sScope): string
         {
@@ -65,6 +68,7 @@ namespace BR\IonosCloud\Collector {
          * @param int $iProvider iTop organization ID of the Cloud provider.
          * @param bool $bIpam Use TeemIP references when true, or literal addresses when false.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(
             array $aGateways,
@@ -147,6 +151,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - An existing source can accept verified rows even when another region is rejected.
+     *
+     * @since 0.3.0
      */
     abstract class VpnCollector extends NetworkInventoryCollector
     {
@@ -182,6 +188,7 @@ namespace BR\IonosCloud\Collector {
          *
          * @param list<array<array-key, mixed>> $aRows Candidate VPN rows for this source.
          * @return bool True for verified empty coverage or when at least one row comes from an accepted collection.
+         * @throws \RuntimeException If the target VPN scope cannot be verified.
          */
         protected function HasRowsToSynchronize(array $aRows): bool
         {
@@ -267,6 +274,8 @@ namespace {
      *
      * Notes:
      *  - The source is restricted to the IPsec inventory and keys rows by Cloud and provider resource ID.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVpnIpsecGatewayCollector extends VpnCollector
     {
@@ -284,6 +293,8 @@ namespace {
      *
      * Notes:
      *  - An omitted listening port uses the Base null marker.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVpnWireGuardGatewayCollector extends VpnCollector
     {
@@ -312,6 +323,8 @@ namespace {
      *
      * Notes:
      *  - Gateway and LAN identify each attachment.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVpnLanCollector extends VpnCollector
     {
@@ -328,6 +341,8 @@ namespace {
      *
      * Notes:
      *  - Each address belongs to its specific attachment.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVpnLanAddressCollector extends VpnCollector
     {
@@ -344,6 +359,8 @@ namespace {
      *
      * Notes:
      *  - The WireGuard gateway and address identify the assignment.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVpnInterfaceAddressCollector extends VpnCollector
     {

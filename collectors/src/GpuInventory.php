@@ -20,11 +20,13 @@ require_once __DIR__.'/VmInventory.php';
  * GPU inventory for the native sources attached to individual VMs.
  *
  * Responsibilities:
- *  - Retain the card UUID and the reported name, vendor, model and attachment mode.
- *  - Supply only verified, complete lists for uniquely identified servers.
+ * - Retain the card UUID and the reported name, vendor, model and attachment mode.
+ * - Supply only verified, complete lists for uniquely identified servers.
  *
  * Notes:
- *  - Cards of the same model on the same VM remain distinct provider instances.
+ * - Cards of the same model on the same VM remain distinct provider instances.
+ *
+ * @since 0.3.0
  */
 final class GpuInventory
 {

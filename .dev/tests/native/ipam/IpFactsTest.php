@@ -16,10 +16,18 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../../../collectors/src/IpFacts.php';
 
-/** Verify address roles and normalization when projecting inventory properties. */
+/**
+ * Verify address roles and normalization when projecting inventory properties.
+ *
+ * @since 0.3.0
+ */
 final class IpFactsTest extends TestCase
 {
-    /** Address observations preserve their family, normalized address, prefix and role. */
+    /**
+     * Address observations preserve their family, normalized address, prefix and role.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testIpFactsNormalizeAddressesAndSkipInvalidValues(): void
     {
         $facts = IpFacts::FromAttributes([

@@ -24,6 +24,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Staging is deferred to synchronization so prerequisite sources have completed.
+     *
+     * @since 0.3.0
      */
     abstract class NicFullLoadCollector extends InventorySyncCollector
     {
@@ -41,6 +43,7 @@ namespace BR\IonosCloud\Collector {
          * @param NicSync $sync Shared VM interface placement and address resolver.
          * @param string $sSourceScope Organization and provider scope appended to the source name.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(NicSync $sync, string $sSourceScope): void
         {
@@ -52,6 +55,7 @@ namespace BR\IonosCloud\Collector {
          * Select the interface or IP link definition for the concrete collector.
          *
          * @return string Path to the packaged native source definition.
+         * @throws \RuntimeException If the NIC source kind is invalid.
          */
         public function GetSynchroDataSourceDefinitionFile(): string
         {
@@ -163,6 +167,8 @@ namespace {
      *
      * Notes:
      *  - Missing IPv4 evidence preserves the scalar address. A confirmed empty list can clear it.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNicCollector extends NicFullLoadCollector
     {
@@ -204,6 +210,8 @@ namespace {
      *
      * Notes:
      *  - The NIC UUID and canonical IPv4 address identify the replica across MAC changes.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNicIpv4LinkCollector extends NicFullLoadCollector
     {
@@ -220,6 +228,8 @@ namespace {
      *
      * Notes:
      *  - The NIC UUID and canonical IPv6 address identify the replica across MAC changes.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNicIpv6LinkCollector extends NicFullLoadCollector
     {

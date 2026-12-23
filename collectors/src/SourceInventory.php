@@ -20,10 +20,12 @@ require_once __DIR__.'/SourceFailures.php';
  * Prepare each source from the portion of the shared inventory it consumes.
  *
  * Responsibilities:
- *  - Select and validate the scope results a synchronization source needs.
+ * - Select and validate the scope results a synchronization source needs.
  *
  * Notes:
- *  - Failures are reported against the affected sources so unrelated inventory can still be processed.
+ * - Failures are reported against the affected sources so unrelated inventory can still be processed.
+ *
+ * @since 0.3.0
  */
 final class SourceInventory
 {

@@ -17,10 +17,12 @@ use RuntimeException;
  * Redacted failure details for an IONOS inventory request.
  *
  * Responsibilities:
- *  - Carry a collection failure reason and its HTTP status when available.
+ * - Carry a collection failure reason and its HTTP status when available.
  *
  * Notes:
- *  - Only the reason is passed to the exception message so response bodies and credentials stay private.
+ * - Only the reason is passed to the exception message so response bodies and credentials stay private.
+ *
+ * @since 0.1.0
  */
 final class InventoryError extends RuntimeException
 {
@@ -41,11 +43,13 @@ final class InventoryError extends RuntimeException
  * HTTPS GET client for the published IONOS origins selected in the resource plan.
  *
  * Responsibilities:
- *  - Authenticate reads with the configured bearer token.
- *  - Fetch JSON over HTTPS from the API bases allowed by the resource plan.
+ * - Authenticate reads with the configured bearer token.
+ * - Fetch JSON over HTTPS from the API bases allowed by the resource plan.
  *
  * Notes:
- *  - Redirects are disabled to keep credentials on the selected origin.
+ * - Redirects are disabled to keep credentials on the selected origin.
+ *
+ * @since 0.1.0
  */
 final class IonosApi
 {

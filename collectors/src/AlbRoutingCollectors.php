@@ -21,6 +21,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - A target group's membership is prepared separately from the group CI.
+     *
+     * @since 0.3.0
      */
     final class AlbRoutingSources
     {
@@ -29,13 +31,14 @@ namespace BR\IonosCloud\Collector {
          *
          * @param list<array<string,mixed>> $aRules Validated forwarding rules with their nested HTTP actions.
          * @param list<array<string,mixed>> $aHttpRules Projected HTTP actions, including their forwarding rule and
-         *     target group references.
+         * target group references.
          * @param list<array<string,mixed>> $aMembers Projected target group member rows.
          * @param string $sScope Customer and provider scope appended to the native source name.
          * @param int $iOrg Native organization ID owning the imported CIs.
          * @param int $iProvider Native organization ID of the cloud provider.
          * @param bool $bIpam Whether to use TeemIP address references in place of literal addresses.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(
             array $aRules,
@@ -97,6 +100,8 @@ namespace {
      *
      * Notes:
      *  - The provider rule ID identifies the rule under that balancer.
+     *
+     * @since 0.3.0
      */
     final class BRIonosAlbForwardingRuleCollector extends NetworkInventoryCollector
     {
@@ -144,6 +149,8 @@ namespace {
      *
      * Notes:
      *  - The case-preserved name and parent identify the action across position changes.
+     *
+     * @since 0.3.0
      */
     final class BRIonosAlbHttpRuleCollector extends NetworkInventoryCollector
     {
@@ -205,6 +212,8 @@ namespace {
      *
      * Notes:
      *  - Port is part of endpoint identity. A weight or maintenance change keeps the same member.
+     *
+     * @since 0.3.0
      */
     final class BRIonosAlbTargetGroupMemberCollector extends InventorySyncCollector
     {
@@ -242,6 +251,7 @@ namespace {
          * @param int $iProvider Native organization ID of the cloud provider.
          * @param bool $bIpam Whether to use TeemIP address references in place of literal addresses.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(array $aRows, string $sName, int $iOrg, int $iProvider, bool $bIpam): void
         {

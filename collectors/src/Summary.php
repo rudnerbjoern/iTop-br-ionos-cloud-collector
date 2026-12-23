@@ -15,10 +15,12 @@ namespace BR\IonosCloud\Collector;
  * Markdown coverage report for an IONOS inventory run.
  *
  * Responsibilities:
- *  - Render per-route counts and scope coverage from the inventory report.
+ * - Render per-route counts and scope coverage from the inventory report.
  *
  * Notes:
- *  - Counts describe observations. A resource can appear on more than one route.
+ * - Counts describe observations. A resource can appear on more than one route.
+ *
+ * @since 0.1.0
  */
 final class Summary
 {

@@ -20,10 +20,12 @@ use Throwable;
  * Read native iTop organizations, provider locations and allocated TeemIP IPv6 blocks.
  *
  * Responsibilities:
- *  - Resolve configured organizations, locations, Clouds and existing IPv6 blocks in iTop.
+ * - Resolve configured organizations, locations, Clouds and existing IPv6 blocks in iTop.
  *
  * Notes:
- *  - Required single-object references are checked for a unique match.
+ * - Required single-object references are checked for a unique match.
+ *
+ * @since 0.1.0
  */
 final class VdcResolver
 {

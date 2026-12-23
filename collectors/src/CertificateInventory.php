@@ -22,11 +22,13 @@ require_once __DIR__.'/VmInventory.php';
  * Read issuance providers, automation configurations and issued certificates as related resources.
  *
  * Responsibilities:
- *  - Retain only the fields needed for inventory before observations reach any report or CSV.
- *  - Validate collection coverage and provider UUID references before native sources can expire replicas.
+ * - Retain only the fields needed for inventory before observations reach any report or CSV.
+ * - Validate collection coverage and provider UUID references before native sources can expire replicas.
  *
  * Notes:
- *  - Validity dates describe a certificate's usable interval independently of its CMDB lifecycle.
+ * - Validity dates describe a certificate's usable interval independently of its CMDB lifecycle.
+ *
+ * @since 0.3.0
  */
 final class CertificateInventory
 {

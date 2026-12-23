@@ -15,7 +15,14 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Find each eligible host exactly once and check its occupancy after every native link source has run. */
+/**
+ * Find each eligible host exactly once and check its occupancy after every native link source has run.
+ *
+ * @param array<array-key,mixed> $aStatuses
+ * @return array<array-key,mixed>
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function ReservationHosts(int $iOrg, array $aStatuses): array
 {
     $ids = [];
@@ -28,7 +35,13 @@ function ReservationHosts(int $iOrg, array $aStatuses): array
     return $ids;
 }
 
-/** Synchronize two noncontiguous IONOS pools and exercise native TeemIP links through attach, replay and detach. */
+/**
+ * Synchronize two noncontiguous IONOS pools and exercise native TeemIP links through attach, replay and detach.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyReservationImport(string $sDirectory, string $sVdc, int $iCloud, int $iOrg, bool $bBridge): void
 {
     $config = "$sDirectory/conf/params.local.xml";
@@ -37,7 +50,7 @@ function VerifyReservationImport(string $sDirectory, string $sVdc, int $iCloud, 
     $trace = "$sDirectory/reservation-offsets";
     file_put_contents($trace, '');
     try {
-        $settings = simplexml_load_string($previousConfig);
+        $settings = FixtureXml($previousConfig);
         $settings->ionos_page_size = '1';
         $settings->asXML($config);
         if (!$bBridge) {
@@ -151,7 +164,8 @@ function VerifyReservationImport(string $sDirectory, string $sVdc, int $iCloud, 
         SetEndpoint($sDirectory, '/ipblocks', $pools);
         file_put_contents($trace, '');
         RunCollector($sDirectory, true);
-        $offsets = file($trace, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        $offsets = file($trace, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES)
+            ?: throw new \RuntimeException('Missing fixture log.');
         Verify(
             in_array('0', $offsets, true) && in_array('1', $offsets, true),
             'Both IONOS reservation pages must be read.'

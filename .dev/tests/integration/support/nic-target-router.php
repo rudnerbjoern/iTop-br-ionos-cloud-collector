@@ -14,7 +14,11 @@ $stateFile = $fixture.'/nic-target-state.json';
 if (parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) !== '/webservices/rest.php' || !is_file($stateFile)) {
     return false;
 }
-$state = json_decode(file_get_contents($stateFile), true, flags: JSON_THROW_ON_ERROR);
+$state = json_decode(
+    file_get_contents($stateFile) ?: throw new \RuntimeException('Missing JSON input.'),
+    true,
+    flags: JSON_THROW_ON_ERROR
+);
 $operation = json_decode($_POST['json_data'] ?? '', true);
 if (($operation['operation'] ?? null) !== 'core/get') {
     return false;

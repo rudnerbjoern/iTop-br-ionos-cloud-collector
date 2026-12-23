@@ -19,10 +19,12 @@ require_once __DIR__.'/VdcChildScopes.php';
  * Map complete per-VDC LAN lists to the native synchronization columns for CloudLan.
  *
  * Responsibilities:
- *  - Map LAN properties and use a consistent display name when the provider omits one.
+ * - Map LAN properties and use a consistent display name when the provider omits one.
  *
  * Notes:
- *  - The Cloud external key is the VDC UUID. The LAN number is local to that VDC.
+ * - The Cloud external key is the VDC UUID. The LAN number is local to that VDC.
+ *
+ * @since 0.1.0
  */
 final class LanSync
 {

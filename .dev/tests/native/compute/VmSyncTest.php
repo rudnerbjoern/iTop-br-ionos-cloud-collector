@@ -20,6 +20,11 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
+/**
+ * Verify virtual machine collection and synchronization from IONOS server inventory.
+ *
+ * @since 0.3.0
+ */
 final class VmSyncTest extends TestCase
 {
     private const VDC = '75e9542b-a995-4e65-afad-27cd64ba18da';
@@ -27,7 +32,13 @@ final class VmSyncTest extends TestCase
     private const SERVER = '7dafe90e-5696-4bfb-bddf-69923e126a79';
     private const PATH = '/datacenters/'.self::VDC.'/servers';
 
-    /** Complete server properties are staged independently of pagination failures in another VDC. */
+    /**
+     * Complete server properties are staged independently of pagination failures in another VDC.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testInventoryReadsAuthoritativeServerPropertiesAndIsolatesIncompletePage(): void
     {
         $options = ['offset' => true, 'serverSync' => true];
@@ -68,7 +79,13 @@ final class VmSyncTest extends TestCase
         self::assertNull($vm['ram']);
     }
 
-    /** Both inventory modes read the optional provider hostname separately from the display name. */
+    /**
+     * Both inventory modes read the optional provider hostname separately from the display name.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testServerHostnameUsesOnlyTheReportedProperty(): void
     {
         foreach ([true, false] as $sync) {
@@ -95,7 +112,11 @@ final class VmSyncTest extends TestCase
         }
     }
 
-    /** The source can only distinguish incoming names within the same host and customer. */
+    /**
+     * The source can only distinguish incoming names within the same host and customer.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     public function testTwoDifferentServersCannotClaimOneNameInTheSameCloud(): void
     {
         $scope = ['product' => 'compute', 'template' => VmInventory::TEMPLATE,
@@ -116,7 +137,13 @@ final class VmSyncTest extends TestCase
         self::assertStringContainsString('same name in this VDC', $errors[0]);
     }
 
-    /** The source definition leaves matching, creation and field updates to iTop. */
+    /**
+     * The source definition leaves matching, creation and field updates to iTop.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testNativeVmSourcePolicy(): void
     {
         $source = CollectorFiles::Source('VmCollector');

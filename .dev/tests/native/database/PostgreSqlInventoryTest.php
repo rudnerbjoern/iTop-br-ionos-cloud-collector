@@ -19,14 +19,25 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 
-/** Exercise the regional v2 cluster list through the normal read plan and inventory mapper. */
+/**
+ * Exercise the regional v2 cluster list through the normal read plan and inventory mapper.
+ *
+ * @since 0.3.0
+ */
 final class PostgreSqlInventoryTest extends TestCase
 {
     private const ONE = '170c5497-04ee-47b6-b974-28395fb00711';
     private const TWO = '1ca2c8e8-356d-467a-9bd0-1f39f4f12d39';
     private const THREE = '61fc0206-aa8c-4893-9d0b-6058dca44aec';
 
-    /** Publish two pages in Berlin and one in Frankfurt. Each response contains only cluster fields. */
+    /**
+     * Publish two pages in Berlin and one in Frankfurt. Each response contains only cluster fields.
+     *
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Report(bool $bFailSecondPage = false): array
     {
         $plans = Run::SelectedProducts(
@@ -69,7 +80,14 @@ final class PostgreSqlInventoryTest extends TestCase
         return $reader->Collect($plans);
     }
 
-    /** Collect diagnostics alongside the service rows indexed by immutable cluster identity. */
+    /**
+     * Collect diagnostics alongside the service rows indexed by immutable cluster identity.
+     *
+     * @param array<array-key,mixed> $aErrors
+     * @param array<string,mixed> $aReport
+     * @return array<array-key,mixed>
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Snapshot(array $aReport, array &$aErrors): array
     {
         return array_column(
@@ -83,7 +101,14 @@ final class PostgreSqlInventoryTest extends TestCase
         );
     }
 
-    /** Both regions supply cluster topology and only explicitly reported database names. */
+    /**
+     * Both regions supply cluster topology and only explicitly reported database names.
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRegionalClustersAndReportedDatabaseNames(): void
     {
         $report = self::Report();
@@ -120,7 +145,13 @@ final class PostgreSqlInventoryTest extends TestCase
         self::assertSame($regional['databases'], $services[self::THREE]['databases']);
     }
 
-    /** A selected region missing from the report cannot authorize an empty full load. */
+    /**
+     * A selected region missing from the report cannot authorize an empty full load.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testSelectedRegionWithoutAnyClusterList(): void
     {
         $report = self::Report();
@@ -133,7 +164,14 @@ final class PostgreSqlInventoryTest extends TestCase
         self::Snapshot($report, $errors);
     }
 
-    /** A failed page must stop collection before the native service source can run. */
+    /**
+     * A failed page must stop collection before the native service source can run.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testIncompleteRegionalClusterList(): void
     {
         $report = self::Report(true);
@@ -144,7 +182,14 @@ final class PostgreSqlInventoryTest extends TestCase
         self::Snapshot($report, $errors);
     }
 
-    /** PostgreSQL reads its regional cluster list when the PostgreSQL source is enabled. */
+    /**
+     * PostgreSQL reads its regional cluster list when the PostgreSQL source is enabled.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testSyncPlanReadsOnlyTheRequestedDatabaseProducts(): void
     {
         $plans = Run::SelectedProducts(['ionos_products' => 'compute,dbaas/psql,mariadb-v1']);

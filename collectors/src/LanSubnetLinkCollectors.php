@@ -23,6 +23,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Each family has its own full load and expiry scope.
+     *
+     * @since 0.3.0
      */
     abstract class LanSubnetLinkCollector extends InventorySyncCollector
     {
@@ -40,6 +42,7 @@ namespace BR\IonosCloud\Collector {
          * @param LanSubnetLinks $links Placement and retention resolver for LAN-to-subnet assignments.
          * @param string $sScope Customer and provider scope appended to the native source name.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(array $aLans, LanSubnetLinks $links, string $sScope): void
         {
@@ -118,6 +121,8 @@ namespace {
      *
      * Notes:
      *  - The LAN and IPv4 subnet must exist before their assignment can be reconciled.
+     *
+     * @since 0.3.0
      */
     final class BRIonosLanIpv4SubnetLinkCollector extends LanSubnetLinkCollector
     {
@@ -132,6 +137,8 @@ namespace {
      *
      * Notes:
      *  - IPv6 link creation requires an exact match for the reported network.
+     *
+     * @since 0.3.0
      */
     final class BRIonosLanIpv6SubnetLinkCollector extends LanSubnetLinkCollector
     {

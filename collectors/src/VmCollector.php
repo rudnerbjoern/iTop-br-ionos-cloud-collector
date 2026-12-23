@@ -23,6 +23,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The replica key includes the provider VDC identity.
+     *
+     * @since 0.3.0
      */
     abstract class VmCollectorBase extends InventorySyncCollector
     {
@@ -192,6 +194,8 @@ namespace {
      *
      * Notes:
      *  - The global class name keeps the Base CSV filenames stable.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVmCollector extends \BR\IonosCloud\Collector\VmCollectorBase
     {

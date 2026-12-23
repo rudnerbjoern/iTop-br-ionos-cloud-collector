@@ -20,11 +20,13 @@ require_once __DIR__.'/VmInventory.php';
  * Complete contract-level PCC inventory and optional endpoint evidence from the same API read.
  *
  * Responsibilities:
- *  - Build the contract-wide inventory of private cross-connects.
- *  - Match reported peers against the LAN membership observations.
+ * - Build the contract-wide inventory of private cross-connects.
+ * - Match reported peers against the LAN membership observations.
  *
  * Notes:
- *  - Only actual peers establish attachment. A potential datacenter is insufficient evidence.
+ * - Only actual peers establish attachment. A potential datacenter is insufficient evidence.
+ *
+ * @since 0.3.0
  */
 final class PrivateCrossConnectInventory
 {

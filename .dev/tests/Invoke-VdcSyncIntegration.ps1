@@ -146,9 +146,11 @@ function Copy-RuntimeBundle([string]$Source, [string]$Destination) {
     return [string]$descriptor.extension.extension_code
 }
 $extensionCode = Copy-RuntimeBundle $model $cloudBundle
-Copy-Item -LiteralPath "$model/.dev/tests/native.php" -Destination "$inputs/tests"
-Copy-Item -LiteralPath "$model/.dev/tests/native" -Destination "$inputs/tests" -Recurse
-Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests/integration.php"
+# The development runner installs the extension's locked PHPUnit in its disposable volume.
+foreach ($file in 'composer.json', 'composer.lock', 'phpunit.xml.dist') {
+    Copy-Item -LiteralPath "$model/$file" -Destination $cloudBundle
+}
+Copy-Item -LiteralPath "$PSScriptRoot/vdc-sync.php" -Destination "$inputs/tests"
 Copy-Item -LiteralPath "$PSScriptRoot/integration" -Destination "$inputs/tests" -Recurse
 Copy-Item -LiteralPath "$base/core", "$base/exec.php" -Destination "$inputs/base" -Recurse
 Copy-Item -LiteralPath "$base/conf/params.distrib.xml" -Destination "$inputs/base/conf"
@@ -162,9 +164,11 @@ $variants = switch ($Variant) {
 }
 $combinedAcceptance = $Variant -eq 'Both' -and !($PSBoundParameters.Keys | Where-Object { $_ -like '*Only' -and $PSBoundParameters[$_] })
 if ($combinedAcceptance) {
-    # Keep the model's integration/ and support/ separate from the collector's integration/ tree on Windows.
-    $modelTests = (New-Item -ItemType Directory -Path "$inputs/tests/cloud").FullName
-    Copy-Item -LiteralPath "$model/.dev/tests/integration.php", "$model/.dev/tests/integration", "$model/.dev/tests/support" -Destination $modelTests -Recurse
+    # Discover both PHPUnit tests in one suite. The collector probe also runs the provider model checks.
+    Copy-Item -LiteralPath "$model/.dev/tests/support" -Destination "$inputs/tests" -Recurse
+    Get-ChildItem -LiteralPath "$model/.dev/tests/integration" -File |
+        Copy-Item -Destination "$inputs/tests/integration"
+    [IO.File]::WriteAllText("$inputs/combined-acceptance", '1')
 }
 if ('Bare' -in $variants -or 'Bridge' -in $variants) {
     $addon = (New-Item -ItemType Directory -Path "$scratch/ionos-bundle").FullName

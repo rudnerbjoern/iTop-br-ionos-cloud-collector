@@ -11,7 +11,20 @@ const merge = '2025-01-02T10:00:00Z';
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const zip = 'sample-project-1.2.3.zip', checksum = zip + '.sha256';
 const files = { [zip]: 'fixture', [checksum]: sha256('fixture') + '  ' + zip + '\n' };
-const assets = Object.entries(files).map(([name, value]) => ({
+const sbom = 'sample-project-1.2.3.cdx.json';
+files[sbom] = JSON.stringify({
+    bomFormat: 'CycloneDX', specVersion: '1.7',
+    metadata: { component: {
+        type: 'application', name: 'sample-project', version: '1.2.3',
+        pedigree: { commits: [{ uid: commit }] },
+        hashes: [{ alg: 'SHA-256', content: sha256(files[zip]) }],
+    } },
+});
+const artifacts = { ...files, 'tag-object': object };
+const manifest = sha256(Object.keys(artifacts).sort().map(name =>
+    sha256(artifacts[name]) + '  dist/' + name + '\n').join(''));
+const assets = Object.entries(files).map(([name, value], id) => ({
+    id: id + 1,
     name, state: 'uploaded', size: value.length, digest: 'sha256:' + sha256(value),
 }));
 
@@ -40,7 +53,7 @@ async function Fixture(scenario) {
     try {
         process.chdir(dir);
         process.env = {
-            RELEASE_TAG: tag, RELEASE_SHA: commit,
+            RELEASE_TAG: tag, RELEASE_SHA: commit, RELEASE_DIGEST: manifest,
             GITHUB_API_URL: 'https://example.invalid', GITHUB_REPOSITORY: 'team/demo', RELEASE_TOKEN: 'fixture',
         };
         await mkdir('dist');
@@ -51,12 +64,28 @@ async function Fixture(scenario) {
         for (const [name, data] of Object.entries(files)) await writeFile('dist/' + name, data);
         await writeFile('dist/tag-object', object);
         if (scenario === 'bad checksum') await writeFile('dist/' + checksum, 'wrong');
+        if (scenario === 'wrong SBOM') await writeFile('dist/' + sbom, files[sbom].replace(commit, head));
+        if (scenario === 'modified SBOM') await writeFile('dist/' + sbom, files[sbom] + ' ');
+        if (scenario === 'missing SBOM') await rm('dist/' + sbom);
         globalThis.fetch = async (address, options = {}) => {
             const url = new URL(address);
             const key = url.pathname.replace(/^\/repos\/team\/demo/, '');
             const method = options.method ?? 'GET';
             calls.push(method + ' ' + key);
+            if (url.host === 'storage.invalid') {
+                assert.equal(options.headers, undefined);
+                return new Response(files[sbom]);
+            }
             assert.equal(url.host, 'example.invalid');
+            if (key.startsWith('/releases/assets/')) {
+                assert.equal(options.redirect, 'manual');
+                const asset = assets.find(item => key === '/releases/assets/' + item.id);
+                if (asset.name === sbom) {
+                    if (scenario === 'bad download') return new Response('corrupt');
+                    return Response.redirect('https://storage.invalid/file', 302);
+                }
+                return new Response(files[asset.name]);
+            }
             assert.equal(options.redirect, 'error');
             if (method === 'GET' && Object.hasOwn(api, key)) return Response.json(api[key]);
             if (key === '/git/ref/tags/' + tag) {
@@ -104,7 +133,7 @@ async function Fixture(scenario) {
         await import(entry.href);
         if (scenario === 'lost response') assert.equal(calls.filter(call => call === 'POST /releases').length, 1);
         assert.ok(checked >= 2);
-        if (scenario === 'resume') assert.equal(calls.filter(call => call === 'POST /upload').length, 1);
+        if (scenario === 'resume') assert.equal(calls.filter(call => call === 'POST /upload').length, 2);
         if (scenario === 'interrupted') assert.equal(calls.filter(call => call === 'DELETE /upload').length, 1);
         if (full) assert.ok(calls.every(call => call.startsWith('GET ')));
         assert.equal(release.draft, false);
@@ -114,7 +143,7 @@ async function Fixture(scenario) {
         process.argv = original.args;
         globalThis.fetch = original.fetch;
         await rm(dir, { recursive: true, force: true });
-        if (scenario === 'tag changed' || scenario === 'broken upload' || scenario === 'notes changed' || scenario === 'corrupt') {
+        if (scenario === 'tag changed' || scenario === 'broken upload' || scenario === 'notes changed' || scenario === 'corrupt' || scenario === 'bad download') {
             assert.ok(!calls.includes('PATCH /releases/5'));
         }
     }
@@ -126,6 +155,8 @@ for (const scenario of ['new', 'published', 'lost response', 'resume', 'interrup
 for (const [scenario, message] of Object.entries({
     'wrong ID': /Wrong Collector ID/, 'bad checksum': /Checksum mismatch/, 'wrong tag': /Remote tag changed/,
     'tag changed': /Remote tag changed/, 'wrong name': /conflict/i, corrupt: /asset/,
+    'wrong SBOM': /SBOM does not match/, 'modified SBOM': /artifacts changed/,
+    'missing SBOM': /Unexpected release artifacts/, 'bad download': /Retained artifact mismatch/,
     'broken upload': /asset/, 'notes changed': /conflict/i,
 })) {
     test('reject ' + scenario, () => assert.rejects(Fixture(scenario), message));

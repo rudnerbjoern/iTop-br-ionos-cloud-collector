@@ -15,7 +15,13 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Return link IDs indexed by TeemIP object ID to check the list without relying on display order. */
+/**
+ * Return link IDs indexed by TeemIP object ID to check the list without relying on display order.
+ *
+ * @return array<array-key,mixed>
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function IpLinks(int $iCloudId): array
 {
     $set = new DBObjectSet(
@@ -33,14 +39,19 @@ function IpLinks(int $iCloudId): array
     return $links;
 }
 
-/** Check link ownership recorded by the native iTop synchronization engine. */
+/**
+ * Check link ownership recorded by the native iTop synchronization engine.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyAllocationReplica(int $iLinkId, bool $bCreated, string $sSourceName, string $sKey): void
 {
     $replica = One('SELECT SynchroReplica WHERE dest_class = :class AND dest_id = :id', [
         'class' => 'lnkCloudToIPObject', 'id' => $iLinkId,
     ]);
     $source = MetaModel::GetObject('SynchroDataSource', $replica->Get('sync_source_id'));
-    $row = $replica->LoadExtendedDataFromTable($source->GetDataTable());
+    $row = ReplicaData($replica, $source->GetDataTable());
     Verify(
         $source->Get('name') === $sSourceName && $source->Get('scope_class') === 'lnkCloudToIPObject'
         && $row['primary_key'] === $sKey && $replica->Get('status') === 'synchronized'
@@ -59,7 +70,14 @@ function ManualIpLink(int $iCloudId, int $iObjectId): int
     return (int) $link->GetKey();
 }
 
-/** Verify the first import and keep IDs of both native and operator-owned links for replay and expiry checks. */
+/**
+ * Verify the first import and keep IDs of both native and operator-owned links for replay and expiry checks.
+ *
+ * @return array{importedBlock:int,initialLinks:array<mixed>,manualLinks:array<mixed>,
+ *     manualIpv6Block:int,foreignLink:int}
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function PrepareAllocationFixture(\DBObject $cloud, \DBObject $foreignCloud, \DBObject $source): array
 {
     $uuid = $cloud->Get('provider_resource_id');
@@ -116,7 +134,13 @@ function PrepareAllocationFixture(\DBObject $cloud, \DBObject $foreignCloud, \DB
 
 /**
  * Exercise replacement, withdrawal, reappearance and independent manual links across complete and partial inventories.
-  */
+ *
+ * @param array{importedBlock:int,initialLinks:array<mixed>,manualLinks:array<mixed>,
+ *     manualIpv6Block:int,foreignLink:int} $aFixture
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyAllocationLifecycle(
     string $sDirectory,
     \DBObject $cloud,
@@ -151,7 +175,10 @@ function VerifyAllocationLifecycle(
         (int) $renamed->GetKey() === $id && $renamed->Get('name') === 'Renamed VDC with invalid allocation',
         'The independent Cloud source must rename the same VDC despite the invalid IPv6 allocation.'
     );
-    $pages = (array) json_decode(file_get_contents("$sDirectory/pages.json"), flags: JSON_THROW_ON_ERROR);
+    $pages = (array) json_decode(
+        file_get_contents("$sDirectory/pages.json") ?: throw new \RuntimeException('Missing JSON input.'),
+        flags: JSON_THROW_ON_ERROR
+    );
     SetEndpoint($sDirectory, '/datacenters', [$pages['/datacenters']->items[1]]);
     RunCollector($sDirectory, true);
     Verify(IpLinks((int) $id) === $combined, 'An absent VDC must retain all of its allocations.');
@@ -191,7 +218,7 @@ function VerifyAllocationLifecycle(
     ExpireFixtureReplica('lnkCloudToIPObject', $combined[$blockId], $overridePeriod);
     RunCollector($sDirectory, true);
     Verify(IpLinks((int) $id) === $replaced, 'The old allocation must survive within the default interval.');
-    $overrideConfig = simplexml_load_file($configPath);
+    $overrideConfig = FixtureXml(file_get_contents($configPath));
     $overrideConfig->json_placeholders->full_load_interval = (string) $overridePeriod;
     $overrideConfig->asXML($configPath);
     try {

@@ -17,11 +17,13 @@ require_once __DIR__.'/S3BucketReader.php';
  * Prepare independent, complete bucket inventories for the configured S3 profiles.
  *
  * Responsibilities:
- *  - Keep credentials out of snapshots, source names and diagnostics.
- *  - Compare overlapping successful lists before treating an owner as fully observed.
+ * - Keep credentials out of snapshots, source names and diagnostics.
+ * - Compare overlapping successful lists before treating an owner as fully observed.
  *
  * Notes:
- *  - Only the API identifies the owner. Rotating a key does not change the source identity.
+ * - Only the API identifies the owner. Rotating a key does not change the source identity.
+ *
+ * @since 0.3.0
  */
 final class S3BucketInventory
 {

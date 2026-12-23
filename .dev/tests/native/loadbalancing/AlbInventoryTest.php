@@ -20,21 +20,36 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/AlbInventory.php';
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
-/** Test that each parent source depends only on its own complete inventory. */
+/**
+ * Test that each parent source depends only on its own complete inventory.
+ *
+ * @since 0.3.0
+ */
 final class AlbInventoryTest extends TestCase
 {
     private const VDC = 'b06c3a86-18e9-4506-8d15-c4b76b9ddc9e';
     private const ALB = '6918cf43-98bd-4ed1-acea-2d6539802f1e';
     private const GROUP = 'e364e538-cc62-4ca2-81be-007c8ea0ab21';
 
-    /** Build the per-template observations emitted by the paginated compute inventory. */
+    /**
+     * Build the per-template observations emitted by the paginated compute inventory.
+     *
+     * @param array<array-key,mixed> $aItems
+     * @return array<array-key,mixed>
+     */
     private static function Scope(string $sTemplate, string $sPath, array $aItems): array
     {
         return ['product' => 'compute', 'template' => $sTemplate, 'path' => $sPath,
             'complete' => true, 'status' => $aItems === [] ? 'empty' : 'present', 'items' => $aItems];
     }
 
-    /** Project both LANs of the Frankfurt fixture with one independent failure outside this source. */
+    /**
+     * Project both LANs of the Frankfurt fixture with one independent failure outside this source.
+     *
+     * @param array<string,mixed> $aProperties
+     * @return list<array<mixed>>
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Balancers(array $aProperties): array
     {
         $base = '/datacenters/'.self::VDC;
@@ -53,7 +68,12 @@ final class AlbInventoryTest extends TestCase
         return AlbInventory::LoadBalancers($report, [['provider_resource_id' => self::VDC, 'org_id' => 17]], $lans);
     }
 
-    /** Keep frontend and backend roles separate in both installed profiles. */
+    /**
+     * Keep frontend and backend roles separate in both installed profiles.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testBareAndBridgeAssignments(): void
     {
         $balancers = self::Balancers(['name' => 'Orders', 'listenerLan' => 1, 'targetLan' => 2,
@@ -67,7 +87,12 @@ final class AlbInventoryTest extends TestCase
         }
     }
 
-    /** Missing and confirmed-empty address lists must result in different synchronization outcomes. */
+    /**
+     * Missing and confirmed-empty address lists must result in different synchronization outcomes.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testMissingListenerListPreservesOnlyListenerRole(): void
     {
         [$balancer] = self::Balancers(['name' => 'Orders', 'listenerLan' => 1, 'targetLan' => 2, 'lbPrivateIps' => []]);
@@ -77,7 +102,12 @@ final class AlbInventoryTest extends TestCase
         self::assertSame([], $balancer['backend_ips']);
     }
 
-    /** An unused group does not depend on VDC or routing evidence. A missing member list remains unknown. */
+    /**
+     * An unused group does not depend on VDC or routing evidence. A missing member list remains unknown.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testGroupWithoutMemberListSurvivesUnrelatedFailure(): void
     {
         $group = [
@@ -97,7 +127,11 @@ final class AlbInventoryTest extends TestCase
         self::assertSame([], AlbInventory::TargetGroups($report, 17)[0]['targets']);
     }
 
-    /** Incomplete and duplicate scopes cannot expire any group. */
+    /**
+     * Incomplete and duplicate scopes cannot expire any group.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRejectsDuplicateGroupScope(): void
     {
         $scope = self::Scope('/targetgroups', '/targetgroups', []);
@@ -105,7 +139,13 @@ final class AlbInventoryTest extends TestCase
         AlbInventory::TargetGroups(['scopes' => [$scope, $scope]], 17);
     }
 
-    /** Keep the lifecycle of the two CIs and the shared native address objects explicit. */
+    /**
+     * Keep the lifecycle of the two CIs and the shared native address objects explicit.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testNativeSourcePolicies(): void
     {
         foreach (

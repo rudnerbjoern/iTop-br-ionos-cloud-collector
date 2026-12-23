@@ -15,7 +15,13 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Exercise the native lifecycle of the last reported LAN in its VDC. */
+/**
+ * Exercise the native lifecycle of the last reported LAN in its VDC.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyLanLifecycle(string $sDirectory, string $sUuid, int $iCloud, int $iOrg, int $iLan, int $iOtherLan): void
 {
     $lookup = "SELECT SynchroReplica WHERE dest_class = 'CloudLan' AND dest_id = :id";

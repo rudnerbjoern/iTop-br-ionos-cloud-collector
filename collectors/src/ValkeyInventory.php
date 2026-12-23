@@ -17,10 +17,12 @@ require_once __DIR__.'/DatabaseClusterInventory.php';
  * Project regional In-Memory DB v2 clusters with their Valkey primary endpoint.
  *
  * Responsibilities:
- *  - Select regional In-Memory DB v2 services and map their Valkey primary endpoints.
+ * - Select regional In-Memory DB v2 services and map their Valkey primary endpoints.
  *
  * Notes:
- *  - These clusters supply no database name for schema synchronization.
+ * - These clusters supply no database name for schema synchronization.
+ *
+ * @since 0.3.0
  */
 final class ValkeyInventory extends DatabaseClusterInventory
 {

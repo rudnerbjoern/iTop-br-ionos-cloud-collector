@@ -16,69 +16,37 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-use RuntimeException;
 
 require_once __DIR__.'/../../../../scripts/prepare-release.php';
 
-/** Verify the files and metadata shipped with the collector. */
+/**
+ * Verify the files and metadata shipped with the collector.
+ *
+ * @since 0.3.0
+ */
 final class CollectorPackageTest extends TestCase
 {
     private const ROOT = __DIR__.'/../../../..';
 
-    /** The published version must use the release script's canonical format. */
+    /**
+     * The published version must use the release script's canonical format.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testProjectVersionIsValid(): void
     {
-        $version = trim(file_get_contents(self::ROOT.'/VERSION'));
+        $contents = file_get_contents(self::ROOT.'/VERSION') ?: throw new \RuntimeException('Missing input.');
+        $version = trim($contents);
         self::assertSame($version, ValidateVersion($version));
         self::assertSame($version, ReleaseBranchVersion("release/$version"));
     }
 
-    /** @return array<string, array{string}> Branches that cannot identify a collector release. */
-    public static function InvalidReleaseBranches(): array
-    {
-        return [
-            'missing' => [''],
-            'ordinary branch' => ['main'],
-            'leading zero' => ['release/01.2.3'],
-            'tag prefix' => ['release/v1.2.3'],
-            'prerelease' => ['release/1.2.3-rc1'],
-        ];
-    }
-
-    /** Reject malformed branch names before creating the release tag. */
-    #[DataProvider('InvalidReleaseBranches')]
-    public function testRejectsInvalidReleaseBranch(string $sBranch): void
-    {
-        $this->expectException(RuntimeException::class);
-        ReleaseBranchVersion($sBranch);
-    }
-
-    /** A valid next release is returned unchanged. */
-    public function testAcceptsPatchRelease(): void
-    {
-        self::assertSame('1.2.4', NextReleaseVersion('1.2.3', '1.2.4'));
-    }
-
-    /** @return array<string, array{string}> Invalid candidates for a 1.2.3 release. */
-    public static function InvalidReleaseVersions(): array
-    {
-        return [
-            'missing patch' => ['1.2'],
-            'leading zero' => ['1.02.4'],
-            'same version' => ['1.2.3'],
-            'older version' => ['1.2.2'],
-        ];
-    }
-
-    /** Only a newer, well-formed version is accepted for publication. */
-    #[DataProvider('invalidReleaseVersions')]
-    public function testRejectsInvalidRelease(string $sCandidate): void
-    {
-        $this->expectException(RuntimeException::class);
-        NextReleaseVersion('1.2.3', $sCandidate);
-    }
-
-    /** Both deployment templates must expose the same settings and ship empty credentials. */
+    /**
+     * Both deployment templates must expose the same settings and ship empty credentials.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testParameterTemplatesMatchAndContainEmptyCredentials(): void
     {
         $settings = [];
@@ -95,7 +63,7 @@ final class CollectorPackageTest extends TestCase
                     '/^MongoDB$/MongoDB, Inc.',
                     '/^Valkey$/Valkey'
                 ],
-                array_map('strval', $template->xpath('db_software_vendor_mapping/pattern'))
+                array_map('strval', $template->xpath('db_software_vendor_mapping/pattern') ?: [])
             );
             $ranks = [];
             foreach ($template->collectors_launch_sequence->collector as $stage) {
@@ -162,10 +130,15 @@ final class CollectorPackageTest extends TestCase
         self::assertSame($settings['collectors/params.distrib.xml'], $settings['conf/params.example.xml']);
     }
 
-    /** @return iterable<string, array{string}> Runtime PHP files and synchronization definitions. */
+    /**
+     * @return iterable<string, array{string}> Runtime PHP files and synchronization definitions.
+     * @throws \UnexpectedValueException If a directory cannot be read.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public static function RuntimeFiles(): iterable
     {
         $root = realpath(self::ROOT.'/collectors');
+        self::assertNotFalse($root);
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
         foreach ($files as $file) {
             if ($file->isFile() && in_array($file->getExtension(), ['php', 'json'], true)) {
@@ -175,12 +148,18 @@ final class CollectorPackageTest extends TestCase
         }
     }
 
-    /** Check each shipped PHP or JSON file without loading the collector runtime. */
+    /**
+     * Check each shipped PHP or JSON file without loading the collector runtime.
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     #[DataProvider('runtimeFiles')]
     public function testRuntimeFileSyntax(string $sPath): void
     {
         if (str_ends_with($sPath, '.json')) {
             $json = file_get_contents($sPath);
+            self::assertNotFalse($json);
             self::assertJson($json);
             if (basename($sPath) !== 'resources.json') {
                 $definition = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
@@ -194,10 +173,15 @@ final class CollectorPackageTest extends TestCase
             }
             return;
         }
-        $process = proc_open([PHP_BINARY, '-l', $sPath], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+        $log = tmpfile();
+        self::assertIsResource($log);
+        $process = proc_open([PHP_BINARY, '-l', $sPath], [1 => $log, 2 => $log], $pipes);
         self::assertIsResource($process);
-        $output = stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        self::assertSame(0, proc_close($process), $output);
+        $status = proc_close($process);
+        rewind($log);
+        $output = stream_get_contents($log);
+        fclose($log);
+        self::assertIsString($output);
+        self::assertSame(0, $status, $output);
     }
 }

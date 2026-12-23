@@ -18,10 +18,12 @@ require_once __DIR__.'/VmInventory.php';
  * Shared inventory projection for managed database clusters.
  *
  * Responsibilities:
- *  - Project the allowed cluster fields and select service rows from the observed regional lists.
+ * - Project the allowed cluster fields and select service rows from the observed regional lists.
  *
  * Notes:
- *  - Only the observed database name is needed from credentials. Authentication data stays out of the inventory.
+ * - Only the observed database name is needed from credentials. Authentication data stays out of the inventory.
+ *
+ * @since 0.3.0
  */
 abstract class DatabaseClusterInventory
 {

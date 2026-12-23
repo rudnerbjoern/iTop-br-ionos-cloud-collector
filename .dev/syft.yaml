@@ -1,0 +1,9 @@
+# Scan both declared and installed packages without online enrichment.
+check-for-app-update: false
+enrich: []
+select-catalogers:
+  - "+php-composer-installed-cataloger"
+  - "+javascript-package-cataloger"
+format:
+  cyclonedx-json:
+    pretty: true

@@ -18,10 +18,12 @@ use RuntimeException;
  * Native target lookups for network inventory.
  *
  * Responsibilities:
- *  - Resolve scoped Cloud and network references from native query results.
+ * - Resolve scoped Cloud and network references from native query results.
  *
  * Notes:
- *  - A required parent must resolve to exactly one positive iTop ID.
+ * - A required parent must resolve to exactly one positive iTop ID.
+ *
+ * @since 0.3.0
  */
 final class NetworkLookup extends LookupTable
 {

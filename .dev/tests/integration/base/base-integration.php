@@ -15,7 +15,10 @@ namespace BR\IonosCloud\Collector\Tests;
 
 use RuntimeException;
 
-/** Fail the check with a diagnostic that is safe to show in CI. */
+/**
+ * Fail the check with a diagnostic that is safe to show in CI.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function Check(bool $bCondition, string $sMessage): void
 {
     if (!$bCondition) {
@@ -28,38 +31,57 @@ function Check(bool $bCondition, string $sMessage): void
  *
  * @param list<string> $aCommand Arguments passed directly to the executable.
  * @return array{int,string} Exit status and console output.
+ * @throws \RuntimeException If a fixture check fails.
  */
 function Execute(array $aCommand): array
 {
+    $log = tmpfile();
+    if (!is_resource($log)) {
+        throw new \RuntimeException('Cannot capture fixture output.');
+    }
     $process = proc_open(
         $aCommand,
-        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+        [0 => ['file', '/dev/null', 'r'], 1 => $log, 2 => $log],
         $pipes
     );
-    Check(is_resource($process), 'Could not launch fixture process.');
-    $output = stream_get_contents($pipes[1]);
-    fclose($pipes[1]);
-    return [proc_close($process), $output];
+    if (!is_resource($process)) {
+        throw new \RuntimeException('Cannot capture fixture output.');
+    }
+    $status = proc_close($process);
+    rewind($log);
+    $output = stream_get_contents($log);
+    fclose($log);
+    if ($output === false) {
+        throw new \RuntimeException('Cannot read fixture output.');
+    }
+    return [$status, $output];
 }
 
 /**
  * Launch the actual release entry point using a fixture-only CA.
  * @return array{int,string} Exit status and console output.
+ * @throws \RuntimeException If a fixture check fails.
  */
 function RunBase(string ...$sArguments): array
 {
-    return Execute([PHP_BINARY, '-d', 'curl.cainfo=/work/cert.pem', '/work/exec.php', ...$sArguments]);
+    return Execute([PHP_BINARY, '-d', 'curl.cainfo=/work/cert.pem', '/work/exec.php', ...array_values($sArguments)]);
 }
 
 /**
  * Read each published snapshot from the isolated workspace.
  * @return list<array<string,mixed>> Decoded inventory reports.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
  */
 function Reports(): array
 {
     $reports = [];
-    foreach (glob('/work/.tmp/inventory/*/inventory.json') as $file) {
-        $reports[] = json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+    foreach (glob('/work/.tmp/inventory/*/inventory.json') ?: [] as $file) {
+        $reports[] = json_decode(
+            file_get_contents($file) ?: throw new \RuntimeException('Missing JSON input.'),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        );
     }
     return $reports;
 }
@@ -67,6 +89,8 @@ function Reports(): array
 /**
  * Write the synthetic HTTP response which OpenSSL serves over loopback TLS.
  * @param array<string,mixed> $aPayload JSON response object.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
  */
 function Reply(int $iStatus, array $aPayload): void
 {
@@ -90,11 +114,13 @@ copy('/base/conf/params.distrib.xml', '/work/conf/params.distrib.xml');
 copy('/module/main.php', '/work/collectors/main.php');
 copy('/module/params.distrib.xml', '/work/collectors/params.distrib.xml');
 mkdir('/work/collectors/src');
-foreach (glob('/module/src/*.php') as $file) {
+foreach (glob('/module/src/*.php') ?: [] as $file) {
     copy($file, '/work/collectors/src/'.basename($file));
 }
 $local = simplexml_load_file('/example.xml', options: LIBXML_NONET);
-Check($local !== false, 'Invalid operator configuration example.');
+if ($local === false) {
+    throw new RuntimeException('Invalid operator configuration example.');
+}
 $local->ionos_products = 'fixture';
 $local->ionos_api_bases = 'https://127.0.0.1:8443';
 $fixtureToken = bin2hex(random_bytes(24));
@@ -105,7 +131,9 @@ $local->synchro_user = 'fixture-user';
 $local->itop_login = 'fixture-user';
 $local->itop_password = 'fixture-password';
 $local->asXML('/work/conf/params.local.xml');
-define('APPROOT', '/work/');
+$runtime = realpath('/work');
+Check($runtime !== false, 'Missing Base fixture directory.');
+define('APPROOT', $runtime.'/');
 require_once APPROOT.'core/parameters.class.inc.php';
 require_once APPROOT.'core/utils.class.inc.php';
 Check(\Utils::GetCredentials() === ['auth_user' => 'fixture-user', 'auth_pwd' => 'fixture-password']
@@ -180,7 +208,9 @@ $server = proc_open(['openssl', 's_server', '-quiet', '-HTTP', '-accept', '127.0
     '-cert', '/work/cert.pem', '-key', '/work/key.pem'], [
         0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w'],
     ], $pipes);
-Check(is_resource($server), 'Could not start the fixture server.');
+if (!is_resource($server)) {
+    throw new RuntimeException('Could not start the fixture server.');
+}
 try {
     for ($i = 0; $i < 100; ++$i) {
         $ready = @stream_socket_client('tcp://127.0.0.1:8443', $errno, $error, 0.1);
@@ -190,7 +220,9 @@ try {
         }
         usleep(20000);
     }
-    Check($ready !== false, 'Loopback fixture did not become ready.');
+    if ($ready === false) {
+        throw new \RuntimeException('Loopback fixture did not become ready.');
+    }
     foreach ([[], ['--configure_only']] as $flags) {
         [$code, $output] = RunBase(...$flags);
         Check(

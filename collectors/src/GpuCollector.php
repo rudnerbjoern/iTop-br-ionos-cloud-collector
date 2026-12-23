@@ -19,12 +19,14 @@ require_once __DIR__.'/GpuInventory.php';
  * Native GPU source scoped to one observed server.
  *
  * Responsibilities:
- *  - Bind complete card lists to the corresponding virtual machine.
- *  - Submit the VM's provider UUID for native foreign-key reconciliation.
+ * - Bind complete card lists to the corresponding virtual machine.
+ * - Submit the VM's provider UUID for native foreign-key reconciliation.
  *
  * Notes:
- *  - A complete empty list permits native withdrawal after the configured interval.
- *  - An unobserved server or incomplete card list preserves its previous inventory.
+ * - A complete empty list permits native withdrawal after the configured interval.
+ * - An unobserved server or incomplete card list preserves its previous inventory.
+ *
+ * @since 0.3.0
  */
 final class BRIonosGpuCollector extends ParentScopedCollector
 {

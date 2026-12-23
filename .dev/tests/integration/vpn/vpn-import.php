@@ -15,7 +15,13 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Verify scope isolation, reconciliation, address representation and retention. */
+/**
+ * Verify scope isolation, reconciliation, address representation and retention.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyVpnImport(string $sDir, string $sUuid, int $iCloud, int $iOtherCloud, int $iOrg, bool $bBridge): void
 {
     $ipsecResource = '6b3f6803-be6e-4247-8431-1031ff09f688';
@@ -50,11 +56,8 @@ function VerifyVpnImport(string $sDir, string $sUuid, int $iCloud, int $iOtherCl
         );
     }
     Verify(
-        MetaModel::GetAttributeDef('CloudVpnGatewayLan', 'vpn_gateway_id')->GetTargetClass() === 'CloudVpnGateway'
-        && MetaModel::GetAttributeDef(
-            'CloudVpnGatewayInterfaceAddress',
-            'vpn_gateway_id'
-        )->GetTargetClass() === 'CloudWireGuardGateway',
+        FixtureKeyTarget('CloudVpnGatewayLan', 'vpn_gateway_id') === 'CloudVpnGateway'
+        && FixtureKeyTarget('CloudVpnGatewayInterfaceAddress', 'vpn_gateway_id') === 'CloudWireGuardGateway',
         'LANs must support both gateway types and interface addresses must belong to WireGuard.'
     );
     Verify(
@@ -127,7 +130,7 @@ function VerifyVpnImport(string $sDir, string $sUuid, int $iCloud, int $iOtherCl
         ['datacenterId' => SECOND_VDC, 'lanId' => '2', 'ipv4CIDR' => '10.40.0.8/24'],
     ];
     SetEndpoint($sDir, 'vpn.de-fra.localhost:8443'.$wireguardPath, [$frankfurtWireGuard]);
-    $conf = simplexml_load_file("$sDir/conf/params.local.xml");
+    $conf = FixtureXml(file_get_contents("$sDir/conf/params.local.xml"));
     $conf->ionos_products = 'compute,vpn';
     $conf->ionos_api_bases = 'https://127.0.0.1:8443,'
         .'https://vpn.de-txl.localhost:8443,'
@@ -149,7 +152,8 @@ function VerifyVpnImport(string $sDir, string $sUuid, int $iCloud, int $iOtherCl
             return $address;
         }
         $ipv6 = str_contains($address, ':');
-        $literal = $ipv6 ? implode(':', str_split(bin2hex(inet_pton($address)), 4)) : $address;
+        $packed = inet_pton($address) ?: throw new \RuntimeException('Invalid IP.');
+        $literal = $ipv6 ? implode(':', str_split(bin2hex($packed), 4)) : $address;
         $class = $ipv6 ? 'IPv6Address' : 'IPv4Address';
         $attribute = $ipv6 ? 'ip_text' : 'ip';
         return (int) One(
@@ -289,7 +293,7 @@ function VerifyVpnImport(string $sDir, string $sUuid, int $iCloud, int $iOtherCl
             'VPN and NAT must share the same public host.'
         );
         $host = MetaModel::GetObject('IPv4Address', $oldIp);
-        VerifyNativeReplica('IPv4Address', $oldIp, "$iOrg/10.20.0.7");
+        VerifyNativeReplica('IPv4Address', (int) $oldIp, "$iOrg/10.20.0.7");
     }
     Verify(
         $wireguardRow->Get('interface_addresses_list')->Count() === 1,
@@ -460,7 +464,7 @@ function VerifyVpnImport(string $sDir, string $sUuid, int $iCloud, int $iOtherCl
     }
     // The regional service still reports the gateway while Compute hides its local VDC.
     $vdcItems = json_decode(
-        file_get_contents("$sDir/pages.json"),
+        file_get_contents("$sDir/pages.json") ?: throw new \RuntimeException('Missing pages.'),
         true,
         flags: JSON_THROW_ON_ERROR
     )['/datacenters']['items'];
@@ -511,7 +515,13 @@ function VerifyVpnImport(string $sDir, string $sUuid, int $iCloud, int $iOtherCl
         ." retention passed.\n";
 }
 
-/** Exercise native per-gateway child imports, an incomplete page and confirmed withdrawal. */
+/**
+ * Exercise native per-gateway child imports, an incomplete page and confirmed withdrawal.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyVpnConnections(string $sDir, string $sIpsec, string $sWireguard, int $iIpsecId, int $iWireguardId): void
 {
     $peerPath = "/wireguardgateways/$sWireguard/peers";

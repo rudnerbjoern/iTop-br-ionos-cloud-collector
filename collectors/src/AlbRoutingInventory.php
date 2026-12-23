@@ -21,10 +21,12 @@ require_once __DIR__.'/VmInventory.php';
  * Map application listeners, ordered HTTP actions and independent target memberships from one snapshot.
  *
  * Responsibilities:
- *  - Project forwarding rules, ordered HTTP actions and target memberships from their observed parents.
+ * - Project forwarding rules, ordered HTTP actions and target memberships from their observed parents.
  *
  * Notes:
- *  - Rule order and mutable member settings are separate from replica identity.
+ * - Rule order and mutable member settings are separate from replica identity.
+ *
+ * @since 0.3.0
  */
 final class AlbRoutingInventory
 {
@@ -93,9 +95,10 @@ final class AlbRoutingInventory
      * @param array<array-key, mixed> $aRules Validated forwarding rules with their nested HTTP actions.
      * @param array<array-key, mixed> $aGroups Target group rows with the reported member lists.
      * @return list<array<array-key, mixed>> Ordered action rows with their forwarding rule parent and optional target
-     *     group.
+     * group.
      * @throws \RuntimeException An HTTP action list, action identity, action-specific value or referenced group is
-     *     invalid.
+     * invalid.
+     * @throws \JsonException If JSON processing fails.
      */
     public static function HttpRules(array $aRules, array $aGroups): array
     {
@@ -165,6 +168,7 @@ final class AlbRoutingInventory
      * @param string $sKey HTTP rule replica key included in condition errors.
      * @return string|null Newline-separated conditions, an empty string for an empty list, or null if omitted.
      * @throws \RuntimeException The conditions are malformed or contain unsupported operands.
+     * @throws \JsonException If JSON processing fails.
      */
     private static function Conditions(array $aAction, string $sKey): ?string
     {

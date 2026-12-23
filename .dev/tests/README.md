@@ -13,10 +13,14 @@ composer cs:check
 composer analyse
 composer lint:json
 composer test
+composer sbom
+composer test:sbom
 node --test .dev/ci/release.test.mjs
 npm run format:json:check
 npm run format:xml:check
-npm run lint:xml -- collectors/params.distrib.xml conf/params.example.xml
+npm run lint:xml -- collectors/params.distrib.xml conf/params.example.xml phpcs.xml.dist phpunit.xml.dist
+npm run validate:xml:xsd -- vendor/squizlabs/php_codesniffer/phpcs.xsd --nonet phpcs.xml.dist
+npm run validate:xml:xsd -- vendor/phpunit/phpunit/phpunit.xsd --nonet phpunit.xml.dist
 npm run lint:md
 npm run lint:spelling
 bash .dev/ci/verify.sh audit-composer
@@ -44,7 +48,9 @@ The [PR labeler](../../.github/workflows/pr-labeler.yml) reads branch metadata f
 
 `composer test:integration` invokes the combined PowerShell acceptance described below. It requires PowerShell 7, Docker Desktop, the prepared sibling test environment and both cloud models. Only use the disposable `itop33-tests` project. Run this acceptance locally before authorizing a release merge. The GitHub workflow runs native tests and offline [release checks](../../scripts/README.md) without an installed iTop environment.
 
-Offline PHPUnit tests live under `native/`. Each directory is independently runnable.
+The default Composer test command runs the handbook coding rules, native contracts and unit tests with PHPUnit 12.5. Each suite writes its own report under `build/junit/`. The provisioning tests use a synthetic archive in an isolated directory and check that local settings survive refresh and a modified ZIP is rejected. Run `composer test:unit` for release version checks.
+
+Offline Collector scenarios live under `native/`. Each directory is independently runnable.
 For example, `php vendor/bin/phpunit .dev/tests/native/storage` runs the storage tests. Look in
 `support/` for the shared inventory, source definition and target response fixtures.
 

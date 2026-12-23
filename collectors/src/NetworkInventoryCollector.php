@@ -21,10 +21,12 @@ require_once __DIR__.'/NetworkIpSources.php';
  * Resolve Cloud, LAN and optional TeemIP references before the Base uploads network inventory.
  *
  * Responsibilities:
- *  - Select the native source definition, build parent-scoped replica keys and resolve row references.
+ * - Select the native source definition, build parent-scoped replica keys and resolve row references.
  *
  * Notes:
- *  - Standalone and TeemIP installations can require different address columns.
+ * - Standalone and TeemIP installations can require different address columns.
+ *
+ * @since 0.3.0
  */
 abstract class NetworkInventoryCollector extends InventorySyncCollector
 {
@@ -51,6 +53,7 @@ abstract class NetworkInventoryCollector extends InventorySyncCollector
      * @param bool $bIpam True when the target uses TeemIP address references, false for literal addresses.
      * @param string|null $error Optional inventory failure that prevents staging these rows.
      * @return void
+     * @throws \RuntimeException If a source name or inventory snapshot is invalid.
      */
     public static function Configure(
         array $aRows,

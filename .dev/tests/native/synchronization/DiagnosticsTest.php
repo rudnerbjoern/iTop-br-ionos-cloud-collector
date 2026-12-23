@@ -22,6 +22,11 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/IonosApi.php';
 require_once __DIR__.'/../../../../collectors/src/SourceInventory.php';
 
+/**
+ * Verify diagnostic confidentiality and native source failure propagation.
+ *
+ * @since 0.3.0
+ */
 final class DiagnosticsTest extends TestCase
 {
     protected function tearDown(): void
@@ -29,7 +34,12 @@ final class DiagnosticsTest extends TestCase
         Diagnostics::Configure([]);
     }
 
-    /** Redact exact credentials even when a transport has escaped their punctuation. */
+    /**
+     * Redact exact credentials even when a transport has escaped their punctuation.
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testEncodedValuesAndRequestHeaders(): void
     {
         $value = bin2hex(random_bytes(12)).' +<&/"';
@@ -50,7 +60,11 @@ final class DiagnosticsTest extends TestCase
         );
     }
 
-    /** Preserve cloud scope and transport codes while excluding the remote response. */
+    /**
+     * Preserve cloud scope and transport codes while excluding the remote response.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testKeepTechnicalContext(): void
     {
         $context = 'IONOS VPN de-fra/ipsec: Incomplete inventory (transport_error_28, 0 pages read).';
@@ -74,7 +88,12 @@ final class DiagnosticsTest extends TestCase
         );
     }
 
-    /** Both the Base log and the final failed run must explain which independent sources still ran. */
+    /**
+     * Both the Base log and the final failed run must explain which independent sources still ran.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[RunInSeparateProcess]
     public function testOnlyDependentSourcesAreSkippedAndFailuresAreSafeBeforeLogging(): void
     {
@@ -94,7 +113,7 @@ final class DiagnosticsTest extends TestCase
             [LOG_ERR, 'clusters: de-fra HTTP 403 [redacted]'],
             [LOG_ERR, 'shares: Skipping collection because clusters failed.'],
             [LOG_WARNING, 'partial response [redacted]'],
-        ], \Utils::$aMessages);
+        ], \OfflineUtils::$aMessages);
         try {
             SourceFailures::Finish('servers');
             self::fail('A partial run must report failure.');

@@ -20,10 +20,21 @@ require_once __DIR__.'/../../../../collectors/src/Run.php';
 require_once __DIR__.'/../../../../collectors/src/VmInventory.php';
 require_once __DIR__.'/../../../../collectors/src/VmOperatingSystems.php';
 
-/** Test that only unambiguous OS classifications reach the native sources. */
+/**
+ * Test that only unambiguous OS classifications reach the native sources.
+ *
+ * @since 0.3.0
+ */
 final class VmOperatingSystemsTest extends TestCase
 {
-    /** Disabling the OS catalog skips both auxiliary endpoints in a synchronization run. */
+    /**
+     * Disabling the OS catalog skips both auxiliary endpoints in a synchronization run.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testDisabledCatalogDoesNotRequestImagesOrVolumes(): void
     {
         $products = Run::SelectedProducts(['ionos_products' => 'compute']);
@@ -36,7 +47,11 @@ final class VmOperatingSystemsTest extends TestCase
         self::assertSame($withoutOs, array_intersect_key($withOs, $withoutOs));
     }
 
-    /** Multiple VMs reuse a catalog row; conflicting evidence and absent images preserve empty references. */
+    /**
+     * Multiple VMs reuse a catalog row; conflicting evidence and absent images preserve empty references.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testCatalogsReflectOnlyConsistentEvidence(): void
     {
         $base = ['name' => 'ubuntu-server-release', 'imageAliases' => ['ubuntu:stable'], 'licenceType' => 'LINUX'];

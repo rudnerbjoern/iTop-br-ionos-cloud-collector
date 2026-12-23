@@ -13,14 +13,25 @@ namespace BR\IonosCloud\Collector\Tests;
 
 use MetaModel;
 
-/** Publish one private LAN under its own VDC with the requested provider membership evidence. */
+/**
+ * Publish one private LAN under its own VDC with the requested provider membership evidence.
+ *
+ * @param array<array-key,mixed> $aMembership
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function SetCrossConnectLan(string $sDir, string $sVdc, array $aMembership, int $iStatus = 200): void
 {
     SetEndpoint($sDir, "/datacenters/$sVdc/lans", [['id' => '1', 'type' => 'lan',
         'properties' => ['name' => 'Private LAN', 'public' => false] + $aMembership]], $iStatus);
 }
 
-/** Check the native inverse list and the owning VDC of each LAN numbered 1. */
+/**
+ * Check the native inverse list and the owning VDC of each LAN numbered 1.
+ *
+ * @param array<array-key,mixed> $aExpected
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyCrossConnectLans(int $iPcc, array $aExpected): void
 {
     $stored = MetaModel::GetObject('CloudPrivateCrossConnect', $iPcc)->Get('lans_list');
@@ -34,7 +45,13 @@ function VerifyCrossConnectLans(int $iPcc, array $aExpected): void
     Verify($actual === $aExpected, 'The PCC inverse list must show exactly the assigned LANs and their original VDCs.');
 }
 
-/** Synchronize two VDCs in one region, including confirmed detaches and incomplete evidence. */
+/**
+ * Synchronize two VDCs in one region, including confirmed detaches and incomplete evidence.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyCrossConnectImport(string $sDir, string $sVdc, int $iOrg, int $iProvider): void
 {
     $path = "$sDir/conf/params.local.xml";
@@ -55,7 +72,7 @@ function VerifyCrossConnectImport(string $sDir, string $sVdc, int $iOrg, int $iP
     $lanLookup = "SELECT CloudLan WHERE cloud_id = :cloud AND provider_resource_id = '1'";
     $period = 86400;
     try {
-        $xml = simplexml_load_string($config);
+        $xml = FixtureXml($config);
         $xml->json_placeholders->full_load_interval = (string) $period;
         EnableFixtureSources(
             $xml,

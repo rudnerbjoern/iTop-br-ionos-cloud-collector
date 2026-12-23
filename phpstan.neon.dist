@@ -3,13 +3,23 @@ parameters:
     phpVersion: 80300
     paths:
         - collectors
-        - .dev/tests/handbook/ExtensionStandard
+        - scripts
+        - .dev/tests
+    exceptions:
+        check:
+            missingCheckedExceptionInThrows: true
+        checkedExceptionClasses:
+            - RuntimeException
+            - JsonException
+            - CoreException
+            - OQLException
     excludePaths:
         analyse:
             - collectors/**/vendor/*
             - collectors/**/third-party/*
             - collectors/**/generated/*
     scanFiles:
+        - .dev/tests/support/itop-model.stub
         - .dev/collector-base/exec.php
     stubFiles:
         - .dev/tests/support/lookup-table.stub

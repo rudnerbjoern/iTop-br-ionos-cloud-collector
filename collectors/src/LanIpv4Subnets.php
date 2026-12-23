@@ -21,10 +21,12 @@ require_once __DIR__.'/LanSync.php';
  * Placement of observed LAN prefixes in TeemIP IPv4 blocks.
  *
  * Responsibilities:
- *  - Normalize reported IPv4 prefixes and find a containing block linked to their Cloud.
+ * - Normalize reported IPv4 prefixes and find a containing block linked to their Cloud.
  *
  * Notes:
- *  - A prefix needs a verified block placement before it can produce a subnet.
+ * - A prefix needs a verified block placement before it can produce a subnet.
+ *
+ * @since 0.3.0
  */
 final class LanIpv4Subnets
 {

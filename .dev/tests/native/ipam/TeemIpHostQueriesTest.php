@@ -18,10 +18,19 @@ use RuntimeException;
 
 require_once __DIR__.'/../../../../collectors/src/TeemIpHostQueries.php';
 
-/** Check public and Cloud-specific reference selection used by the native IP sources. */
+/**
+ * Check public and Cloud-specific reference selection used by the native IP sources.
+ *
+ * @since 0.3.0
+ */
 final class TeemIpHostQueriesTest extends TestCase
 {
-    /** Public IPv6 matches the expanded TeemIP value within the customer organization. */
+    /**
+     * Public IPv6 matches the expanded TeemIP value within the customer organization.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testPublicIpv6MatchesTheExactAddressInItsOrganization(): void
     {
         [$host, $subnet] = TeemIpHostQueries::ForHost(4, 0, '2001:db8::7', false, true);
@@ -32,7 +41,12 @@ final class TeemIpHostQueriesTest extends TestCase
         self::assertStringContainsString('s.org_id NOT IN', $subnet);
     }
 
-    /** Private IPv4 accepts an orphan or a host in this Cloud and scopes subnets by organization. */
+    /**
+     * Private IPv4 accepts an orphan or a host in this Cloud and scopes subnets by organization.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testPrivateIpv4PlacementUsesCloudSubnetAndOrganizationWideIdentity(): void
     {
         [$host, $subnet] = TeemIpHostQueries::ForHost(4, 12, '192.0.2.7', true, true);
@@ -53,7 +67,11 @@ final class TeemIpHostQueriesTest extends TestCase
             [4, 12, '192.0.2.7/24', true], [4, 12, 'invalid', true]];
     }
 
-    /** Invalid inputs must fail before any native lookup can run. */
+    /**
+     * Invalid inputs must fail before any native lookup can run.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('invalidHosts')]
     public function testInvalidHostIsRejected(int $iOrg, int $iCloud, string $sIp, bool $bPrivate): void
     {

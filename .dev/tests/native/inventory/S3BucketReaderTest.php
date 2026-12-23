@@ -18,6 +18,11 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../../../collectors/src/S3BucketReader.php';
 
+/**
+ * Verify S3 bucket ownership, list coverage and optional placement using synthetic XML.
+ *
+ * @since 0.3.0
+ */
 final class S3BucketReaderTest extends TestCase
 {
     private static function Listing(string $sOwner, string $sItems, string $sExtra = ''): string
@@ -26,6 +31,12 @@ final class S3BucketReaderTest extends TestCase
             ."<Owner><ID>$sOwner</ID></Owner><Buckets>$sItems</Buckets>$sExtra</ListAllMyBucketsResult>";
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testListedBucketsRemainVisibleWhenTheirLocationCannotBeRead(): void
     {
         $endpoint = 'https://s3.eu-central-3.ionoscloud.com';
@@ -39,6 +50,7 @@ final class S3BucketReaderTest extends TestCase
                 "$endpoint/" => $list,
                 "$endpoint/archive-example?location=" => '<LocationConstraint>eu-central-4</LocationConstraint>',
                 "$endpoint/media-example?location=" => throw new InventoryError('s3_http_error_403', 403),
+                default => self::fail('Unexpected fixture request.'),
             };
         };
         $actual = S3BucketReader::Read('contract', 'fixture', 'fixture', get: $get);
@@ -53,6 +65,12 @@ final class S3BucketReaderTest extends TestCase
         );
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testWrongRegionRetriesLocationWithNewSigningRegionWithoutRepeatingTheList(): void
     {
         $requests = [];
@@ -73,6 +91,7 @@ final class S3BucketReaderTest extends TestCase
                 ),
                 'https://s3.us-central-1.ionoscloud.com/us-example?location=' =>
                     '<LocationConstraint>us-central-1</LocationConstraint>',
+                default => self::fail('Unexpected fixture request.'),
             };
         };
         $actual = S3BucketReader::Read('contract', 'fixture', 'fixture', get: $get);
@@ -80,6 +99,12 @@ final class S3BucketReaderTest extends TestCase
         self::assertSame(['eu-central-3', 'eu-central-3', 'eu-central-4', 'us-central-1'], array_column($requests, 1));
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testOwnerIdentityRemainsAvailableOnAnEmptyUserList(): void
     {
         $get = static function (string $url): string {
@@ -92,6 +117,9 @@ final class S3BucketReaderTest extends TestCase
         );
     }
 
+    /**
+     * @return array<array-key,mixed>
+     */
     public static function IncompleteLists(): array
     {
         return [
@@ -108,6 +136,11 @@ final class S3BucketReaderTest extends TestCase
         ];
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('incompleteLists')]
     public function testAnUnconfirmedListCannotBeUsedAsAnEmptyInventory(string $sBody): void
     {

@@ -19,7 +19,12 @@ const VM_OTHER_VDC = '0ddd17e6-cfda-4019-a4e8-a3cf2da54ca2';
 const VM_B = '44cb5bc9-8f13-473d-a8ad-7764466c23b5';
 const VM_C = '60db2b3a-556a-456c-9b0d-a4f6f4572d2c';
 
-/** Check the native synchronization record and its external key on the disposable target. */
+/**
+ * Check the native synchronization record and its external key on the disposable target.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyVmReplica(int $iSource, int $iVm, string $sPrimaryKey, string $sStatus = 'synchronized'): void
 {
     $replica = One("SELECT SynchroReplica WHERE dest_class = 'VirtualMachine' AND dest_id = :vm", ['vm' => $iVm]);
@@ -28,11 +33,16 @@ function VerifyVmReplica(int $iSource, int $iVm, string $sPrimaryKey, string $sS
         'Unexpected source or lifecycle state for the native VM replica.'
     );
     $table = MetaModel::GetObject('SynchroDataSource', $iSource)->GetDataTable();
-    $data = $replica->LoadExtendedDataFromTable($table);
+    $data = ReplicaData($replica, $table);
     Verify($data['primary_key'] === $sPrimaryKey, 'Base must stage the stable VDC/server identity.');
 }
 
-/** A missing or ambiguous provider observation must leave the reservation intact. */
+/**
+ * A missing or ambiguous provider observation must leave the reservation intact.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyManualVm(int $iId): void
 {
     $vm = MetaModel::GetObject('VirtualMachine', $iId);
@@ -45,7 +55,13 @@ function VerifyManualVm(int $iId): void
     );
 }
 
-/** Verify OS catalog reconciliation, first-fill policies and editable OS references on a real VM. */
+/**
+ * Verify OS catalog reconciliation, first-fill policies and editable OS references on a real VM.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyVmOperatingSystems(string $sDir, string $sVdc, int $iHost, int $iOrg): void
 {
     $familyQuery = 'SELECT OSFamily WHERE name = :name';
@@ -199,7 +215,13 @@ function VerifyVmOperatingSystems(string $sDir, string $sVdc, int $iHost, int $i
     echo "Native OS catalog reuse, boot-image seeding and manual OS ownership passed.\n";
 }
 
-/** Exercise first reconciliation, later observations, linkage, missing data and rejected matches. */
+/**
+ * Exercise first reconciliation, later observations, linkage, missing data and rejected matches.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ * @throws \JsonException If JSON processing fails.
+ */
 function VerifyVmImport(string $sDir, string $sVdc, int $iHost, int $iOtherHost, int $iOrg, int $iProvider): void
 {
     $name = 'Fixture same-name VM';
@@ -445,7 +467,7 @@ function VerifyVmImport(string $sDir, string $sVdc, int $iHost, int $iOtherHost,
         'The default period must protect a VM last seen just over two days ago.'
     );
     $configPath = "$sDir/conf/params.local.xml";
-    $config = simplexml_load_file($configPath);
+    $config = FixtureXml(file_get_contents($configPath));
     $config->json_placeholders->full_load_interval = (string) $overridePeriod;
     $config->asXML($configPath);
     RunCollector($sDir, true);

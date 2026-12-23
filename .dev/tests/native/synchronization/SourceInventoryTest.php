@@ -20,10 +20,19 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/SourceInventory.php';
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 
-/** Keep unrelated provider failures out of successful native source projections. */
+/**
+ * Keep unrelated provider failures out of successful native source projections.
+ *
+ * @since 0.3.0
+ */
 final class SourceInventoryTest extends TestCase
 {
-    /** A failed gateway collection leaves the VDC list available to independent sources. */
+    /**
+     * A failed gateway collection leaves the VDC list available to independent sources.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testSelectsCompleteComputeInputs(): void
     {
         $base = ['product' => 'compute', 'items' => []];
@@ -41,14 +50,22 @@ final class SourceInventoryTest extends TestCase
         SourceInventory::Compute($report, '/datacenters', '/datacenters/{id}/natgateways');
     }
 
-    /** An absent endpoint is different from the provider returning a complete list with zero items. */
+    /**
+     * An absent endpoint is different from the provider returning a complete list with zero items.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRejectsMissingRequiredEndpoint(): void
     {
         $this->expectExceptionMessage('Missing IONOS inventory for /ipblocks.');
         SourceInventory::Compute(['scopes' => []], '/ipblocks');
     }
 
-    /** An unavailable gateway list preserves positive observations without authorizing unused status. */
+    /**
+     * An unavailable gateway list preserves positive observations without authorizing unused status.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testUnavailableNatInventoryPreservesReservationStatus(): void
     {
         $blocks = [['members' => ['203.0.113.1' => false, '203.0.113.2' => false]]];
@@ -59,7 +76,12 @@ final class SourceInventoryTest extends TestCase
         self::assertFalse($usage[0]['members']['203.0.113.2']);
     }
 
-    /** Losing a cluster identity blocks native expiry, while a bad optional field preserves the cluster. */
+    /**
+     * Losing a cluster identity blocks native expiry, while a bad optional field preserves the cluster.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testDistinguishesDatabaseIdentityAndOptionalAttributeFailures(): void
     {
         $scope = [

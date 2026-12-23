@@ -28,6 +28,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Target rows are derived from the forwarding rule inventory.
+     *
+     * @since 0.3.0
      */
     final class NlbSources
     {
@@ -41,8 +43,9 @@ namespace BR\IonosCloud\Collector {
          * @param bool $bIpam True when the target uses TeemIP address references, false for literal addresses.
          * @param list<array<array-key, mixed>> $aRules Validated forwarding rules with their observed target lists.
          * @param list<array<array-key, mixed>> $aTargets Validated memberships of the network load balancer forwarding
-         *     rules.
+         * rules.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(
             array $aBalancers,
@@ -98,6 +101,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Listener addresses must resolve on the rule's owning balancer.
+     *
+     * @since 0.2.0
      */
     abstract class NlbCollector extends NetworkInventoryCollector
     {
@@ -170,6 +175,8 @@ namespace {
      *
      * Notes:
      *  - A balancer is identified by its parent and provider resource ID.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNlbCollector extends NlbCollector
     {
@@ -186,6 +193,8 @@ namespace {
      *
      * Notes:
      *  - A forwarding rule can reference the resulting assignment on its balancer.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNlbListenerAddressCollector extends NlbCollector
     {
@@ -202,6 +211,8 @@ namespace {
      *
      * Notes:
      *  - A complete empty list is authoritative for native expiry.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNlbForwardingRuleCollector extends NlbCollector
     {
@@ -219,6 +230,8 @@ namespace {
      *
      * Notes:
      *  - Port distinguishes services on one address. Weight and list order do not affect identity.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNlbRuleTargetCollector extends NlbCollector
     {
@@ -247,6 +260,8 @@ namespace {
      *
      * Notes:
      *  - The address is scoped to the balancer that reported it.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNlbBackendAddressCollector extends NlbCollector
     {
