@@ -117,6 +117,9 @@ case "${1:?expected job name}" in
       composer cs:check
       composer analyse
       composer test
+      if [[ ${PR_SBOM:-} == true ]]; then
+        composer test:sbom
+      fi
       for suite in handbook native unit; do
         test -s "build/junit/$suite.xml"
       done

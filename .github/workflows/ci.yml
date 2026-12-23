@@ -16,6 +16,8 @@ permissions:
 jobs:
   verify:
     name: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' && !inputs.release_sha && 'PR checks' || 'verify' }}
+    env:
+      PR_SBOM: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' && !inputs.release_sha }}
     runs-on: ubuntu-latest # GitHub's stable hosted runner; the job containers are pinned below.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +37,7 @@ jobs:
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f .dev/ci/verify.sh secrets
       - name: Verify PHP and run native PHPUnit tests
         run: |
-          docker run --rm -v "$PWD:/work" -w /work \
+          docker run --rm -e PR_SBOM -v "$PWD:/work" -w /work \
             php:8.3.37-cli-trixie@sha256:a59cecda6bd7ba9b117d3f1047963fdd6e04f8a87012401831ef3caf44324f9a \
             bash .dev/ci/verify.sh php
       - name: PHPUnit results
@@ -47,6 +49,13 @@ jobs:
             build/junit/handbook.xml
             build/junit/native.xml
             build/junit/unit.xml
+          if-no-files-found: error
+      - name: Upload the verified pull request SBOM
+        if: env.PR_SBOM == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-sbom
+          path: build/pr-sbom.cdx.json
           if-no-files-found: error
       - name: Audit npm dependencies and check spelling, Markdown, JSON and XML
         run: |
