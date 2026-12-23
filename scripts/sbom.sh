@@ -74,6 +74,11 @@ if [[ "${1:-}" == --test ]]; then
     project=$PWD
     (cd "$work" && php "$project/vendor/bin/phpunit" --no-configuration --do-not-cache-result \
         "$project/.dev/tests/native/packaging/SbomPackage.php")
+    if [[ ${PR_SBOM:-} == true ]]; then
+        test -s "$work/result.json"
+        mkdir -p build
+        mv "$work/result.json" build/pr-sbom.cdx.json
+    fi
 else
     cp "$work/$name" "$work/$name.sha256" .tmp/sbom/
     mv "$work/result.json" ".tmp/sbom/$id-$version.cdx.json"

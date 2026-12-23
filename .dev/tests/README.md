@@ -32,6 +32,15 @@ Use PHP 8.3 with cURL, DOM, mbstring and SimpleXML. `composer provision` verifie
 
 The commands above verify formatting without rewriting source files. Use `composer cs:fix` or `npm run format:json` for deliberate edits. The locked Prettier XML plugin handles XML formatting. Run `composer test:coverage` with a coverage driver when coverage is needed.
 
+## Pull request SBOM
+
+For each pull request, the [CI workflow](../../.github/workflows/ci.yml) runs
+`composer test:sbom` against the proposed merge commit. Download `pr-sbom` from
+the workflow run to inspect `pr-sbom.cdx.json`. It contains the validated
+CycloneDX 1.7 inventory for the package built from that commit. A failed
+check or missing inventory blocks the PR checks. The release workflow
+generates its own inventory from the exact release ZIP.
+
 ## Request labels
 
 The [PR labeler](../../.github/workflows/pr-labeler.yml) reads branch metadata for PRs targeting `main`. It never checks out PR code. It requires an Actions policy permitting `pull_request_target` with `pull-requests: write`. Preserve existing labels and skip missing labels or unmatched prefixes.
