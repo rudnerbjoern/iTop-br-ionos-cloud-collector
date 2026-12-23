@@ -18,11 +18,13 @@ require_once __DIR__.'/VmInventory.php';
  * Inventory of VPN connections belonging to observed protocol-specific gateways.
  *
  * Responsibilities:
- *  - Retain only the documented CMDB fields from each provider connection.
- *  - Deliver complete connection lists independently for each eligible gateway.
+ * - Retain only the documented CMDB fields from each provider connection.
+ * - Deliver complete connection lists independently for each eligible gateway.
  *
  * Notes:
- *  - Prefixes are traffic selectors and never contribute to IPAM address observations.
+ * - Prefixes are traffic selectors and never contribute to IPAM address observations.
+ *
+ * @since 0.3.0
  */
 final class VpnConnectionInventory
 {
@@ -38,8 +40,9 @@ final class VpnConnectionInventory
      * @param array<array-key, mixed> $aProperties Raw provider properties, possibly including authentication material.
      * @param string $sProtocol Protocol identified by the requested resource template.
      * @return array{id:string,attributes:array<string,mixed>,ipFacts:list<array<string,mixed>>} Safe projected row with
-     *     its normalized provider UUID and no IPAM observations.
+     * its normalized provider UUID and no IPAM observations.
      * @throws InventoryError If a required field is missing or a reported value is malformed.
+     * @throws \RuntimeException If a VPN network prefix cannot be converted.
      */
     public static function Project(string $sId, array $aProperties, string $sProtocol): array
     {
@@ -99,6 +102,7 @@ final class VpnConnectionInventory
      * @param mixed $Values Required provider array of CIDRs.
      * @return string One canonical CIDR per line, or an empty string for a reported empty list.
      * @throws InventoryError If the list is missing or contains an invalid CIDR.
+     * @throws \RuntimeException If a VPN network or prefix cannot be converted.
      */
     private static function Prefixes(mixed $Values): string
     {

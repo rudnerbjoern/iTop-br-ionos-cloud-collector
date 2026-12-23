@@ -19,10 +19,12 @@ require_once __DIR__.'/CheckedTargetRead.php';
  * Catalog of existing native sources in the current synchronization scope.
  *
  * Responsibilities:
- *  - Read existing native source names and identify the parents of per-resource sources.
+ * - Read existing native source names and identify the parents of per-resource sources.
  *
  * Notes:
- *  - Lookups use the complete source name in its configured scope.
+ * - Lookups use the complete source name in its configured scope.
+ *
+ * @since 0.3.0
  */
 final class SourceDefinitions
 {

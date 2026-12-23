@@ -41,7 +41,8 @@ function ReleaseBranchVersion(string $sBranch): string
 
 if (realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
     $root = dirname(__DIR__);
-    $version = ValidateVersion(trim(file_get_contents($root.'/VERSION')));
+    $contents = file_get_contents($root.'/VERSION') ?: throw new \RuntimeException('Missing input.');
+    $version = ValidateVersion(trim($contents));
     if (ReleaseBranchVersion($argv[1] ?? '') !== $version) {
         throw new RuntimeException('Release branch and project version must match.');
     }

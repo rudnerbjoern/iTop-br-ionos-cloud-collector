@@ -23,14 +23,26 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 require_once __DIR__.'/../../../../collectors/src/PrivateCrossConnectInventory.php';
 
-/** Native rows must distinguish an assigned PCC, a confirmed detach and an unknown observation. */
+/**
+ * Native rows must distinguish an assigned PCC, a confirmed detach and an unknown observation.
+ *
+ * @since 0.3.0
+ */
 final class PrivateCrossConnectInventoryTest extends TestCase
 {
     private const PCC = '7264a3ee-d863-45ce-994a-29418e61ac27';
     private const OTHER = '9c965e55-03ce-46e7-9e2f-d567a84a3ca2';
     private const CLOUD = '92ad9256-c06b-44b2-84d0-eee5dcf4ae6e';
 
-    /** Exercise the API projection and mapping through the regular inventory collection entry point. */
+    /**
+     * Exercise the API projection and mapping through the regular inventory collection entry point.
+     *
+     * @param array<array-key,mixed> $aLan
+     * @param array<string,mixed> $aProperties
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Collect(array $aProperties, array $aLan): array
     {
         $endpoint = static fn ($base, $path) => ['items' => match ($path) {
@@ -46,8 +58,8 @@ final class PrivateCrossConnectInventoryTest extends TestCase
     }
 
     /**
-     * @return iterable<string,array{array,array,?string}> Provider LAN and PCC evidence with its expected CSV value.
-      */
+     * @return iterable<string,array{array<mixed>,array<mixed>,?string}> LAN and PCC evidence and expected CSV value.
+     */
     public static function Memberships(): iterable
     {
         $peer = ['datacenterId' => self::CLOUD, 'lanId' => 1];
@@ -65,7 +77,14 @@ final class PrivateCrossConnectInventoryTest extends TestCase
         yield 'malformed observation' => [['pcc' => ['id' => self::PCC]], [], null];
     }
 
-    /** Validate the exact source rows and preserve membership alone when the evidence conflicts. */
+    /**
+     * Validate the exact source rows and preserve membership alone when the evidence conflicts.
+     *
+     * @param array<array-key,mixed> $aLanProperties
+     * @param array<array-key,mixed> $aPccProperties
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('memberships')]
     public function testMembership(array $aLanProperties, array $aPccProperties, ?string $expected): void
     {
@@ -91,7 +110,11 @@ final class PrivateCrossConnectInventoryTest extends TestCase
         self::assertCount($expected === null ? 1 : 0, $errors);
     }
 
-    /** Incomplete coverage cannot retire a connection or clear a LAN assignment. */
+    /**
+     * Incomplete coverage cannot retire a connection or clear a LAN assignment.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testIncompleteListRejected(): void
     {
         $report = self::Collect([], []);
@@ -102,7 +125,14 @@ final class PrivateCrossConnectInventoryTest extends TestCase
         PrivateCrossConnectInventory::FromReport($report, 7);
     }
 
-    /** Only an enabled PCC phase requires its collection in the synchronization inventory. */
+    /**
+     * Only an enabled PCC phase requires its collection in the synchronization inventory.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testReadPlan(): void
     {
         $products = Run::SelectedProducts(['ionos_products' => 'compute']);

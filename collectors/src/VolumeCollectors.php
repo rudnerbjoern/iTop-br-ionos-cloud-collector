@@ -26,6 +26,8 @@ namespace {
      *
      * Notes:
      *  - Unit identity survives renames, disuse and later reappearance.
+     *
+     * @since 0.3.0
      */
     final class BRIonosBackupUnitCollector extends InventorySyncCollector
     {
@@ -37,6 +39,7 @@ namespace {
          * @param list<array<array-key, mixed>> $aRows Verified unit rows from the shared compute snapshot.
          * @param string $sSourceName Scoped native synchronization source name.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(array $aRows, string $sSourceName): void
         {
@@ -84,6 +87,8 @@ namespace {
      *
      * Notes:
      *  - Disk identity is independent of its attachment. Missing capacity stays unknown.
+     *
+     * @since 0.3.0
      */
     final class BRIonosBlockVolumeCollector extends CloudChildCollector
     {
@@ -159,6 +164,8 @@ namespace {
      *
      * Notes:
      *  - Both UUIDs identify the attachment replica, so moving a disk changes the link identity.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVolumeAttachmentCollector extends InventorySyncCollector
     {

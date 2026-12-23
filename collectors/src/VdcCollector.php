@@ -20,6 +20,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The provider VDC UUID identifies the replica across changes to its display name.
+     *
+     * @since 0.1.0
      */
     abstract class VdcCollectorBase extends InventorySyncCollector
     {
@@ -68,6 +70,8 @@ namespace {
      *
      * Notes:
      *  - Combodo Base uses this global class name for CSV filenames.
+     *
+     * @since 0.1.0
      */
     final class BRIonosVdcCollector extends \BR\IonosCloud\Collector\VdcCollectorBase
     {

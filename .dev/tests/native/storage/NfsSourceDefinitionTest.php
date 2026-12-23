@@ -17,10 +17,18 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
-/** Protect the native identities, expiry policies and model-specific NFS service address. */
+/**
+ * Protect the native identities, expiry policies and model-specific NFS service address.
+ *
+ * @since 0.3.0
+ */
 final class NfsSourceDefinitionTest extends TestCase
 {
-    /** Source definitions for both installation profiles and the native share. */
+    /**
+     * Source definitions for both installation profiles and the native share.
+     *
+     * @return array<array-key,mixed>
+     */
     public static function Definitions(): array
     {
         return [
@@ -30,7 +38,13 @@ final class NfsSourceDefinitionTest extends TestCase
         ];
     }
 
-    /** A rename can only update the existing UUID's CI within its native data source. */
+    /**
+     * A rename can only update the existing UUID's CI within its native data source.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('definitions')]
     public function testNativeSource(string $sFile, string $sTarget, ?string $address): void
     {

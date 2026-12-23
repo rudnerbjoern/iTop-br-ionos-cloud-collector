@@ -20,7 +20,11 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/VdcSync.php';
 require_once __DIR__.'/../../support/RestResponse.php';
 
-/** Map observed datacenters to Cloud rows within their customer and provider scope. */
+/**
+ * Map observed datacenters to Cloud rows within their customer and provider scope.
+ *
+ * @since 0.3.0
+ */
 final class VdcMappingTest extends TestCase
 {
     private const UUID = '1b376ba8-5f5d-40bf-a82b-dfb9eefa0561';
@@ -39,7 +43,12 @@ final class VdcMappingTest extends TestCase
             ? RestResponse::One($class, 18) : RestResponse::One('Location', 10, ['org_id' => 18, 'name' => 'de/txl']));
     }
 
-    /** The Cloud row carries the provider identity, its owner and the resolved provider location. */
+    /**
+     * The Cloud row carries the provider identity, its owner and the resolved provider location.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testCloudRowMapsTheOwnedProviderResource(): void
     {
         $rows = VdcSync::Rows(['complete' => true, 'scopes' => [self::VDC_SCOPE]], self::ProviderResolver(), 27, 18);
@@ -49,7 +58,11 @@ final class VdcMappingTest extends TestCase
         ]], $rows);
     }
 
-    /** An incomplete inventory must stop VDC row generation. */
+    /**
+     * An incomplete inventory must stop VDC row generation.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testIncompleteInventoryIsRejected(): void
     {
         $this->expectException(RuntimeException::class);

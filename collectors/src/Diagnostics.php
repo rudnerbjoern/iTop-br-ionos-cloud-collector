@@ -18,11 +18,13 @@ use Utils;
  * Diagnostic filtering for the IONOS collector.
  *
  * Responsibilities:
- *  - Mask configured credentials in plain text and common encoded representations.
- *  - Retain source, scope, phase and status while excluding raw server responses.
+ * - Mask configured credentials in plain text and common encoded representations.
+ * - Retain source, scope, phase and status while excluding raw server responses.
  *
  * Notes:
- *  - Only diagnostic text is filtered. Base authentication and inventory data stay intact.
+ * - Only diagnostic text is filtered. Base authentication and inventory data stay intact.
+ *
+ * @since 0.3.0
  */
 final class Diagnostics
 {

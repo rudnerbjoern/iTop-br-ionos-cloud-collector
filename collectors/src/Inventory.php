@@ -29,11 +29,13 @@ require_once __DIR__.'/Ipv4Reservations.php';
  * Traverse configured inventory lists, retaining status and parent context for every scope.
  *
  * Responsibilities:
- *  - Follow pagination and record each collection with its parent context.
- *  - Keep per-scope coverage alongside the projected resource rows.
+ * - Follow pagination and record each collection with its parent context.
+ * - Keep per-scope coverage alongside the projected resource rows.
  *
  * Notes:
- *  - Observations from successful pages survive a later page failure with the scope marked incomplete.
+ * - Observations from successful pages survive a later page failure with the scope marked incomplete.
+ *
+ * @since 0.1.0
  */
 final class Inventory
 {
@@ -61,11 +63,12 @@ final class Inventory
      * Traverse the resource plan at each selected API origin and record per-scope coverage.
      *
      * @param array<string,array{bases:list<string>,resources:array<string,array<array-key, mixed>>}> $aProducts
-     *     Resource definitions and API bases indexed by selected product.
+     * Resource definitions and API bases indexed by selected product.
      * @return array{format:int,finishedAt:string,complete:bool,scopes:list<array<array-key, mixed>>} Inventory with
-     *     per-scope observations.
-     *     The complete flag covers every requested parent and child at every selected origin.
+     * per-scope observations.
+     * The complete flag covers every requested parent and child at every selected origin.
      * @throws InventoryError The selected plan is empty or requests a child before its parent collection.
+     * @throws \RuntimeException If a VPN network prefix cannot be converted.
      */
     public function Collect(array $aProducts): array
     {
@@ -158,7 +161,8 @@ final class Inventory
      * @param string $sPath Concrete resource collection path relative to the selected base.
      * @param array<string,mixed> $aOptions Collection and pagination contract from the resource plan.
      * @return array{status:string,complete:bool,pages:int,items:list<array<array-key, mixed>>,http?:int} Scope status,
-     *     pages read and retained observations, including any partial result.
+     * pages read and retained observations, including any partial result.
+     * @throws \RuntimeException If a VPN network prefix cannot be converted.
      */
     private function ReadCollection(string $sBase, string $sPath, array $aOptions): array
     {
@@ -445,8 +449,9 @@ final class Inventory
      * @param string $sPath Concrete collection path used to select the resource projection.
      * @param array<array-key, mixed> $aOptions Collection and pagination settings for this route.
      * @return array{id:string,attributes:array<string,mixed>,ipFacts:list<array<array-key, mixed>>} Only the inventory
-     *     attributes and address facts used by downstream collectors.
+     * attributes and address facts used by downstream collectors.
      * @throws InventoryError Provider data required by this resource projection is malformed.
+     * @throws \RuntimeException If a VPN network prefix cannot be converted.
      */
     private static function Project(string $sId, array $aItem, string $sPath, array $aOptions): array
     {

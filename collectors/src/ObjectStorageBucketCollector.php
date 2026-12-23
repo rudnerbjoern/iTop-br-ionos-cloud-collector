@@ -19,11 +19,13 @@ require_once __DIR__.'/S3BucketInventory.php';
  * Submit one full bucket snapshot for each fully observed user or contract.
  *
  * Responsibilities:
- *  - Isolate source creation, native expiry and reactivation by owner.
- *  - Reconcile the bucket name inside the provider organization and owner namespace.
+ * - Isolate source creation, native expiry and reactivation by owner.
+ * - Reconcile the bucket name inside the provider organization and owner namespace.
  *
  * Notes:
- *  - A missing owner snapshot never expires that owner's replicas.
+ * - A missing owner snapshot never expires that owner's replicas.
+ *
+ * @since 0.3.0
  */
 final class BRIonosObjectStorageBucketCollector extends ParentScopedCollector
 {

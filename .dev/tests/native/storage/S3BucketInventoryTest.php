@@ -19,10 +19,18 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__.'/../../support/CollectorFiles.php';
 require_once __DIR__.'/../../../../collectors/src/S3BucketInventory.php';
 
-/** Complete empty observations affect exactly one owner; overlapping credentials share one identity. */
+/**
+ * Complete empty observations affect exactly one owner; overlapping credentials share one identity.
+ *
+ * @since 0.3.0
+ */
 final class S3BucketInventoryTest extends TestCase
 {
-    /** A removed credential, an unavailable owner and a complete empty owner have distinct results. */
+    /**
+     * A removed credential, an unavailable owner and a complete empty owner have distinct results.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     public function testSeparatesOwnershipAndRetainsUnavailableScopes(): void
     {
         $errors = [];
@@ -53,7 +61,11 @@ final class S3BucketInventoryTest extends TestCase
         self::assertSame([], S3BucketInventory::Observe([], 10, $report, $read));
     }
 
-    /** Inconsistent complete responses withhold that owner, including a third otherwise matching response. */
+    /**
+     * Inconsistent complete responses withhold that owner, including a third otherwise matching response.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     public function testWithholdsConflictingObservations(): void
     {
         $errors = [];
@@ -66,7 +78,13 @@ final class S3BucketInventoryTest extends TestCase
         self::assertCount(1, $errors);
     }
 
-    /** Names reconcile within their customer, provider and authority, with native disappearance and reactivation. */
+    /**
+     * Names reconcile within their customer, provider and authority, with native disappearance and reactivation.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testNativeSourceUsesScopedIdentityAndVmLifecycle(): void
     {
         $definition = CollectorFiles::Source('ObjectStorageBucketCollector');
@@ -80,7 +98,11 @@ final class S3BucketInventoryTest extends TestCase
         self::assertSame('$full_load_interval$', $definition['full_load_periodicity']);
     }
 
-    /** Build an inert test profile consumed only by the injected reader. */
+    /**
+     * Build an inert test profile consumed only by the injected reader.
+     *
+     * @return array<string,mixed>
+     */
     private static function Profile(string $sType, string $sKey): array
     {
         return ['owner_type' => $sType, 'access_key' => $sKey, 'secret_key' => 'unused'];

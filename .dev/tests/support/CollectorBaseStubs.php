@@ -10,15 +10,30 @@
 declare(strict_types=1);
 
 // The collector extends the global classes provided by the standalone Combodo Base.
-abstract class Collector
+/**
+ * Provide the Base parent class for this isolated process.
+ *
+ * @since 0.3.0
+ */
+abstract class OfflineCollector
 {
 }
 
-class LookupTable
+/**
+ * Stand in for the Base lookup table in offline fixtures.
+ *
+ * @since 0.3.0
+ */
+class OfflineLookupTable
 {
 }
 
-class Utils
+/**
+ * Capture Base log messages during the isolated scenario.
+ *
+ * @since 0.3.0
+ */
+class OfflineUtils
 {
     /** @var list<array{int,string}> Diagnostics as received by the Base, before console formatting. */
     public static array $aMessages = [];
@@ -28,3 +43,7 @@ class Utils
         self::$aMessages[] = [$iLevel, $sMessage];
     }
 }
+
+class_alias(OfflineCollector::class, 'Collector');
+class_alias(OfflineLookupTable::class, 'LookupTable');
+class_alias(OfflineUtils::class, 'Utils');

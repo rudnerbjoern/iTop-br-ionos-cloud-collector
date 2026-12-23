@@ -20,7 +20,11 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/VdcSync.php';
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
-/** Check VDC IPv6 allocation evidence, reconciliation and native withdrawal. */
+/**
+ * Check VDC IPv6 allocation evidence, reconciliation and native withdrawal.
+ *
+ * @since 0.3.0
+ */
 final class VdcIpv6AllocationTest extends TestCase
 {
     private const UUID = '1b376ba8-5f5d-40bf-a82b-dfb9eefa0561';
@@ -37,7 +41,12 @@ final class VdcIpv6AllocationTest extends TestCase
         </div>
         HTML;
 
-    /** Read the native count of seen replicas across HTML indentation and line endings. */
+    /**
+     * Read the native count of seen replicas across HTML indentation and line endings.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testReadIndentedAllocationStatistics(): void
     {
         self::assertSame(1, VdcSync::FullLoadRowsSeen(self::ALLOCATION_SUMMARY, 42, 1));
@@ -57,7 +66,11 @@ final class VdcIpv6AllocationTest extends TestCase
         yield 'native failure' => [self::ALLOCATION_SUMMARY.'<p>ERROR: synchronization failed</p>', 42, 1];
     }
 
-    /** Reject incomplete or failed results before reporting a VDC's native import as complete. */
+    /**
+     * Reject incomplete or failed results before reporting a VDC's native import as complete.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('unconfirmedAllocationSummaries')]
     public function testRejectUnconfirmedAllocationSummary(string $sResponse, int $iSource, int $iRows): void
     {
@@ -65,7 +78,13 @@ final class VdcIpv6AllocationTest extends TestCase
         VdcSync::FullLoadRowsSeen($sResponse, $iSource, $iRows);
     }
 
-    /** iTop reconciles the exact link pair and owns retirement through its native replicas. */
+    /**
+     * iTop reconciles the exact link pair and owns retirement through its native replicas.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testAllocationSourceReconcilesBothLinkEnds(): void
     {
         $definition = CollectorFiles::Source('VdcIpv6AllocationCollector');
@@ -84,7 +103,11 @@ final class VdcIpv6AllocationTest extends TestCase
         }
     }
 
-    /** Unobserved IPv6 properties cannot cause an implicit allocation release. */
+    /**
+     * Unobserved IPv6 properties cannot cause an implicit allocation release.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testMissingPrefixIsRejected(): void
     {
         $this->expectException(RuntimeException::class);
@@ -92,7 +115,12 @@ final class VdcIpv6AllocationTest extends TestCase
         VdcSync::Ipv6Allocations([self::ITEM]);
     }
 
-    /** Explicit null releases the allocation for this VDC. */
+    /**
+     * Explicit null releases the allocation for this VDC.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testExplicitNullReleasesTheAllocation(): void
     {
         $item = self::ITEM;
@@ -100,7 +128,12 @@ final class VdcIpv6AllocationTest extends TestCase
         self::assertSame([self::UUID => null], VdcSync::Ipv6Allocations([$item]));
     }
 
-    /** First imports can stage a canonical prefix before a target block exists. */
+    /**
+     * First imports can stage a canonical prefix before a target block exists.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testReportedPrefixNeedsNoTargetLookup(): void
     {
         $item = self::ITEM;
@@ -108,7 +141,11 @@ final class VdcIpv6AllocationTest extends TestCase
         self::assertSame([self::UUID => '2001:db8::/56'], VdcSync::Ipv6Allocations([$item]));
     }
 
-    /** Reject a misaligned allocation before initializing native sources. */
+    /**
+     * Reject a misaligned allocation before initializing native sources.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRejectsPrefixWithHostBits(): void
     {
         $item = self::ITEM;

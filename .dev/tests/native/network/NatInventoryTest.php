@@ -23,7 +23,11 @@ require_once __DIR__.'/../../../../collectors/src/Run.php';
 require_once __DIR__.'/../../../../collectors/src/Inventory.php';
 require_once __DIR__.'/../../../../collectors/src/IonosApi.php';
 
-/** Exercise the real inventory projection and NAT mapping with synthetic per-VDC responses. */
+/**
+ * Exercise the real inventory projection and NAT mapping with synthetic per-VDC responses.
+ *
+ * @since 0.3.0
+ */
 final class NatInventoryTest extends TestCase
 {
     private const CLOUD = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
@@ -35,15 +39,17 @@ final class NatInventoryTest extends TestCase
     /**
      * Supply a private LAN 7 in each VDC and read both parent and child scopes using the real collection code.
      * @param array<string,list<array>> $aGateways Raw gateway items keyed by VDC UUID.
-     * @param array<string,array>|null $rulePages Rule responses keyed by the full gateway path.
-     * @return array{array,list<array>} Inventory and its matching VDC rows.
+     * @param array<string,array<mixed>>|null $rulePages Rule responses keyed by the full gateway path.
+     * @return array{array<mixed>,list<array<mixed>>} Inventory and its matching VDC rows.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
      */
     private static function Snapshot(array $aGateways, ?array $rulePages = null): array
     {
         $dcIds = array_keys($aGateways);
         $get = static function (string $base, string $path) use ($aGateways, $dcIds, $rulePages): array {
             if (str_ends_with($path, '/rules')) {
-                return $rulePages[$path];
+                return $rulePages[$path] ?? self::fail('Unexpected rule request.');
             }
             if ($path === '/datacenters') {
                 return ['items' => array_map(static fn ($id) => ['id' => $id], $dcIds)];
@@ -66,7 +72,14 @@ final class NatInventoryTest extends TestCase
         return [$report, $parents];
     }
 
-    /** The normal synchronization plan selects the nested endpoint only with its rule source. */
+    /**
+     * The normal synchronization plan selects the nested endpoint only with its rule source.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRuleReadPlan(): void
     {
         $products = Run::SelectedProducts(['ionos_products' => 'compute']);
@@ -76,7 +89,13 @@ final class NatInventoryTest extends TestCase
         self::assertTrue($plan[NatInventory::RULES]['natRuleSync']);
     }
 
-    /** Return provider-observed rows ready for the native rule source. */
+    /**
+     * Return provider-observed rows ready for the native rule source.
+     *
+     * @param array<string,mixed> $aPatch
+     * @return array<array-key,mixed>
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function RuleRows(array $aPatch = [], ?int $reportedTotal = null): array
     {
         $scope = '/datacenters/'.self::CLOUD.'/natgateways/'.self::GATEWAY.'/rules';
@@ -96,7 +115,12 @@ final class NatInventoryTest extends TestCase
         );
     }
 
-    /** The raw native source receives natural gateway and address values and a gateway-scoped rule UUID. */
+    /**
+     * The raw native source receives natural gateway and address values and a gateway-scoped rule UUID.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRuleRowsFromProviderProperties(): void
     {
         $rows = self::RuleRows();
@@ -115,7 +139,12 @@ final class NatInventoryTest extends TestCase
         self::assertSame(65535, $row['destination_port_end']);
     }
 
-    /** An empty CIDR clears the destination and an absent port range skips both integer fields. */
+    /**
+     * An empty CIDR clears the destination and an absent port range skips both integer fields.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testExplicitAnyDestinationAndAnyPort(): void
     {
         [$row] = self::RuleRows(['targetSubnet' => '', 'targetPortRange' => null]);
@@ -127,7 +156,9 @@ final class NatInventoryTest extends TestCase
         self::assertSame(0, $row['destination_port_end']);
     }
 
-    /** @return array<string,array{array}> Invalid fields which must prevent rule synchronization. */
+    /**
+     * @return array<string,array{array<mixed>}> Invalid fields which must prevent rule synchronization.
+     */
     public static function InvalidRules(): array
     {
         return [
@@ -146,7 +177,12 @@ final class NatInventoryTest extends TestCase
         ];
     }
 
-    /** An invalid rule must not partially replace the previous authoritative rule settings. */
+    /**
+     * An invalid rule must not partially replace the previous authoritative rule settings.
+     *
+     * @param array<string,mixed> $aPatch
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('invalidRules')]
     public function testInvalidRulesAreRejected(array $aPatch): void
     {
@@ -154,14 +190,23 @@ final class NatInventoryTest extends TestCase
         self::RuleRows($aPatch);
     }
 
-    /** The NAT rule endpoint has no offset pagination, so an uncovered continuation must fail closed. */
+    /**
+     * The NAT rule endpoint has no offset pagination, so an uncovered continuation must fail closed.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testUnresolvedRuleContinuation(): void
     {
         $this->expectException(RuntimeException::class);
         self::RuleRows(reportedTotal: 2);
     }
 
-    /** Check the gateway, private LAN, host bits, address normalization and unrelated empty VDC together. */
+    /**
+     * Check the gateway, private LAN, host bits, address normalization and unrelated empty VDC together.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testCanonicalGatewayAndScopedPrivateAddresses(): void
     {
         $snapshot = self::Snapshot(
@@ -174,7 +219,12 @@ final class NatInventoryTest extends TestCase
         ]], NatInventory::Gateways(...$snapshot));
     }
 
-    /** Explicit empty lists survive the inventory projection and are authoritative for their own scope. */
+    /**
+     * Explicit empty lists survive the inventory projection and are authoritative for their own scope.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testEmptyCollections(): void
     {
         self::assertSame([], NatInventory::Gateways(...self::Snapshot([])));
@@ -188,7 +238,9 @@ final class NatInventoryTest extends TestCase
         self::assertSame([['provider_resource_id' => '7', 'addresses' => []]], $result[0]['lans']);
     }
 
-    /** @return iterable<string,array{array}> Missing, malformed, duplicate and out-of-scope observations. */
+    /**
+     * @return iterable<string,array{array<mixed>}> Missing, malformed, duplicate and out-of-scope observations.
+     */
     public static function InvalidProperties(): iterable
     {
         $properties = self::PROPERTIES;
@@ -219,7 +271,10 @@ final class NatInventoryTest extends TestCase
         ];
     }
 
-    /** @param array<string,mixed> $aProperties Raw properties of an invalid gateway. */
+    /**
+     * @param array<string,mixed> $aProperties Raw properties of an invalid gateway.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('invalidProperties')]
     public function testRejectsInvalidGateway(array $aProperties): void
     {
@@ -231,7 +286,11 @@ final class NatInventoryTest extends TestCase
         );
     }
 
-    /** A top-level field cannot stand in for a missing provider property and release public addresses. */
+    /**
+     * A top-level field cannot stand in for a missing provider property and release public addresses.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testOnlyProviderPropertiesAuthorizeAnEmptyList(): void
     {
         $gateway = ['id' => self::GATEWAY, 'publicIps' => [], 'properties' => ['name' => 'Edge', 'lans' => []]];
@@ -239,7 +298,11 @@ final class NatInventoryTest extends TestCase
         NatInventory::Gateways(...self::Snapshot([self::CLOUD => [$gateway]]));
     }
 
-    /** A missing child collection cannot retire the unseen VDC's NAT objects. */
+    /**
+     * A missing child collection cannot retire the unseen VDC's NAT objects.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testMissingNatScopeForSecondVdc(): void
     {
         [$report, $parents] = self::Snapshot([self::CLOUD => [], self::OTHER => []]);
@@ -248,7 +311,11 @@ final class NatInventoryTest extends TestCase
         NatInventory::Gateways($report, $parents);
     }
 
-    /** Gateway UUIDs must also be unique across alternate spellings within their VDC. */
+    /**
+     * Gateway UUIDs must also be unique across alternate spellings within their VDC.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRepeatedGateway(): void
     {
         $gateway = ['id' => self::GATEWAY, 'properties' => self::PROPERTIES];

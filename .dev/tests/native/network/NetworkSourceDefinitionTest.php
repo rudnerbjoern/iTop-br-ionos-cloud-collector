@@ -17,10 +17,20 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
-/** Verify native network inventory reconciliation and retention in each supported address model. */
+/**
+ * Verify native network inventory reconciliation and retention in each supported address model.
+ *
+ * @since 0.3.0
+ */
 final class NetworkSourceDefinitionTest extends TestCase
 {
-    /** The interface and its IP link use distinct native reconciliation keys. */
+    /**
+     * The interface and its IP link use distinct native reconciliation keys.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testNicSourcesUseNativeIdentityAndWithdrawal(): void
     {
         $definitions = [
@@ -53,7 +63,13 @@ final class NetworkSourceDefinitionTest extends TestCase
         }
     }
 
-    /** A membership stores both reported endpoints. A rule source manages only the owner it observed. */
+    /**
+     * A membership stores both reported endpoints. A rule source manages only the owner it observed.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testFirewallSourcesReconcileOnlyExplicitOwnersAndMemberships(): void
     {
         $sources = [
@@ -154,7 +170,14 @@ final class NetworkSourceDefinitionTest extends TestCase
         return $definitions;
     }
 
-    /** The source accounts for identity, keeps absent CIs and exposes a single address representation. */
+    /**
+     * The source accounts for identity, keeps absent CIs and exposes a single address representation.
+     *
+     * @param list<string> $aKeys
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('definitions')]
     public function testSourcePolicy(string $sFile, string $sTarget, array $aKeys): void
     {

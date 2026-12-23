@@ -20,11 +20,13 @@ require_once __DIR__.'/VmInventory.php';
  * Regional inventory of file storage clusters and their shares.
  *
  * Responsibilities:
- *  - Validate the regional cluster lists and project their storage and endpoint properties.
- *  - Build a separate share list for each observed cluster.
+ * - Validate the regional cluster lists and project their storage and endpoint properties.
+ * - Build a separate share list for each observed cluster.
  *
  * Notes:
- *  - Cluster lists and per-cluster share lists have separate completeness checks.
+ * - Cluster lists and per-cluster share lists have separate completeness checks.
+ *
+ * @since 0.3.0
  */
 final class NfsInventory
 {

@@ -21,10 +21,12 @@ require_once __DIR__.'/TeemIpHostQueries.php';
  * Resolution of native LAN and subnet endpoints for the bridge link sources.
  *
  * Responsibilities:
- *  - Resolve LANs and their matching subnets and prepare one family's assignment rows.
+ * - Resolve LANs and their matching subnets and prepare one family's assignment rows.
  *
  * Notes:
- *  - Subnet lookups use the configured address organization and the VDC's linked address space.
+ * - Subnet lookups use the configured address organization and the VDC's linked address space.
+ *
+ * @since 0.3.0
  */
 final class LanSubnetLinks
 {

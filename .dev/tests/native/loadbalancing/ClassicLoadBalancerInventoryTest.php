@@ -20,7 +20,11 @@ use RuntimeException;
 
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 
-/** Test classic load balancers through the deployed read plan and native source definitions. */
+/**
+ * Test classic load balancers through the deployed read plan and native source definitions.
+ *
+ * @since 0.3.0
+ */
 final class ClassicLoadBalancerInventoryTest extends TestCase
 {
     private const CLOUD = '173f083f-4944-46da-a896-e7b9b1003f01';
@@ -31,7 +35,17 @@ final class ClassicLoadBalancerInventoryTest extends TestCase
     private const VDCS = [['provider_resource_id' => self::CLOUD, 'org_id' => 17]];
     private const NICS = [self::NIC => ['cloud' => self::CLOUD], self::SPARE => ['cloud' => self::CLOUD]];
 
-    /** Read one row per page, with membership continuation supplied explicitly by the API. */
+    /**
+     * Read one row per page, with membership continuation supplied explicitly by the API.
+     *
+     * @param array<array-key,mixed> $aMemberSets
+     * @param array<array-key,mixed> $aRequests
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private function Inventory(array $aMemberSets, array &$aRequests, ?string $fail = null, ?string $next = null): array
     {
         $path = '/datacenters/'.self::CLOUD.'/loadbalancers';
@@ -51,7 +65,9 @@ final class ClassicLoadBalancerInventoryTest extends TestCase
             bIncludeClassicBalancers: true,
             bIncludeClassicMemberships: true
         );
-        $plan['compute']['resources'] = array_intersect_key($plan['compute']['resources'], array_flip([
+        $compute = $plan['compute'] ?? self::fail('Missing Compute plan.');
+        $plan['compute'] = $compute;
+        $plan['compute']['resources'] = array_intersect_key($compute['resources'], array_flip([
             '/datacenters', '/datacenters/{datacenterId}/loadbalancers', $members,
         ]));
         self::assertCount(3, $plan['compute']['resources']);
@@ -71,7 +87,13 @@ final class ClassicLoadBalancerInventoryTest extends TestCase
         return (new Inventory($get, 1))->Collect($plan);
     }
 
-    /** Source keys identify CIs and endpoint pairs, including one NIC reported by two balancers. */
+    /**
+     * Source keys identify CIs and endpoint pairs, including one NIC reported by two balancers.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testMapsObservedPairsAndFollowsTheAdvertisedMemberPage(): void
     {
         $calls = [];
@@ -102,7 +124,12 @@ final class ClassicLoadBalancerInventoryTest extends TestCase
         self::assertSame(1, (int) $calls[$path][1]['offset']);
     }
 
-    /** Unnamed resources retain their UUID across the locally displayed fallback and a later rename. */
+    /**
+     * Unnamed resources retain their UUID across the locally displayed fallback and a later rename.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testMissingBalancerNameFallsBackToTheStableUuid(): void
     {
         $path = '/datacenters/'.self::CLOUD.'/loadbalancers';
@@ -116,7 +143,12 @@ final class ClassicLoadBalancerInventoryTest extends TestCase
         }
     }
 
-    /** Membership requires the observed native interface and its owning VDC to agree. */
+    /**
+     * Membership requires the observed native interface and its owning VDC to agree.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testMemberFromAnotherVdcCannotReachTheLinkSource(): void
     {
         $calls = [];
@@ -127,7 +159,13 @@ final class ClassicLoadBalancerInventoryTest extends TestCase
         ClassicLoadBalancerInventory::Memberships($report, $balancers, [self::NIC => ['cloud' => self::B]]);
     }
 
-    /** A failed page of members leaves the independent, complete CI inventory usable. */
+    /**
+     * A failed page of members leaves the independent, complete CI inventory usable.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testPartialMembersCannotAuthorizeWithdrawal(): void
     {
         $calls = [];
@@ -140,7 +178,12 @@ final class ClassicLoadBalancerInventoryTest extends TestCase
         ClassicLoadBalancerInventory::Memberships($report, $balancers, self::NICS);
     }
 
-    /** A server-supplied continuation must stay on the original authenticated resource. */
+    /**
+     * A server-supplied continuation must stay on the original authenticated resource.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testForeignContinuationCannotAuthorizeWithdrawal(): void
     {
         $calls = [];
@@ -154,7 +197,12 @@ final class ClassicLoadBalancerInventoryTest extends TestCase
         ClassicLoadBalancerInventory::Memberships($report, $balancers, self::NICS);
     }
 
-    /** A failed parent list cannot authorize CI retirement even when that page returned valid rows. */
+    /**
+     * A failed parent list cannot authorize CI retirement even when that page returned valid rows.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testFailedSecondBalancerPageBlocksCiRetirement(): void
     {
         $calls = [];

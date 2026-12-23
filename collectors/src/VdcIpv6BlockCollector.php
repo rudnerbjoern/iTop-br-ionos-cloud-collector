@@ -21,6 +21,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The block's identity is independent of its display name and its VDC assignments.
+     *
+     * @since 0.3.0
      */
     abstract class VdcIpv6BlockCollector extends InventorySyncCollector
     {
@@ -83,6 +85,8 @@ namespace {
      *
      * Notes:
      *  - Its parent stages the blocks before the separate VDC allocation phase.
+     *
+     * @since 0.3.0
      */
     final class BRIonosVdcIpv6BlockCollector extends \BR\IonosCloud\Collector\VdcIpv6BlockCollector
     {

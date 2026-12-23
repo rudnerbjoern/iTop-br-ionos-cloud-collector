@@ -15,7 +15,13 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Synchronize two regional PostgreSQL clusters and their provider-reported databases alongside MariaDB. */
+/**
+ * Synchronize two regional PostgreSQL clusters and their provider-reported databases alongside MariaDB.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyPostgreSqlImport(string $sDir, string $sVdc, int $iOrg, int $iProvider, bool $bBridge): void
 {
     $configPath = "$sDir/conf/params.local.xml";
@@ -35,7 +41,7 @@ function VerifyPostgreSqlImport(string $sDir, string $sVdc, int $iOrg, int $iPro
         ['server' => $server, 'name' => $name]
     );
     try {
-        $config = simplexml_load_string($settings);
+        $config = FixtureXml($settings);
         $config->ionos_products = 'compute,mariadb-v1,dbaas/psql';
         $config->ionos_api_bases = 'https://127.0.0.1:8443,'
             .'https://postgresql.de-txl.localhost:8443/v2,'
@@ -134,7 +140,7 @@ function VerifyPostgreSqlImport(string $sDir, string $sVdc, int $iOrg, int $iPro
                     'Incorrect cluster version or scale.'
                 );
                 Verify(
-                    $service->Get('dns_name') === $clusters[$id]['metadata']['dnsName'],
+                    isset($clusters[$id]) && $service->Get('dns_name') === $clusters[$id]['metadata']['dnsName'],
                     'Expected the reported PostgreSQL DNS name.'
                 );
                 if ($bBridge) {

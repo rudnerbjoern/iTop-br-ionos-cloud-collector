@@ -25,7 +25,11 @@ use ReflectionProperty;
 
 require_once __DIR__.'/../../support/RestResponse.php';
 
-/** Network host snapshot tests without a live Base installation. */
+/**
+ * Network host snapshot tests without a live Base installation.
+ *
+ * @since 0.3.0
+ */
 final class NicSharedHostsTest extends TestCase
 {
     /** Load the host collectors against the Base stubs only inside the isolated test process. */
@@ -38,7 +42,12 @@ final class NicSharedHostsTest extends TestCase
         require_once __DIR__.'/../../../../collectors/src/NetworkIpSources.php';
     }
 
-    /** Independent family and protocol coverage governs empty shared sources. */
+    /**
+     * Independent family and protocol coverage governs empty shared sources.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[RunInSeparateProcess]
     public function testIncompleteConsumersDoNotAuthorizeAnEmptyHostSource(): void
     {
@@ -68,7 +77,12 @@ final class NicSharedHostsTest extends TestCase
         self::assertFalse(NetworkIpSources::Complete(6));
     }
 
-    /** A NAS host inherits its VDC address space even when its address also occurs on a public network. */
+    /**
+     * A NAS host inherits its VDC address space even when its address also occurs on a public network.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[RunInSeparateProcess]
     public function testNfsHostPlacementUsesItsConnectedVdcForBothFamilies(): void
     {
@@ -110,7 +124,12 @@ final class NicSharedHostsTest extends TestCase
         NetworkIpSources::AssertServiceHostScope($vdc, $ipv4);
     }
 
-    /** A reservation initializes a host, then only known occupancy updates a successfully placed member. */
+    /**
+     * A reservation initializes a host, then only known occupancy updates a successfully placed member.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[RunInSeparateProcess]
     public function testReservedIpv4HostAndStatusSources(): void
     {
@@ -144,6 +163,10 @@ final class NicSharedHostsTest extends TestCase
         self::assertSame([], \BRIonosReservedIpv4StatusCollector::Rows());
     }
 
+    /**
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[RunInSeparateProcess]
     public function testNicHostsJoinTheExistingFlatFamilySnapshot(): void
     {
@@ -164,6 +187,7 @@ final class NicSharedHostsTest extends TestCase
                 ),
                 'IPv4Address' => RestResponse::One($class, 15, ['subnet_id' => '16']),
                 'SynchroReplica' => ['code' => 0, 'message' => 'Found: 0', 'objects' => null],
+                default => self::fail('Unexpected target class.'),
             } + ['message' => 'Found: 1'];
         });
         $sync = new NicSync($read, [
@@ -178,6 +202,7 @@ final class NicSharedHostsTest extends TestCase
             ],
         ], null, 29, 30, 29, [4 => true, 6 => false]);
         $placements = $sync->PlacementRows(4, true);
+        self::assertNotNull($placements);
         self::assertCount(1, $placements);
         self::assertArrayNotHasKey('ipaddress', $placements[0]);
         NetworkIpSources::SetContext([], [], 'test scope', 29, 30, 29, 'IP owner', false, [], [], $sync);
@@ -203,7 +228,12 @@ final class NicSharedHostsTest extends TestCase
         self::assertSame(array_keys($hosts), array_column($hosts, 'primary_key'));
     }
 
-    /** The link phase must consume provider values without resolving either endpoint in iTop. */
+    /**
+     * The link phase must consume provider values without resolving either endpoint in iTop.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[RunInSeparateProcess]
     public function testLinksUseInventoryValuesWithoutTargetReads(): void
     {
@@ -212,7 +242,7 @@ final class NicSharedHostsTest extends TestCase
         $mac = '02:00:5e:10:21:62';
         $ipv4 = '192.0.2.18';
         $ipv6 = '2001:db8::18';
-        $mayReadTarget = true;
+        $mayReadTarget = null;
         $reads = new CheckedTargetRead(static function (string $class) use (&$mayReadTarget): array {
             self::assertTrue($mayReadTarget, "Unexpected iTop read in link preparation: $class.");
             return match ($class) {
@@ -221,6 +251,7 @@ final class NicSharedHostsTest extends TestCase
                 'CloudLan' => RestResponse::One($class, 13),
                 'IPv4Address', 'IPv6Address' => RestResponse::One($class, 15, ['subnet_id' => '16']),
                 'SynchroReplica', 'LogicalInterface' => ['code' => 0, 'message' => 'Found: 0', 'objects' => null],
+                default => self::fail('Unexpected target class.'),
             } + ['message' => 'Found: 1'];
         });
         $observation = [
@@ -232,7 +263,7 @@ final class NicSharedHostsTest extends TestCase
             $observation['mac'] = $observedMac;
             $sync = new NicSync($reads, [$nic => $observation], null, 29, 30, 29, [4 => true, 6 => true]);
             $mayReadTarget = true;
-            self::assertCount(1, $sync->PlacementRows(4, true));
+            self::assertCount(1, $sync->PlacementRows(4, true) ?? self::fail('Missing placements.'));
             foreach ([4, 6] as $family) {
                 self::assertCount(1, $sync->HostRows($family, []));
             }
@@ -252,7 +283,12 @@ final class NicSharedHostsTest extends TestCase
         }
     }
 
-    /** TeemIP names IPv6 objects with compressed hexadecimal groups, including embedded IPv4. */
+    /**
+     * TeemIP names IPv6 objects with compressed hexadecimal groups, including embedded IPv4.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testTeemIpHostTextMatchesItsFriendlyName(): void
     {
         require_once __DIR__.'/../../../../collectors/src/NicSync.php';
@@ -260,7 +296,11 @@ final class NicSharedHostsTest extends TestCase
         self::assertSame('2001::1:0:0:1:2', NicSync::HostText('2001::1:0:0:1:2'));
     }
 
-    /** Bare takes the first provider IPv4 and preserves the distinction between an empty and an unknown list. */
+    /**
+     * Bare takes the first provider IPv4 and preserves the distinction between an empty and an unknown list.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     #[RunInSeparateProcess]
     public function testBareInterfacesUseTheNativeScalarIpv4(): void
     {
@@ -283,10 +323,12 @@ final class NicSharedHostsTest extends TestCase
                 'VirtualMachine' => RestResponse::One($class, 12),
                 'CloudLan' => RestResponse::One($class, 13),
                 'SynchroReplica', 'LogicalInterface' => ['code' => 0, 'message' => 'Found: 0', 'objects' => null],
+                default => self::fail('Unexpected target class.'),
             } + ['message' => 'Found: 1'];
         });
         $sync = new NicSync($read, $observations, null, 29, 30, 29, [4 => false, 6 => false]);
         $rows = $sync->PlacementRows(4, false);
+        self::assertNotNull($rows);
         self::assertSame($ids, array_column($rows, 'primary_key'));
         self::assertSame(['10.0.0.9', '', null], array_column($rows, 'ipaddress'));
         foreach ($rows as $row) {
@@ -294,7 +336,12 @@ final class NicSharedHostsTest extends TestCase
         }
     }
 
-    /** Different textual forms of one IPv6 host must share placement until two eligible subnets disagree. */
+    /**
+     * Different textual forms of one IPv6 host must share placement until two eligible subnets disagree.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[RunInSeparateProcess]
     public function testEquivalentIpv6ObservationsAndSparseCompetingRequests(): void
     {
@@ -352,11 +399,13 @@ final class NicSharedHostsTest extends TestCase
                     'message' => 'Found: 0',
                     'objects' => null
                 ],
+                default => self::fail('Unexpected target class.'),
             } + ['message' => 'Found: 1'];
         });
         $sync = new NicSync($read, $observations, null, 29, 30, 47, [4 => false, 6 => true]);
         $sync->SetLinkSourceId(6, 5);
         $placements = $sync->PlacementRows(4, true);
+        self::assertNotNull($placements);
         self::assertCount(1, $placements);
         self::assertArrayNotHasKey('ipaddress', $placements[0]);
         $networkReport = $report;

@@ -21,10 +21,12 @@ require_once __DIR__.'/VmInventory.php';
  * Inventory of classic load balancers and balanced NICs.
  *
  * Responsibilities:
- *  - Build balancer rows and project their balanced NIC memberships.
+ * - Build balancer rows and project their balanced NIC memberships.
  *
  * Notes:
- *  - A balancer can appear in the inventory with no member NICs.
+ * - A balancer can appear in the inventory with no member NICs.
+ *
+ * @since 0.3.0
  */
 final class ClassicLoadBalancerInventory
 {

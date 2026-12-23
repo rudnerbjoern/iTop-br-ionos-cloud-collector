@@ -27,14 +27,19 @@ const NIC_TWO_SUBNETS = '10.77.24.17';
 const NIC_IP6 = '2001:db8:dd18:1010::11';
 const NIC_IP6_B = '2001:db8:dd18:1010::12';
 
-/** Check the source, provider key and owner of a native interface replica. */
+/**
+ * Check the source, provider key and owner of a native interface replica.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNicReplica(string $sClass, int $iId, string $sKey, bool $bCreator, string $sSourceName): void
 {
     $set = FixtureReplicas($sClass, $iId);
     Verify($set->Count() === 1, "Expected one native replica for $sClass.");
-    $replica = $set->Fetch();
+    $replica = FetchFixture($set);
     $source = MetaModel::GetObject('SynchroDataSource', (int) $replica->Get('sync_source_id'));
-    $row = $replica->LoadExtendedDataFromTable($source->GetDataTable());
+    $row = ReplicaData($replica, $source->GetDataTable());
     Verify(
         $source->Get('name') === $sSourceName && $source->Get('scope_class') === $sClass
         && $source->Get('delete_policy') === 'delete' && $replica->Get('status') === 'synchronized'
@@ -43,7 +48,12 @@ function VerifyNicReplica(string $sClass, int $iId, string $sKey, bool $bCreator
     );
 }
 
-/** Check raw values in iTop staging, the installed mapping and the replica bound to the native link. */
+/**
+ * Check raw values in iTop staging, the installed mapping and the replica bound to the native link.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNicLinkInput(
     string $sScope,
     int $iFamily,
@@ -55,9 +65,9 @@ function VerifyNicLinkInput(
 ): void {
     $class = 'lnkIPInterfaceToIPAddress';
     VerifyNicReplica($class, $iLink, $sKey, $bCreated, "IONOS NIC IPv$iFamily links - $sScope");
-    $replica = FixtureReplicas($class, $iLink)->Fetch();
+    $replica = FetchFixture(FixtureReplicas($class, $iLink));
     $source = MetaModel::GetObject('SynchroDataSource', (int) $replica->Get('sync_source_id'));
-    $raw = $replica->LoadExtendedDataFromTable($source->GetDataTable());
+    $raw = ReplicaData($replica, $source->GetDataTable());
     Verify(
         $raw['ipinterface_id'] === $sMac && $raw['ipaddress_id'] === $sHost,
         'The staging row must contain the observed MAC and IP text for native link reconciliation.'
@@ -71,21 +81,29 @@ function VerifyNicLinkInput(
     }
 }
 
-/** Check that iTop rejected a staged ambiguous endpoint without binding a destination link. */
+/**
+ * Check that iTop rejected a staged ambiguous endpoint without binding a destination link.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyAmbiguousNicLink(string $sScope, string $sKey, string $sField, string $sAttribute, string $sValue): void
 {
     $source = One('SELECT SynchroDataSource WHERE name = :name', ['name' => "IONOS NIC IPv4 links - $sScope"]);
+    if (!$source instanceof \SynchroDataSource) {
+        throw new \RuntimeException('Expected the NIC synchronization source.');
+    }
     $replicas = new DBObjectSet(
         DBObjectSearch::FromOQL('SELECT SynchroReplica WHERE sync_source_id = :source'),
         [],
         ['source' => $source->GetKey()]
     );
     while ($replica = $replicas->Fetch()) {
-        $raw = $replica->LoadExtendedDataFromTable($source->GetDataTable());
+        $raw = ReplicaData($replica, $source->GetDataTable());
         if ($raw['primary_key'] !== $sKey) {
             continue;
         }
-        $endpoint = MetaModel::GetAttributeDef('lnkIPInterfaceToIPAddress', $sField)->GetTargetClass();
+        $endpoint = FixtureKeyTarget('lnkIPInterfaceToIPAddress', $sField);
         $search = new DBObjectSearch($endpoint);
         $search->AddCondition($sAttribute, $sValue, '=');
         $definition = One(
@@ -106,7 +124,13 @@ function VerifyAmbiguousNicLink(string $sScope, string $sKey, string $sField, st
     throw new \RuntimeException("Missing native replica for $sKey.");
 }
 
-/** Exercise provider pages and native synchronization from the installed Base CLI. */
+/**
+ * Exercise provider pages and native synchronization from the installed Base CLI.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNicImport(
     string $sDirectory,
     string $sVdc,
@@ -118,7 +142,7 @@ function VerifyNicImport(
 ): void {
     $file = "$sDirectory/conf/params.local.xml";
     $previous = file_get_contents($file);
-    $config = simplexml_load_string($previous);
+    $config = FixtureXml($previous);
     $period = 120;
     $config->json_placeholders->full_load_interval = (string) $period;
     $config->max_chunk_size = '1';
@@ -337,6 +361,9 @@ function VerifyNicImport(
         // Keep the initial link and host IDs to distinguish a retained assignment from a delete-and-recreate.
         $initial = $snapshot($aId);
         if ($bBridge) {
+            if (!is_array($initial)) {
+                throw new \RuntimeException('Expected native NIC addresses.');
+            }
             $expected = [NIC_SHARED, NIC_MOVING, NIC_LAST_USE, NIC_CONTESTED, NIC_IP6, NIC_IP6_B];
             sort($expected, SORT_STRING);
             Verify(
@@ -397,9 +424,9 @@ function VerifyNicImport(
         $a['name'] = 'Renamed fixture NIC';
         $a['mac'] = '02:00:00:18:00:09';
         $a['lan'] = 2;
-        $a['ips'] = array_values(
-            array_filter(array_reverse($a['ips']), static fn (string $ip): bool => $ip !== NIC_SHARED.'/24')
-        );
+        $a['ips'] = [
+            ...array_filter(array_reverse($a['ips']), static fn (string $ip): bool => $ip !== NIC_SHARED.'/24'),
+        ];
         $a['ipv6Ips'] = array_reverse($a['ipv6Ips']);
         $a['ipv6Ips'][] = NIC_IP6_B.'/0';
         $publish($a, $b);
@@ -480,7 +507,7 @@ function VerifyNicImport(
                 $failure = RunCollector($sDirectory, true);
                 foreach ($seen as $ip => $timestamp) {
                     Verify(
-                        FixtureReplicas($addressClass, $initial[$ip]['id'])->Fetch()->Get(
+                        FetchFixture(FixtureReplicas($addressClass, $initial[$ip]['id']))->Get(
                             'status_last_seen'
                         ) === $timestamp,
                         'A failed host read must stop updates and expiry for the entire family source.'
@@ -507,6 +534,9 @@ function VerifyNicImport(
         // Incomplete interface or address inventory must preserve the last verified assignments, even after expiry.
         $after = $snapshot($aId);
         if ($bBridge) {
+            if (!is_array($after)) {
+                throw new \RuntimeException('Expected native address assignments.');
+            }
             Verify(
                 $after[NIC_LAST_USE]['id'] === $lastUse && !isset($after[NIC_IP6]) && isset($after[NIC_IP6_B]),
                 'An omitted family must preserve aged data while an explicit empty array expires aged rows only.'
@@ -571,6 +601,9 @@ function VerifyNicImport(
         RunCollector($sDirectory, true);
         $moved = $snapshot($bId);
         if ($bBridge) {
+            if (!is_array($moved)) {
+                throw new \RuntimeException('Expected native address assignments.');
+            }
             Verify(
                 !isset(NicAddresses($aId)[NIC_MOVING]) && $moved[NIC_MOVING]['host'] === $initial[NIC_MOVING]['host'],
                 'Moving a host between NICs must expire its original assignment and retain the IP object.'
@@ -680,14 +713,20 @@ function VerifyNicImport(
     echo "Native NIC placement, address authority, replay, ownership and withdrawals passed.\n";
 }
 
-/** Exercise a Bridge capability reply without IPv6 Management while retaining real native IPv4 synchronization. */
+/**
+ * Exercise a Bridge capability reply without IPv6 Management while retaining real native IPv4 synchronization.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNicWithoutIpv6(string $sDirectory, int $iProvider): void
 {
     $configPath = "$sDirectory/conf/params.local.xml";
     $pagesPath = "$sDirectory/pages.json";
     $previous = file_get_contents($configPath);
     $previousPages = file_get_contents($pagesPath);
-    $config = simplexml_load_string($previous);
+    $config = FixtureXml($previous);
     $org = CreateFixtureObject('Organization', ['name' => 'NIC fixture without IPv6']);
     $vdc = 'f97c6ba0-91a5-43d2-8b90-ba890a718000';
     $server = 'f97c6ba0-91a5-43d2-8b90-ba890a718001';
@@ -700,7 +739,7 @@ function VerifyNicWithoutIpv6(string $sDirectory, int $iProvider): void
         ),
         ['id' => false]
     );
-    $installed = $installations->Fetch()->Get('installed');
+    $installed = FetchFixture($installations)->Get('installed');
     foreach ($models as $model) {
         $item = One(
             'SELECT ModuleInstallation WHERE name = :name AND installed = :installed',

@@ -9,11 +9,21 @@
 
 declare(strict_types=1);
 
-abstract class Collector
+/**
+ * Provide the Base parent class for this isolated process.
+ *
+ * @since 0.3.0
+ */
+abstract class DiagnosticCollector
 {
 }
 
-class Utils
+/**
+ * Capture Base log messages during the isolated scenario.
+ *
+ * @since 0.3.0
+ */
+class DiagnosticUtils
 {
     public static function Log(int $iLevel, string $sMessage): void
     {
@@ -21,18 +31,37 @@ class Utils
     }
 }
 
-/** Stand-in for Base's LookupTable. The production collector supplies the complete predicates. */
-class LookupTable
+/**
+ * Stand-in for Base's LookupTable. The production collector supplies the complete predicates.
+ *
+ * @since 0.3.0
+ */
+class DiagnosticLookupTable
 {
     public static PDO $db;
+    /** @var array<int, int|string> */
     protected array $aData;
 
+    /**
+     * @param list<string> $aKeys
+     * @throws \PDOException If the diagnostic database operation fails.
+     * @throws \RuntimeException If a required input or operation fails.
+     */
     public function __construct(string $sOql, array $aKeys, bool $bLoad, bool $bMandatory, string $sAttribute)
     {
+        if ($aKeys !== ['id'] || !$bLoad || $bMandatory) {
+            throw new RuntimeException('Unexpected network lookup mode.');
+        }
         $this->aData = self::Select($sOql, $sAttribute);
     }
 
-    /** Evaluate the scalar SELECTs used here, keeping the real WHERE conditions and subqueries. */
+    /**
+     * Evaluate the scalar SELECTs used here, keeping the real WHERE conditions and subqueries.
+     *
+     * @return array<int,int|string>
+     * @throws \PDOException If the diagnostic database operation fails.
+     * @throws \RuntimeException If a required input or operation fails.
+     */
     public static function Select(string $sOql, string $sAttribute = 'id'): array
     {
         $outer = true;
@@ -46,14 +75,22 @@ class LookupTable
             },
             $sOql
         );
-        return self::$db->query($sql)->fetchAll(PDO::FETCH_KEY_PAIR);
+        if ($sql === null || ($statement = self::$db->query($sql)) === false) {
+            throw new RuntimeException('Cannot evaluate the address fixture query.');
+        }
+        return $statement->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 }
 
-/** Load one datacenter and two separately owned, subnetless IPv4 hosts with the same literal. */
+/**
+ * Load one datacenter and two separately owned, subnetless IPv4 hosts with the same literal.
+ *
+ * @throws \PDOException If the diagnostic database operation fails.
+ */
 function InitializeOwnerFixture(int $iAddressOrg, bool $bDuplicate): void
 {
-    $db = LookupTable::$db = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $db = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    DiagnosticLookupTable::$db = $db;
     $db->exec("CREATE TABLE IPv4Address(id INTEGER, org_id INTEGER, ip TEXT, friendlyname TEXT, subnet_id INTEGER);
         CREATE VIEW IPAddress AS SELECT * FROM IPv4Address;
         INSERT INTO IPv4Address VALUES (201, $iAddressOrg, '10.70.0.8', '10.70.0.8', 0);
@@ -91,3 +128,7 @@ function InitializeOwnerFixture(int $iAddressOrg, bool $bDuplicate): void
             ."load_balancer_id INTEGER, provider_resource_id TEXT);
         INSERT INTO CloudNetworkLoadBalancerForwardingRule VALUES (77,70,'".RULE_ID."')");
 }
+
+class_alias(DiagnosticCollector::class, 'Collector');
+class_alias(DiagnosticLookupTable::class, 'LookupTable');
+class_alias(DiagnosticUtils::class, 'Utils');

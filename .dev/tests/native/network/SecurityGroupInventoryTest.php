@@ -23,6 +23,11 @@ use RuntimeException;
 
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 
+/**
+ * Verify explicit security group assignments and owner-scoped firewall rules against synthetic IONOS pages.
+ *
+ * @since 0.3.0
+ */
 final class SecurityGroupInventoryTest extends TestCase
 {
     private const CLOUD = 'c3e3b227-70ef-4544-a834-126f70473534';
@@ -37,6 +42,12 @@ final class SecurityGroupInventoryTest extends TestCase
     private const NICS = [self::NIC1 => ['cloud' => self::CLOUD, 'server' => self::VM],
         self::NIC2 => ['cloud' => self::CLOUD, 'server' => self::VM]];
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testReadsOnlyEnabledSecurityRoutesAndDepths(): void
     {
         $products = Run::SelectedProducts(['ionos_products' => 'compute']);
@@ -55,7 +66,13 @@ final class SecurityGroupInventoryTest extends TestCase
     /**
      * Build two group rule scopes, a server and its NICs to distinguish explicit membership from inherited
      * reachability.
-      */
+     *
+     * @param array<array-key,mixed>|null $nicMembership
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private function Inventory(?array $nicMembership = ['items' => []], bool $bFailRulePage = false): array
     {
         $root = '/datacenters/'.self::CLOUD;
@@ -104,7 +121,9 @@ final class SecurityGroupInventoryTest extends TestCase
             false,
             aSecuritySources: ['groups', 'vmMemberships', 'nicMemberships', 'groupRules', 'nicRules']
         );
-        $plan['compute']['resources'] = array_intersect_key($plan['compute']['resources'], array_flip(['/datacenters',
+        $compute = $plan['compute'] ?? self::fail('Missing Compute plan.');
+        $plan['compute'] = $compute;
+        $plan['compute']['resources'] = array_intersect_key($compute['resources'], array_flip(['/datacenters',
             VmInventory::TEMPLATE, NicInventory::TEMPLATE, SecurityGroupInventory::GROUPS,
             SecurityGroupInventory::GROUP_RULES, SecurityGroupInventory::NIC_RULES]));
         $get = static function (
@@ -125,6 +144,11 @@ final class SecurityGroupInventoryTest extends TestCase
         return (new Inventory($get, 1))->Collect($plan);
     }
 
+    /**
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testDoesNotPropagateVmMembershipOntoEitherNic(): void
     {
         $report = $this->Inventory();
@@ -140,6 +164,11 @@ final class SecurityGroupInventoryTest extends TestCase
         );
     }
 
+    /**
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testExplicitGroupAtBothLevelsProducesBothLinks(): void
     {
         $report = $this->Inventory(['items' => [['id' => self::A]]]);
@@ -154,6 +183,11 @@ final class SecurityGroupInventoryTest extends TestCase
         );
     }
 
+    /**
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testRuleOwnersAndNullableFiltersArePreserved(): void
     {
         $report = $this->Inventory();
@@ -175,6 +209,11 @@ final class SecurityGroupInventoryTest extends TestCase
         self::assertSame('192.0.2.11', $nic[1]['target_ip']);
     }
 
+    /**
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testMissingMembershipDoesNotBlockVmMembershipOrGroupInventory(): void
     {
         $report = $this->Inventory(null);
@@ -185,6 +224,10 @@ final class SecurityGroupInventoryTest extends TestCase
         SecurityGroupInventory::Memberships($report, self::VDCS, $groups, 'nic');
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testJsonObjectCannotAuthorizeWithdrawalOfAssignments(): void
     {
         $base = '/datacenters/'.self::CLOUD.'/servers';
@@ -202,6 +245,11 @@ final class SecurityGroupInventoryTest extends TestCase
         }
     }
 
+    /**
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testRejectsIncompleteDuplicateAndOutOfScopeMemberships(): void
     {
         foreach (
@@ -223,6 +271,11 @@ final class SecurityGroupInventoryTest extends TestCase
         );
     }
 
+    /**
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testFailedGroupRulePageDoesNotBlockOtherSources(): void
     {
         $report = $this->Inventory(bFailRulePage: true);

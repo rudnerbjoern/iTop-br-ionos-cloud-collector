@@ -36,14 +36,20 @@ foreach (['br-cloud-datamodel-bridge-for-teemip','br-cloud-datamodel-storage-bri
     if (!$model) {
         throw new RuntimeException("Cannot load $module from $modelRoot");
     }
-    foreach ($model->xpath('/itop_design/classes/class') as $class) {
-        foreach ($class->xpath('fields/field[target_class="IPAddress" or target_class="IPv4Address"]') as $field) {
+    foreach ($model->xpath('/itop_design/classes/class') ?: [] as $class) {
+        $selector = 'fields/field[target_class="IPAddress" or target_class="IPv4Address"]';
+        foreach ($class->xpath($selector) ?: [] as $field) {
             $fields[(string) $class['id']][(string) $field['id']] = $field;
         }
     }
 }
 
-/** Run the Base pre-upload hook on the same header and value array that the CSV carries. */
+/**
+ * Run the Base pre-upload hook on the same header and value array that the CSV carries.
+ *
+ * @param array<string,mixed> $aRow
+ * @return array<string,mixed>
+ */
 function ProcessCsv(Collector $source, array $aRow): array
 {
     $header = array_keys($aRow);
@@ -54,7 +60,11 @@ function ProcessCsv(Collector $source, array $aRow): array
     return array_combine($header, $values);
 }
 
-/** Return the source and its actual resolved address cell for each TeemIP service field. */
+/**
+ * Return the source and its actual resolved address cell for each TeemIP service field.
+ *
+ * @throws \RuntimeException If a required input or operation fails.
+ */
 function AddressRows(int $iAddressOrg): Generator
 {
     $nics = new NicSync(
@@ -89,6 +99,9 @@ function AddressRows(int $iAddressOrg): Generator
         $public = $field === 'public_endpoint_id' || $class === BRIonosNatGatewayPublicAddressCollector::class;
         $row = [$field => $public ? PUBLIC_IP : HOST_IP];
         (new ReflectionMethod($source, 'resolveReferences'))->invokeArgs($source, [&$row,55,$path]);
+        if (!array_key_exists($field, $row)) {
+            throw new RuntimeException("Missing address cell $field");
+        }
         yield [$source, $field, $row[$field], $public ? 202 : 201];
     }
 
@@ -155,7 +168,8 @@ foreach (
     $checked = [];
     foreach (AddressRows($addressOrg) as [$source,$field,$cell,$expected]) {
         $definition = json_decode(
-            file_get_contents($source->GetSynchroDataSourceDefinitionFile()),
+            file_get_contents($source->GetSynchroDataSourceDefinitionFile())
+                ?: throw new RuntimeException('Missing source definition.'),
             true,
             flags: JSON_THROW_ON_ERROR
         );
@@ -164,11 +178,11 @@ foreach (
         $attribute = $fields[$owner][$field] ?? throw new RuntimeException("Missing bridge field $owner.$field");
         $checked[$owner][$field] = true;
         $filter = (string) $attribute->filter ?: 'SELECT '.(string) $attribute->target_class;
-        $choices = LookupTable::Select(str_replace(':this->org_id', '10', $filter));
+        $choices = DiagnosticLookupTable::Select(str_replace(':this->org_id', '10', $filter));
         $policy = array_column($definition['attribute_list'], null, 'attcode')[$field];
         $match = $policy['reconciliation_attcode'] ?: 'id';
-        $hosts = $cell === NULL_VALUE ? [] : LookupTable::Select(
-            "SELECT IPAddress WHERE $match = ".LookupTable::$db->quote((string) $cell)
+        $hosts = $cell === NULL_VALUE ? [] : DiagnosticLookupTable::Select(
+            "SELECT IPAddress WHERE $match = ".DiagnosticLookupTable::$db->quote((string) $cell)
         );
         $correct = array_keys($hosts) === [$expected];
         $selectable = isset($choices[$expected]);

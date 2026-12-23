@@ -14,7 +14,13 @@ namespace BR\IonosCloud\Collector\Tests;
 use DBObjectSearch;
 use DBObjectSet;
 
-/** Exercise creation, changed settings, omitted values and recovery point churn on the same service CIs. */
+/**
+ * Exercise creation, changed settings, omitted values and recovery point churn on the same service CIs.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyDatabaseBackupImport(string $sDir, int $iOrg, int $iProvider): void
 {
     $configPath = "$sDir/conf/params.local.xml";
@@ -58,7 +64,7 @@ function VerifyDatabaseBackupImport(string $sDir, int $iOrg, int $iProvider): vo
         $sources[] = $source;
     }
     try {
-        $config = simplexml_load_string($settings);
+        $config = FixtureXml($settings);
         $config->ionos_products = implode(',', $products);
         $config->ionos_api_bases = implode(',', $bases);
         EnableFixtureSources($config, $sDir, $sources);
@@ -88,7 +94,7 @@ function VerifyDatabaseBackupImport(string $sDir, int $iOrg, int $iProvider): vo
             }
             file_put_contents("$sDir/volume-requests", '');
             RunCollector($sDir, true);
-            $requests = file_get_contents("$sDir/volume-requests");
+            $requests = file_get_contents("$sDir/volume-requests") ?: throw new \RuntimeException('Missing trace.');
             Verify(
                 !str_contains($requests, '/backups') && !str_contains($requests, '/snapshots'),
                 'A database service import fetched recovery points.'
@@ -131,7 +137,10 @@ function VerifyDatabaseBackupImport(string $sDir, int $iOrg, int $iProvider): vo
                 if ($phase === 'empty') {
                     $beforeExpiry = $inventory;
                 } else {
-                    Verify($inventory === $beforeExpiry, 'Recovery point expiry changed the CI inventory.');
+                    Verify(
+                        isset($beforeExpiry) && $inventory === $beforeExpiry,
+                        'Recovery point expiry changed the CI inventory.'
+                    );
                 }
             }
         }

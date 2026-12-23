@@ -15,7 +15,13 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Return the fixture subnets keyed by network address and reject duplicate records. */
+/**
+ * Return the fixture subnets keyed by network address and reject duplicate records.
+ *
+ * @return array<array-key,mixed>
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function SubnetInventory(int $iOrg): array
 {
     $records = new DBObjectSet(DBObjectSearch::FromOQL('SELECT IPv4Subnet WHERE org_id = :org'), [], ['org' => $iOrg]);
@@ -29,7 +35,12 @@ function SubnetInventory(int $iOrg): array
     return $subnets;
 }
 
-/** Read a native linked set and index the link IDs by their opposite endpoint. */
+/**
+ * Read a native linked set and index the link IDs by their opposite endpoint.
+ *
+ * @return array<array-key,mixed>
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function SubnetMemberships(string $sClass, int $iId): array
 {
     $lan = $sClass === 'CloudLan';
@@ -44,7 +55,13 @@ function SubnetMemberships(string $sClass, int $iId): array
     return $members;
 }
 
-/** Synchronize LANs with zero, one and several linked blocks. Keep the collector configuration constant. */
+/**
+ * Synchronize LANs with zero, one and several linked blocks. Keep the collector configuration constant.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifySubnetImport(string $sDirectory, string $sVdc, int $iOrg, bool $bBridge): void
 {
     $config = "$sDirectory/conf/params.local.xml";
@@ -59,7 +76,7 @@ function VerifySubnetImport(string $sDirectory, string $sVdc, int $iOrg, bool $b
     };
     $lans = [$lan('81', '10.82.0.0/24'), $lan('82', '10.82.4.0/23'), $lan('83', null)];
     try {
-        $settings = simplexml_load_string($savedConfig);
+        $settings = FixtureXml($savedConfig);
         unset($settings->collectors_launch_sequence);
         EnableFixtureSources($settings, $sDirectory, [
             'BRIonosVdcCollector',
@@ -139,7 +156,7 @@ function VerifySubnetImport(string $sDirectory, string $sVdc, int $iOrg, bool $b
                 'ips' => ['192.0.2.77'], 'ipConsumers' => []]]]);
         $output = RunCollector($sDirectory, true);
         $lanIds = array_map($lanId, ['81', '82', '83']);
-        $warnings = array_values(preg_grep('/Warning.*Skipping IPv4 subnet/i', explode("\n", $output)));
+        $warnings = array_values(preg_grep('/Warning.*Skipping IPv4 subnet/i', explode("\n", $output)) ?: []);
         Verify(
             count($warnings) === 1 && str_contains($warnings[0], '10.82.4.0/23')
             && str_contains($warnings[0], '82') && str_contains($warnings[0], $sVdc)
@@ -212,7 +229,8 @@ function VerifySubnetImport(string $sDirectory, string $sVdc, int $iOrg, bool $b
             explode("\n", $output)
         );
         Verify(
-            count($conflictWarnings) === 1 && SubnetMemberships('CloudLan', $lanId('85')) === []
+            is_array($conflictWarnings) && count($conflictWarnings) === 1
+            && SubnetMemberships('CloudLan', $lanId('85')) === []
             && SubnetMemberships('CloudLan', $lanIds[0]) === $firstLinks && SubnetMemberships(
                 'CloudLan',
                 $otherLan
@@ -270,7 +288,7 @@ function VerifySubnetImport(string $sDirectory, string $sVdc, int $iOrg, bool $b
         );
         $replica = FixtureReplicas('lnkCloudLanToIPSubnet', $adopted);
         Verify(
-            $replica->Count() === 1 && !(bool) $replica->Fetch()->Get('status_dest_creator'),
+            $replica->Count() === 1 && !(bool) FetchFixture($replica)->Get('status_dest_creator'),
             'The native link source must adopt the pre-existing matching link.'
         );
         $lans[0]['properties']['name'] = 'Renamed shared LAN';

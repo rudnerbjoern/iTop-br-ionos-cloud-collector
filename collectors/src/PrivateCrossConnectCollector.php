@@ -19,10 +19,12 @@ require_once __DIR__.'/PrivateCrossConnectInventory.php';
  * Synchronize each PCC by UUID, including when its last LAN has detached.
  *
  * Responsibilities:
- *  - Stage contract-level private cross-connects using the native source definition.
+ * - Stage contract-level private cross-connects using the native source definition.
  *
  * Notes:
- *  - The provider UUID keeps the CI stable when its last LAN detaches.
+ * - The provider UUID keeps the CI stable when its last LAN detaches.
+ *
+ * @since 0.3.0
  */
 final class BRIonosPrivateCrossConnectCollector extends InventorySyncCollector
 {

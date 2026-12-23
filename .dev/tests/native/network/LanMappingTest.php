@@ -18,7 +18,11 @@ use RuntimeException;
 
 require_once __DIR__.'/../../../../collectors/src/LanSync.php';
 
-/** Reconcile LAN identity and coverage within its owning virtual datacenter. */
+/**
+ * Reconcile LAN identity and coverage within its owning virtual datacenter.
+ *
+ * @since 0.3.0
+ */
 final class LanMappingTest extends TestCase
 {
     private const UUID = '1b376ba8-5f5d-40bf-a82b-dfb9eefa0561';
@@ -31,7 +35,12 @@ final class LanMappingTest extends TestCase
         'complete' => true, 'items' => [['id' => '1', 'attributes' => ['public' => false]]],
     ];
 
-    /** Scope the LAN primary key to its VDC and supply a fallback name for an unnamed LAN. */
+    /**
+     * Scope the LAN primary key to its VDC and supply a fallback name for an unnamed LAN.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testUnnamedPrivateLanKeepsItsOwnerAndLocalIdentity(): void
     {
         $report = ['complete' => true, 'scopes' => [self::VDC_SCOPE, self::LAN_SCOPE]];
@@ -53,7 +62,10 @@ final class LanMappingTest extends TestCase
         ];
     }
 
-    /** @param list<array> $aScopes LAN inventory for the observed VDC. */
+    /**
+     * @param list<array> $aScopes LAN inventory for the observed VDC.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('invalidLanScopes')]
     public function testRejectsInvalidLanScopes(array $aScopes): void
     {

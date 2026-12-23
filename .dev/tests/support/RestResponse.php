@@ -11,13 +11,18 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests\Support;
 
-/** Build native iTop core/get responses for the offline collector tests. */
+/**
+ * Build native iTop core/get responses for the offline collector tests.
+ *
+ * @since 0.3.0
+ */
 final class RestResponse
 {
     /**
      * Return a counted core/get reply, including the native empty-result representation.
      *
      * @param array<int,array<string,mixed>> $aRows Requested fields indexed by iTop object ID.
+     * @return array{code:int,message:string,objects:array<string,mixed>|null}
      */
     public static function Rows(string $sClass, array $aRows): array
     {

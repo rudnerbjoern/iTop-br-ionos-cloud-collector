@@ -21,6 +21,11 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/IonosApi.php';
 require_once __DIR__.'/../../../../collectors/src/Inventory.php';
 
+/**
+ * Verify the public Certificate Manager inventory across issuance, renewal and partial reads.
+ *
+ * @since 0.3.0
+ */
 final class CertificateInventoryTest extends TestCase
 {
     private const PROVIDER = 'a28ea9ca-14b6-46ce-ae6b-f416ab158b23';
@@ -28,6 +33,9 @@ final class CertificateInventoryTest extends TestCase
     private const FIRST = '3ddd57b2-ffbc-46e3-acaa-1b36a2ac5d13';
     private const SECOND = '9a6f18ab-4e8d-4c54-a83b-47dccd95d391';
 
+    /**
+     * @return array<string,mixed>
+     */
     private function Issued(string $sId, ?string $automation, string $sUntil): array
     {
         return [
@@ -45,6 +53,9 @@ final class CertificateInventoryTest extends TestCase
         ];
     }
 
+    /**
+     * @return array<array-key,mixed>
+     */
     private function Observations(): array
     {
         return [
@@ -60,11 +71,20 @@ final class CertificateInventoryTest extends TestCase
         ];
     }
 
-    /** Exercise the real collector read plan and pagination with a single item per page. */
+    /**
+     * Exercise the real collector read plan and pagination with a single item per page.
+     *
+     * @param array<array-key,mixed> $aObservations
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\AssertionFailedError If a required contract is violated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private function Report(array $aObservations, ?int $failCertificateOffset = null): array
     {
         $plans = json_decode(
-            file_get_contents(__DIR__.'/../../../../collectors/resources.json'),
+            file_get_contents(__DIR__.'/../../../../collectors/resources.json') ?: self::fail('Missing resource plan.'),
             true,
             flags: JSON_THROW_ON_ERROR
         );
@@ -88,6 +108,11 @@ final class CertificateInventoryTest extends TestCase
         return (new Inventory($get, 1))->Collect(['cert' => $plans['cert']]);
     }
 
+    /**
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRenewalPreservesBothIssuesUnderOneAutomation(): void
     {
         $before = CertificateInventory::FromReport($this->Report($this->Observations()), 2, 8);
@@ -109,6 +134,11 @@ final class CertificateInventoryTest extends TestCase
         self::assertSame('production', $after->aCertificates[0]['status']);
     }
 
+    /**
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testUploadAndPendingAutomationNeedNoIssuedCertificateLink(): void
     {
         $observations = $this->Observations();
@@ -123,6 +153,11 @@ final class CertificateInventoryTest extends TestCase
         self::assertSame([], $empty->aCertificates);
     }
 
+    /**
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testSecondPageFailureWithholdsTheEntireSnapshot(): void
     {
         $report = $this->Report($this->Observations(), 1);
@@ -134,6 +169,9 @@ final class CertificateInventoryTest extends TestCase
         CertificateInventory::FromReport($report, 2, 8);
     }
 
+    /**
+     * @return iterable<array<mixed>>
+     */
     public static function InvalidMetadata(): iterable
     {
         yield 'calendar overflow' => ['notAfter', '2025-02-30T00:00:00Z'];
@@ -142,6 +180,11 @@ final class CertificateInventoryTest extends TestCase
         yield 'unexpected nested data' => ['subjectAlternativeNames', [['privateKey' => 'excluded material']]];
     }
 
+    /**
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('invalidMetadata')]
     public function testMalformedMetadataCannotReachTheSynchronizer(string $sField, mixed $Value): void
     {

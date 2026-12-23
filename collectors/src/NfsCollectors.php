@@ -24,6 +24,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Bridge placement checks the address family and organization before passing the endpoint.
+     *
+     * @since 0.3.0
      */
     final class NfsSources
     {
@@ -32,7 +34,7 @@ namespace BR\IonosCloud\Collector {
          *
          * @param list<array<string,mixed>> $aClusters Validated NFS cluster observations.
          * @param array<string,list<array<array-key, mixed>>> $aSharesByCluster Complete share lists for observed
-         *     clusters only.
+         * clusters only.
          * @param string $sScope Organization and provider scope appended to native source names.
          * @param int $iOrg Native organization ID of the customer that owns the cloud resources.
          * @param int $iProvider Native organization ID of the IONOS provider.
@@ -41,6 +43,7 @@ namespace BR\IonosCloud\Collector {
          * @param int $iIpOrg Native organization ID that owns the TeemIP addresses.
          * @param bool $bIpv4 Whether the target can synchronize IPv4 address objects.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(
             array $aClusters,
@@ -106,6 +109,8 @@ namespace {
      *
      * Notes:
      *  - An unreported capacity stays unknown. The cluster UUID identifies the replica.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNfsClusterCollector extends CloudChildCollector
     {
@@ -218,6 +223,8 @@ namespace {
      *
      * Notes:
      *  - A confirmed empty list can expire shares for that cluster independently of other clusters.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNfsShareCollector extends ParentScopedCollector
     {

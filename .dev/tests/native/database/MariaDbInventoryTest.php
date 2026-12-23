@@ -19,7 +19,11 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 
-/** Read synthetic API pages through the production inventory projection and scope mapper. */
+/**
+ * Read synthetic API pages through the production inventory projection and scope mapper.
+ *
+ * @since 0.3.0
+ */
 final class MariaDbInventoryTest extends TestCase
 {
     private const ID = '484c6aca-2892-4c3b-8eb4-a81be254fc38';
@@ -28,7 +32,11 @@ final class MariaDbInventoryTest extends TestCase
     private const FRA = 'https://mariadb.de-fra.ionos.com';
     private const TXL = 'https://mariadb.de-txl.ionos.com';
 
-    /** Build the version-specific properties and deliberately include fields excluded from inventory. */
+    /**
+     * Build the version-specific properties and deliberately include fields excluded from inventory.
+     *
+     * @return array<string,mixed>
+     */
     private static function Cluster(int $iVersion, string $sId, string $sName): array
     {
         $network = ['datacenterId' => self::DC, 'lanId' => '7'];
@@ -42,7 +50,14 @@ final class MariaDbInventoryTest extends TestCase
         return ['id' => $sId, 'properties' => $properties];
     }
 
-    /** Return a projected real-format scope as obtained through Inventory::collect(). */
+    /**
+     * Return a projected real-format scope as obtained through Inventory::collect().
+     *
+     * @param array<array-key,mixed> $aItems
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Scope(int $iVersion, string $sBase, array $aItems): array
     {
         $product = $iVersion === 2 ? 'dbaas/mariadb' : 'mariadb-v1';
@@ -54,7 +69,16 @@ final class MariaDbInventoryTest extends TestCase
         )['scopes'][0];
     }
 
-    /** Collect diagnostics as well as output for a mixture of regional scopes. */
+    /**
+     * Collect diagnostics as well as output for a mixture of regional scopes.
+     *
+     * @param array<array-key,mixed> $aErrors
+     * @param array<array-key,mixed> $aScopes
+     * @param array<array-key,mixed> $aWarnings
+     * @param list<array<mixed>>|null $lans
+     * @return array<array-key,mixed>
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Services(
         array $aScopes,
         array &$aErrors,
@@ -73,7 +97,14 @@ final class MariaDbInventoryTest extends TestCase
         );
     }
 
-    /** The normal sync plan selects only cluster lists and only when a MariaDB source runs. */
+    /**
+     * The normal sync plan selects only cluster lists and only when a MariaDB source runs.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testEnabledSelection(): void
     {
         $products = Run::SelectedProducts(['ionos_products' => 'compute,mariadb-v1,dbaas/mariadb,dbaas/psql']);
@@ -85,7 +116,14 @@ final class MariaDbInventoryTest extends TestCase
         }
     }
 
-    /** Same-region UUIDs reconcile across generations and the newer representation owns mutable properties. */
+    /**
+     * Same-region UUIDs reconcile across generations and the newer representation owns mutable properties.
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testBothGenerationsAndSameNameClusters(): void
     {
         $v1 = self::Scope(1, self::FRA, [self::Cluster(1, self::ID, 'Former billing')]);
@@ -118,7 +156,14 @@ final class MariaDbInventoryTest extends TestCase
         }
     }
 
-    /** Prefer the reported v2 endpoint and admit only the initial database name from credentials. */
+    /**
+     * Prefer the reported v2 endpoint and admit only the initial database name from credentials.
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testDnsAndInitialDatabaseAcrossGenerations(): void
     {
         $legacy = self::Cluster(1, self::ID, 'Billing');
@@ -152,7 +197,14 @@ final class MariaDbInventoryTest extends TestCase
         self::assertSame([], $errors);
     }
 
-    /** Absent or malformed optional values cannot produce a schema or erase a known endpoint. */
+    /**
+     * Absent or malformed optional values cannot produce a schema or erase a known endpoint.
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testMissingOrInvalidDnsAndInitialDatabase(): void
     {
         foreach (
@@ -175,7 +227,13 @@ final class MariaDbInventoryTest extends TestCase
         }
     }
 
-    /** Missing and malformed measurements never acquire a guessed deployment size or version. */
+    /**
+     * Missing and malformed measurements never acquire a guessed deployment size or version.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testUnknownAndInvalidServiceMeasurements(): void
     {
         foreach ([1, 2] as $generation) {
@@ -197,7 +255,13 @@ final class MariaDbInventoryTest extends TestCase
         }
     }
 
-    /** One conflicting UUID cannot hide an unrelated observation in a complete collection. */
+    /**
+     * One conflicting UUID cannot hide an unrelated observation in a complete collection.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testConflictingOriginsAndRepeatedIds(): void
     {
         $fra = self::Scope(2, self::FRA, [self::Cluster(2, self::ID, 'Billing'), self::Cluster(2, self::OTHER, 'ERP')]);
@@ -212,7 +276,13 @@ final class MariaDbInventoryTest extends TestCase
         }
     }
 
-    /** Distinguish VDC-local LAN numbers and retain only unambiguous endpoints. */
+    /**
+     * Distinguish VDC-local LAN numbers and retain only unambiguous endpoints.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testOneConnectionPerService(): void
     {
         $network = ['datacenterId' => self::DC, 'lanId' => '7'];
@@ -256,7 +326,13 @@ final class MariaDbInventoryTest extends TestCase
         }
     }
 
-    /** A failed page must stop collection before the native service source can run. */
+    /**
+     * A failed page must stop collection before the native service source can run.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testIncompletePageNeverContributesRows(): void
     {
         $plan = ['dbaas/mariadb' => ['bases' => [self::FRA.'/v2'], 'resources' => ['/clusters' => ['offset' => true]]]];
@@ -277,7 +353,13 @@ final class MariaDbInventoryTest extends TestCase
         self::Services([$partial, self::Scope(1, self::FRA, [self::Cluster(1, self::OTHER, 'Usable')])], $errors);
     }
 
-    /** Only an unavailable first v1 page with matching regional v2 coverage is a warning. */
+    /**
+     * Only an unavailable first v1 page with matching regional v2 coverage is a warning.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testLegacyWarningRequiresMatchingCompleteRegion(): void
     {
         $v1 = self::Scope(1, self::FRA, []);
@@ -310,13 +392,20 @@ final class MariaDbInventoryTest extends TestCase
         }
     }
 
-    /** Read successive v2 pages to their terminal link envelope and support a documented empty collection. */
+    /**
+     * Read successive v2 pages to their terminal link envelope and support a documented empty collection.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRegionalPagination(): void
     {
         $plan = ['dbaas/mariadb' => ['bases' => [self::FRA.'/v2'], 'resources' => ['/clusters' => ['offset' => true]]]];
         $reader = new Inventory(static fn ($base, $path, $query) => match ($query['offset']) {
             0 => ['items' => [self::Cluster(2, self::ID, 'First')], '_links' => ['next' => '?offset=1&limit=1']],
             1 => ['items' => [self::Cluster(2, self::OTHER, 'Last')], '_links' => []],
+            default => self::fail('Unexpected page offset.'),
         }, 1);
         $scope = $reader->Collect($plan)['scopes'][0];
         self::assertTrue($scope['complete']);

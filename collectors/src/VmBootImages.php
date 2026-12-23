@@ -17,10 +17,12 @@ require_once __DIR__.'/VmInventory.php';
  * Boot image discovery for the VM operating system catalogs.
  *
  * Responsibilities:
- *  - Match each server's original boot volume to its image within the collected VDC inventory.
+ * - Match each server's original boot volume to its image within the collected VDC inventory.
  *
  * Notes:
- *  - A missing image mapping leaves OS classification unknown.
+ * - A missing image mapping leaves OS classification unknown.
+ *
+ * @since 0.3.0
  */
 final class VmBootImages
 {

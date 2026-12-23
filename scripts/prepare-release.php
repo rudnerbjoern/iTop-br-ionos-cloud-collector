@@ -35,7 +35,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
     }
     $root = dirname(__DIR__);
     $path = $root.'/VERSION';
-    $next = NextReleaseVersion(trim(file_get_contents($path)), $argv[1]);
+    $contents = file_get_contents($path) ?: throw new \RuntimeException('Missing input.');
+    $next = NextReleaseVersion(trim($contents), $argv[1]);
     if (file_put_contents($path, $next."\n", LOCK_EX) !== strlen($next) + 1) {
         throw new RuntimeException('Could not update VERSION.');
     }

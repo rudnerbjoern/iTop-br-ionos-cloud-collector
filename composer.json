@@ -15,19 +15,23 @@
         "lint": "parallel-lint -e php,inc,phtml --exclude .git --exclude .tmp --exclude vendor --exclude node_modules --exclude upstream --exclude third-party --exclude generated --exclude build --exclude dist --exclude .dev/collector-base --exclude .dev/runtime --exclude .dev/runtime-history --exclude .dev/architecture-handbook .",
         "cs:check": "phpcs --standard=phpcs.xml.dist",
         "cs:fix": "phpcbf --standard=phpcs.xml.dist",
-        "analyse": "phpstan analyse --memory-limit=512M",
+        "analyse": "phpstan analyse --memory-limit=1G",
         "test": [
-            "@php .dev/tests/run.php HandbookCodingStandards",
-            "@test:native"
+            "phpunit --testsuite HandbookCodingStandards --log-junit build/junit/handbook.xml",
+            "@test:native",
+            "@test:unit"
         ],
         "test:native": "phpunit --testsuite Native --log-junit build/junit/native.xml",
         "test:integration": [
             "Composer\\Config::disableProcessTimeout",
             "pwsh -NoProfile -File .dev/tests/Invoke-VdcSyncIntegration.ps1 -BasePath .dev/collector-base -Variant Both"
         ],
+        "sbom": "bash scripts/sbom.sh",
+        "test:sbom": "bash scripts/sbom.sh --test",
         "provision": "bash .dev/ci/provision.sh",
         "lint:json": "bash .dev/ci/verify.sh json",
-        "test:coverage": "phpunit --testsuite Native --coverage-text"
+        "test:coverage": "phpunit --testsuite Native,Unit --fail-on-warning --coverage-text --coverage-clover build/coverage/clover.xml",
+        "test:unit": "phpunit --testsuite Unit --log-junit build/junit/unit.xml"
     },
     "extra": {
         "collector-base": {

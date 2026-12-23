@@ -13,7 +13,13 @@ namespace BR\IonosCloud\Collector\Tests;
 
 use MetaModel;
 
-/** Verify identity, manually maintained schemas, distinct location/LAN scopes and retained partial inventory. */
+/**
+ * Verify identity, manually maintained schemas, distinct location/LAN scopes and retained partial inventory.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyMariaDbImport(
     string $sDir,
     string $sVdc,
@@ -38,7 +44,7 @@ function VerifyMariaDbImport(
     $engineOf = static fn (int $id) => One('SELECT DBServer WHERE system_id = :id', ['id' => $id]);
     $addressField = $bBridge ? 'ipaddress_id' : 'address';
     try {
-        $config = simplexml_load_string($settings);
+        $config = FixtureXml($settings);
         $config->ionos_products = 'compute,mariadb-v1,dbaas/mariadb';
         $config->ionos_api_bases = 'https://127.0.0.1:8443,https://mariadb.de-txl.localhost:8443,'
             .'https://mariadb.de-fra.localhost:8443,'
@@ -132,6 +138,9 @@ function VerifyMariaDbImport(
             }
             $identity[$uuid] = [$id, (int) $engine->GetKey(), (int) $lan->GetKey(), $service->Get($addressField)];
         }
+        if (!isset($identity[$berlin], $identity[$frankfurt])) {
+            throw new \RuntimeException('Missing regional cluster identity.');
+        }
         Verify($identity[$berlin][0] !== $identity[$frankfurt][0], 'Same-name clusters must have separate CIs.');
         Verify(
             DatabaseSoftwareId('MariaDB', '10.11', $vendor) === $originalSoftware
@@ -187,7 +196,11 @@ function VerifyMariaDbImport(
             'erp'
         );
         $berlinV1 = 'mariadb.de-txl.localhost:8443/clusters';
-        $allPages = json_decode(file_get_contents("$sDir/pages.json"), true, flags: JSON_THROW_ON_ERROR);
+        $allPages = json_decode(
+            file_get_contents("$sDir/pages.json") ?: throw new \RuntimeException('Missing JSON input.'),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        );
         $older = $allPages[$berlinV1]['items'];
         $older[0]['properties']['displayName'] = $name;
         $older[0]['properties']['mariadbVersion'] = '10.11';
@@ -291,7 +304,7 @@ function VerifyMariaDbImport(
             \DBObjectSearch::FromOQL('SELECT SynchroLog WHERE sync_source_id = :source'),
             [],
             ['source' => $schemaSource->GetKey()]
-        ))->GetColumnAsArray('id'));
+        ))->GetColumnAsArray('id') ?: throw new \RuntimeException('Missing schema log.'));
         $lastObservedSchemaLog = $lastSchemaLog();
 
         // Recover Berlin's list, but give its cluster a LAN in a VDC outside the observed inventory.

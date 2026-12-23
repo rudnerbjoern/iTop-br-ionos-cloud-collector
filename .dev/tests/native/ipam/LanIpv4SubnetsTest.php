@@ -22,14 +22,24 @@ require_once __DIR__.'/../../../../collectors/src/Inventory.php';
 require_once __DIR__.'/../../../../collectors/src/LanIpv4Subnets.php';
 require_once __DIR__.'/../../support/RestResponse.php';
 
-/** Verify operator-owned blocks, native subnet identity and isolation of missing placements. */
+/**
+ * Verify operator-owned blocks, native subnet identity and isolation of missing placements.
+ *
+ * @since 0.3.0
+ */
 final class LanIpv4SubnetsTest extends TestCase
 {
     private const VDC = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
     private const PCC = 'eeeeeeee-eeee-4eee-beee-eeeeeeeeeeee';
     private const LAN = '/datacenters/{datacenterId}/lans';
 
-    /** Exercise collection of the actual provider property, including missing and malformed observations. */
+    /**
+     * Exercise collection of the actual provider property, including missing and malformed observations.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testLanProjectionUsesOnlyTheReportedProperty(): void
     {
         $items = [
@@ -67,7 +77,11 @@ final class LanIpv4SubnetsTest extends TestCase
         ]], LanIpv4Subnets::Observations($inventory, [['provider_resource_id' => self::VDC]], $lanRows));
     }
 
-    /** Reconcile an identical subnet reported on two LANs exactly once using its dotted mask. */
+    /**
+     * Reconcile an identical subnet reported on two LANs exactly once using its dotted mask.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     public function testSharedSubnetDeduplicatesOnBlockNetworkAndMask(): void
     {
         $calls = [];
@@ -120,7 +134,11 @@ final class LanIpv4SubnetsTest extends TestCase
         ));
     }
 
-    /** Reject the entire colliding group, including two agreeing members, while processing independent prefixes. */
+    /**
+     * Reject the entire colliding group, including two agreeing members, while processing independent prefixes.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     public function testConflictingLanMembershipsNeverPublishPartialPlacements(): void
     {
         $other = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
@@ -170,7 +188,11 @@ final class LanIpv4SubnetsTest extends TestCase
         }
     }
 
-    /** Keep the complete CIDR suffix within the size of iTop's AttributeString, including for Unicode LAN names. */
+    /**
+     * Keep the complete CIDR suffix within the size of iTop's AttributeString, including for Unicode LAN names.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testLongLanNameKeepsTheSubnetPrefix(): void
     {
         $read = new CheckedTargetRead(static fn ($class, $oql, $fields): array => RestResponse::Rows(
@@ -184,7 +206,11 @@ final class LanIpv4SubnetsTest extends TestCase
         self::assertSame(str_repeat('é', 255 - strlen($suffix)).$suffix, $rows[0]['name']);
     }
 
-    /** A link added between runs is sufficient. Ambiguous block assignments and native parent conflicts warn. */
+    /**
+     * A link added between runs is sufficient. Ambiguous block assignments and native parent conflicts warn.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     public function testMissingAmbiguousAndConflictingBlocks(): void
     {
         $blocks = [
@@ -228,7 +254,11 @@ final class LanIpv4SubnetsTest extends TestCase
         }
     }
 
-    /** IONOS LAN prefixes span /16 through /28 inclusive. */
+    /**
+     * IONOS LAN prefixes span /16 through /28 inclusive.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     public function testProviderPrefixBoundaries(): void
     {
         $read = new CheckedTargetRead(static fn () => RestResponse::Rows('IPv4Block', []));
@@ -253,7 +283,11 @@ final class LanIpv4SubnetsTest extends TestCase
         self::assertStringContainsString('10.0.0.0/28', $warnings[1]);
     }
 
-    /** An incomplete lookup and bad provider prefix are errors; unrelated placements remain available. */
+    /**
+     * An incomplete lookup and bad provider prefix are errors; unrelated placements remain available.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     public function testTechnicalFailuresPreserveOtherLans(): void
     {
         $other = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';

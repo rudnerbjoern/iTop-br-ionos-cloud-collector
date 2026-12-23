@@ -18,8 +18,13 @@ case "${1:?expected job name}" in
     if [[ $has_packages == no ]]; then echo "No Composer package dependencies."; exit 0; fi
     [[ -s composer.lock ]] || fail "Missing composer.lock for dependency audit."
     [[ ${COMPOSER_DISABLE_NETWORK:-0} == 0 ]] || fail "Dependency audit requires advisory service access."
-    composer --no-plugins --no-scripts validate --no-check-publish --check-lock
-    COMPOSER_NO_DEV=0 composer --no-plugins --no-scripts --no-cache audit --locked --format=json | php -r '
+    # The Windows Composer installer exposes composer.bat to Git Bash.
+    composer_cli=composer
+    if ! command -v composer >/dev/null && command -v composer.bat >/dev/null; then
+      composer_cli=composer.bat
+    fi
+    "$composer_cli" --no-plugins --no-scripts validate --no-check-publish --check-lock
+    COMPOSER_NO_DEV=0 "$composer_cli" --no-plugins --no-scripts --no-cache audit --locked --format=json | php -r '
       $json = stream_get_contents(STDIN);
       echo $json;
       $report = json_decode($json, true);
@@ -112,10 +117,13 @@ case "${1:?expected job name}" in
       composer cs:check
       composer analyse
       composer test
+      for suite in handbook native unit; do
+        test -s "build/junit/$suite.xml"
+      done
       php -r '$doc = new DOMDocument(); if (!$doc->load("phpunit.xml.dist", LIBXML_NONET) || !$doc->schemaValidate("vendor/phpunit/phpunit/phpunit.xsd")) { exit(1); }'
     else
       # Use the same Node LTS and project-selected npm as the handbook job.
-      apt-get install -y --no-install-recommends curl=8.18.0-1ubuntu2.8 xz-utils=5.8.3-1ubuntu0.1 libatomic1 >/dev/null
+      apt-get install -y --no-install-recommends curl=8.18.0-1ubuntu2.9 xz-utils=5.8.3-1ubuntu0.1 libatomic1 >/dev/null
       case "$(dpkg --print-architecture)" in
         amd64) arch=x64; checksum=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6;;
         arm64) arch=arm64; checksum=9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af;;

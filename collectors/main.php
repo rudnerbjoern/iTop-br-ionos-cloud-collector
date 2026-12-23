@@ -46,10 +46,12 @@ function InventoryConfig(): array
  * Inventory report collector for the Combodo orchestration lifecycle.
  *
  * Responsibilities:
- *  - Run the configured IONOS inventory and expose its version and name to the Base logger.
+ * - Run the configured IONOS inventory and expose its version and name to the Base logger.
  *
  * Notes:
- *  - This phase produces the inventory report without configuring an iTop source.
+ * - This phase produces the inventory report without configuring an iTop source.
+ *
+ * @since 0.1.0
  */
 final class IonosCloudInventoryCollector extends Collector
 {
@@ -90,6 +92,8 @@ final class IonosCloudInventoryCollector extends Collector
      * @param int $iMaxChunkSize Base CSV chunk size, unused in report mode. API pagination uses ionos_page_size.
      * @return bool True when all requested collection scopes are complete.
      * @throws InventoryError If configuration is invalid or the local report cannot be saved.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the resource plan or a VPN network cannot be read.
      */
     public function Collect($iMaxChunkSize = 0)
     {

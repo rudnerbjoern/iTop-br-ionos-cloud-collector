@@ -13,3 +13,14 @@ class LookupTable
      */
     public function Lookup(&$aLineData, $aLookupFields, $sDestField, $iLineIndex, $bSkipIfEmpty = false) {}
 }
+
+// Base returns the caller's default when no mapping matches, including the implicit null.
+class MappingTable
+{
+    /**
+     * @param string $sRawValue
+     * @param string|null $defaultValue
+     * @return ($defaultValue is null ? string|null : string)
+     */
+    public function MapValue($sRawValue, $defaultValue = null) {}
+}

@@ -21,7 +21,11 @@ require_once __DIR__.'/../../../../collectors/src/IonosApi.php';
 require_once __DIR__.'/../../../../collectors/src/Inventory.php';
 require_once __DIR__.'/../../../../collectors/src/AlbRoutingInventory.php';
 
-/** Test listener coverage, immutable action and member identity, and scoped IPAM placement. */
+/**
+ * Test listener coverage, immutable action and member identity, and scoped IPAM placement.
+ *
+ * @since 0.3.0
+ */
 final class AlbRoutingInventoryTest extends TestCase
 {
     private const VDC = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
@@ -31,14 +35,26 @@ final class AlbRoutingInventoryTest extends TestCase
     private const IP = '203.0.113.11';
     private const TARGET = ['ip' => 'fd00:0:0:0::1', 'port' => 80, 'weight' => 0];
 
-    /** Return the ALB columns shared with the listener and backend address sources. */
+    /**
+     * Return the ALB columns shared with the listener and backend address sources.
+     *
+     * @return array<array-key,mixed>
+     */
     private static function Balancer(): array
     {
         return ['cloud_resource_id' => self::VDC, 'provider_resource_id' => self::ALB,
             'listener_ips' => [self::IP], 'backend_lan' => '3'];
     }
 
-    /** Exercise the API projection and scoped coverage guard using one synthetic Compute response per path. */
+    /**
+     * Exercise the API projection and scoped coverage guard using one synthetic Compute response per path.
+     *
+     * @param array<string,mixed> $aProperties
+     * @param array<array-key,mixed> $aResponse
+     * @return list<array<mixed>>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Rules(array $aProperties, array $aResponse = []): array
     {
         $get = static fn (string $base, string $path): array => match (true) {
@@ -49,6 +65,7 @@ final class AlbRoutingInventoryTest extends TestCase
                     'name' => 'Listener', 'listenerIp' => self::IP, 'listenerPort' => 443, 'protocol' => 'HTTPS',
                 ]]]
             ],
+            default => self::fail('Unexpected fixture request.'),
         };
         $report = (new Inventory($get))->Collect(['compute' => ['bases' => ['https://example.invalid'], 'resources' => [
             '/datacenters' => ['offset' => false],
@@ -58,13 +75,24 @@ final class AlbRoutingInventoryTest extends TestCase
         return AlbRoutingInventory::Rules($report, [self::Balancer()]);
     }
 
-    /** Test one independent target group and its reported members. */
+    /**
+     * Test one independent target group and its reported members.
+     *
+     * @param array<array-key,mixed> $aTargets
+     * @return array<array-key,mixed>
+     */
     private static function Group(array $aTargets): array
     {
         return ['provider_resource_id' => self::GROUP, 'targets' => $aTargets];
     }
 
-    /** A named action retains its identity when reordered and only whitelisted operands enter the CMDB. */
+    /**
+     * A named action retains its identity when reordered and only whitelisted operands enter the CMDB.
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testActionOrderAndProjection(): void
     {
         $forward = [
@@ -114,7 +142,13 @@ final class AlbRoutingInventoryTest extends TestCase
         self::assertSame(3, $reordered[2]['position']);
     }
 
-    /** Only an explicit empty collection establishes absence. */
+    /**
+     * Only an explicit empty collection establishes absence.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testEmptyListsAndMissingPage(): void
     {
         self::assertSame([], AlbRoutingInventory::HttpRules(self::Rules(['httpRules' => []]), []));
@@ -123,7 +157,11 @@ final class AlbRoutingInventoryTest extends TestCase
         self::Rules([], ['totalCount' => 2]);
     }
 
-    /** Fail closed on ambiguous names, malformed lists or unknown action references. */
+    /**
+     * Fail closed on ambiguous names, malformed lists or unknown action references.
+     *
+     * @return iterable<array<mixed>>
+     */
     public static function InvalidRules(): iterable
     {
         $rule = ['name' => 'Default', 'type' => 'STATIC'];
@@ -143,7 +181,14 @@ final class AlbRoutingInventoryTest extends TestCase
         ];
     }
 
-    /** An invalid embedded rule never yields a partial native expiry dataset. */
+    /**
+     * An invalid embedded rule never yields a partial native expiry dataset.
+     *
+     * @param array<string,mixed> $aProperties
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     #[DataProvider('invalidRules')]
     public function testInvalidHttpRules(array $aProperties): void
     {
@@ -153,7 +198,12 @@ final class AlbRoutingInventoryTest extends TestCase
         AlbRoutingInventory::HttpRules($rules, []);
     }
 
-    /** Different ports identify independent members; IP spelling, weight and maintenance do not. */
+    /**
+     * Different ports identify independent members; IP spelling, weight and maintenance do not.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testMemberIdentityAndMaintenance(): void
     {
         $targets = [self::TARGET, array_replace(self::TARGET, ['port' => 443, 'maintenanceEnabled' => false])];
@@ -169,7 +219,13 @@ final class AlbRoutingInventoryTest extends TestCase
         self::assertSame('enabled', $updated[0]['maintenance_enabled']);
     }
 
-    /** A shared address may be created only once in a verified VDC, irrespective of the number of ports. */
+    /**
+     * A shared address may be created only once in a verified VDC, irrespective of the number of ports.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testPrivateAddressScope(): void
     {
         $group = self::Group([self::TARGET, array_replace(self::TARGET, ['port' => 443])]);
@@ -193,7 +249,13 @@ final class AlbRoutingInventoryTest extends TestCase
         self::assertSame([], AlbRoutingInventory::MemberHosts($ambiguous));
     }
 
-    /** Separate ALBs sharing a backend LAN provide one context, while an unused private group provides none. */
+    /**
+     * Separate ALBs sharing a backend LAN provide one context, while an unused private group provides none.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testSharedBackendAndUnusedPrivateGroup(): void
     {
         $group = self::Group([self::TARGET]);
@@ -214,7 +276,11 @@ final class AlbRoutingInventoryTest extends TestCase
         self::assertSame([], AlbRoutingInventory::MemberHosts($unused));
     }
 
-    /** Incomplete target data cannot authorize expiry of any member. */
+    /**
+     * Incomplete target data cannot authorize expiry of any member.
+     *
+     * @return iterable<array<mixed>>
+     */
     public static function InvalidTargets(): iterable
     {
         yield 'missing targets' => [['provider_resource_id' => self::GROUP]];
@@ -228,7 +294,12 @@ final class AlbRoutingInventoryTest extends TestCase
         yield 'subnet' => [self::Group([array_replace(self::TARGET, ['ip' => '10.1.1.1/24'])])];
     }
 
-    /** Malformed target lists must stop the dependent source without touching independent imports. */
+    /**
+     * Malformed target lists must stop the dependent source without touching independent imports.
+     *
+     * @param array<string,mixed> $aGroup
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('invalidTargets')]
     public function testInvalidMemberLists(array $aGroup): void
     {

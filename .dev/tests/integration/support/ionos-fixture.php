@@ -13,7 +13,12 @@ namespace BR\IonosCloud\Collector\Tests;
 
 const SECOND_VDC = '22222222-0000-4000-8000-123456789abc';
 
-/** Serve pages over authenticated local TLS for the actual IONOS HTTP client. */
+/**
+ * Serve pages over authenticated local TLS for the actual IONOS HTTP client.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function ServeIonos(string $sDirectory): void
 {
     $context = stream_context_create(
@@ -26,8 +31,10 @@ function ServeIonos(string $sDirectory): void
         STREAM_SERVER_BIND | STREAM_SERVER_LISTEN,
         $context
     );
-    Verify(is_resource($server), 'Could not bind the IONOS fixture.');
-    while (true) {
+    if (!is_resource($server)) {
+        throw new \RuntimeException('Could not bind the IONOS fixture.');
+    }
+    while (is_resource($server)) {
         $client = @stream_socket_accept($server, 60);
         if (!$client) {
             continue;
@@ -78,8 +85,14 @@ function ServeIonos(string $sDirectory): void
         }
         parse_str(parse_url($url, PHP_URL_QUERY) ?: '', $query);
         // Keep provider JSON objects distinct from arrays through the fixture transport.
-        $pages = (array) json_decode(file_get_contents("$sDirectory/pages.json"), flags: JSON_THROW_ON_ERROR);
+        $pages = (array) json_decode(
+            file_get_contents("$sDirectory/pages.json") ?: throw new \RuntimeException('Missing JSON input.'),
+            flags: JSON_THROW_ON_ERROR
+        );
         $path = parse_url($url, PHP_URL_PATH);
+        if (!is_string($path)) {
+            throw new \RuntimeException('Invalid fixture request path.');
+        }
         $response = (array) ($pages[$host.$path] ?? $pages[$path] ?? ['status' => 404, 'items' => []]);
         $embedded = $pages["$path/networkloadbalancers"] ?? null;
         if ($embedded !== null && ($query['depth'] ?? null) === '2') {
@@ -138,7 +151,13 @@ function ServeIonos(string $sDirectory): void
     }
 }
 
-/** Replace one endpoint between synchronous collection runs, retaining the other VDC's LAN response. */
+/**
+ * Replace one endpoint between synchronous collection runs, retaining the other VDC's LAN response.
+ *
+ * @param array<array-key,mixed> $aItems
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function SetEndpoint(
     string $sDirectory,
     string $sPath,
@@ -148,7 +167,11 @@ function SetEndpoint(
     ?int $totalCount = null
 ): void {
     $file = "$sDirectory/pages.json";
-    $pages = is_file($file) ? (array) json_decode(file_get_contents($file), flags: JSON_THROW_ON_ERROR) : [];
+    $pages = [];
+    if (is_file($file)) {
+        $json = file_get_contents($file) ?: throw new \RuntimeException('Missing JSON input.');
+        $pages = (array) json_decode($json, flags: JSON_THROW_ON_ERROR);
+    }
     $pages[$sPath] = [
         'status' => $iStatus,
         'items' => $aItems,
@@ -157,7 +180,7 @@ function SetEndpoint(
     ];
     if ($sPath === '/datacenters') {
         foreach ($aItems as $item) {
-            $id = is_object($item) ? $item->id : $item['id'];
+            $id = ((array) $item)['id'];
             $pages["/datacenters/$id/securitygroups"] ??= ['status' => 200, 'items' => []];
             $pages["/datacenters/$id/loadbalancers"] ??= ['status' => 200, 'items' => []];
             $pages["/datacenters/$id/applicationloadbalancers"] ??= ['status' => 200, 'items' => []];
@@ -195,7 +218,12 @@ function SetEndpoint(
     file_put_contents($file, json_encode($pages, JSON_THROW_ON_ERROR));
 }
 
-/** Supply VDCs in two locations so LAN IDs can repeat across Clouds. */
+/**
+ * Supply VDCs in two locations so LAN IDs can repeat across Clouds.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function SetPage(
     string $sDirectory,
     string $sUuid,
@@ -218,7 +246,12 @@ function SetPage(
     SetEndpoint($sDirectory, '/datacenters', [$item, $other], $iStatus);
 }
 
-/** Set a LAN response with a scoped ID, optional provider name and native visibility flag. */
+/**
+ * Set a LAN response with a scoped ID, optional provider name and native visibility flag.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function SetLan(string $sDirectory, string $sUuid, ?string $name, bool $bPublic, int $iStatus = 200): void
 {
     $properties = ['public' => $bPublic];
@@ -233,7 +266,11 @@ function SetLan(string $sDirectory, string $sUuid, ?string $name, bool $bPublic,
     );
 }
 
-/** Install the synthetic Compute and regional service endpoints used by this profile. */
+/**
+ * Install the synthetic Compute and regional service endpoints used by this profile.
+ *
+ * @throws \JsonException If JSON processing fails.
+ */
 function InstallFixtureReadPlan(string $sDirectory, string $sInputs): void
 {
     $listOptions = ['offset' => true, 'depth' => 1];
@@ -280,7 +317,7 @@ function InstallFixtureReadPlan(string $sDirectory, string $sInputs): void
     if (
         is_file("$sInputs/nfs-only") || is_file(
             "$sInputs/source-lifecycle-only"
-        ) || is_file("$sInputs/tests/cloud/integration.php")
+        ) || is_file("$sInputs/combined-acceptance")
     ) {
         $fixturePlan['nfs'] = ['bases' => ['https://nfs.de-fra.localhost:8443'], 'resources' => [
             '/clusters' => ['offset' => true, 'syntheticNext' => true],

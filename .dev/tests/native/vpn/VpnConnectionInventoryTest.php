@@ -24,6 +24,11 @@ require_once __DIR__.'/../../../../collectors/src/IonosApi.php';
 require_once __DIR__.'/../../../../collectors/src/Inventory.php';
 require_once __DIR__.'/../../../../collectors/src/VpnInventory.php';
 
+/**
+ * Verify WireGuard peer and IPsec tunnel projection and per-gateway coverage.
+ *
+ * @since 0.3.0
+ */
 final class VpnConnectionInventoryTest extends TestCase
 {
     private const VDC = 'c379f8e1-f471-46a1-99ef-ae581f0b52ed';
@@ -32,14 +37,22 @@ final class VpnConnectionInventoryTest extends TestCase
     private const SECOND = '6193dc41-b0f6-4b79-8f68-17932cffcb88';
     private const CHILD = 'ac128642-0002-4939-a030-744827cfe743';
 
-    /** Return a gateway attached to the LAN used for both protocol fixtures. */
+    /**
+     * Return a gateway attached to the LAN used for both protocol fixtures.
+     *
+     * @return array<string,mixed>
+     */
     private static function Parent(string $sId): array
     {
         return ['id' => $sId, 'properties' => ['name' => 'VPN fixture', 'gatewayIP' => '203.0.113.12',
             'connections' => [['datacenterId' => self::VDC, 'lanId' => '2']]]];
     }
 
-    /** Read gateway and child connection endpoints from the same regional inventory. */
+    /**
+     * Read gateway and child connection endpoints from the same regional inventory.
+     *
+     * @return array<string,array{bases:list<string>,resources:array<string,array<mixed>>}>
+     */
     private static function Plan(): array
     {
         $paths = array_merge(array_keys(VpnInventory::PROTOCOLS), array_values(VpnConnectionInventory::TEMPLATES));
@@ -51,7 +64,12 @@ final class VpnConnectionInventoryTest extends TestCase
         ];
     }
 
-    /** Validate each gateway before deriving its connection rows and coverage. */
+    /**
+     * Validate each gateway before deriving its connection rows and coverage.
+     *
+     * @param array<string,mixed> $aReport
+     * @return array<array-key,mixed>
+     */
     private static function ConnectionScopes(array $aReport, callable $error): array
     {
         $gateways = VpnInventory::Snapshot(
@@ -64,6 +82,12 @@ final class VpnConnectionInventoryTest extends TestCase
         return VpnConnectionInventory::Snapshot($aReport, $gateways, ['ipsec', 'wireguard'], $error);
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testBothProtocolsProjectOnlyInventoryAndNormalizeOverlappingNetworks(): void
     {
         $read = static function (string $base, string $path): array {
@@ -78,6 +102,7 @@ final class VpnConnectionInventoryTest extends TestCase
                     'name' => 'Branch tunnel', 'description' => 'Branch routing', 'remoteHost' => '203.0.113.88',
                     'cloudNetworkCIDRs' => ['2001:db8:20::2/65'], 'peerNetworkCIDRs' => ['192.0.2.129/25'],
                     'auth' => ['psk' => ['key' => 'discarded']], 'ike' => ['encryptionAlgorithm' => 'discarded']]]],
+                default => self::fail('Unexpected fixture request.'),
             };
             return ['items' => $items, 'totalCount' => count($items)];
         };
@@ -100,6 +125,11 @@ final class VpnConnectionInventoryTest extends TestCase
         self::assertArrayNotHasKey('local_cidrs', $rows[self::WG]);
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testFailedLaterPageWithholdsOnlyThatGatewayWhileConfirmedEmptyGroupIsReturned(): void
     {
         $read = static function (string $base, string $path, array $query): array {
@@ -129,6 +159,11 @@ final class VpnConnectionInventoryTest extends TestCase
         self::assertSame([], $groups[0]['rows']);
     }
 
+    /**
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testAbsentWireGuardEndpointAndDefaultRoutesAreRepresentable(): void
     {
         $row = VpnConnectionInventory::Project(
@@ -142,6 +177,9 @@ final class VpnConnectionInventoryTest extends TestCase
         self::assertSame([], $row['ipFacts']);
     }
 
+    /**
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     */
     public function testMalformedAndMissingListsCannotAuthorizeAnEmptyLoad(): void
     {
         $gateways = [];
@@ -166,6 +204,9 @@ final class VpnConnectionInventoryTest extends TestCase
         self::assertStringContainsString(self::SECOND, $errors[1]);
     }
 
+    /**
+     * @return iterable<array<mixed>>
+     */
     public static function Malformed(): iterable
     {
         yield 'missing peer prefixes' => ['wireguard', []];
@@ -190,6 +231,11 @@ final class VpnConnectionInventoryTest extends TestCase
         ];
     }
 
+    /**
+     * @param array<string,mixed> $aFields
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('malformed')]
     public function testMalformedProjectionStopsItsList(string $sProtocol, array $aFields): void
     {
@@ -197,7 +243,14 @@ final class VpnConnectionInventoryTest extends TestCase
         VpnConnectionInventory::Project(self::CHILD, ['name' => 'Fixture'] + $aFields, $sProtocol);
     }
 
-    /** Read a gateway's children only when that protocol's connection source is enabled. */
+    /**
+     * Read a gateway's children only when that protocol's connection source is enabled.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testVpnConnectionReadPlanFollowsEnabledProtocols(): void
     {
         $products = Run::SelectedProducts(['ionos_products' => 'compute,vpn']);

@@ -29,11 +29,13 @@ require_once __DIR__.'/VpnConnectionInventory.php';
  * Inventory entry point shared by the standalone CLI and Combodo Base.
  *
  * Responsibilities:
- *  - Select the products and endpoints required for the run.
- *  - Collect the shared inventory and persist its coverage report.
+ * - Select the products and endpoints required for the run.
+ * - Collect the shared inventory and persist its coverage report.
  *
  * Notes:
- *  - The synchronization path can restrict reads to the endpoints needed by enabled collectors.
+ * - The synchronization path can restrict reads to the endpoints needed by enabled collectors.
+ *
+ * @since 0.1.0
  */
 final class Run
 {
@@ -46,6 +48,7 @@ final class Run
      * @throws InventoryError On invalid configuration or persistence failure.
      * @throws \JsonException If the resource catalog cannot be decoded or the report cannot be encoded.
      * @throws \Random\RandomException If the random report directory suffix cannot be generated.
+     * @throws \RuntimeException If the resource plan or a VPN network cannot be read.
      */
     public static function Execute(string $sRoot, #[\SensitiveParameter] array $aConfig): bool
     {
@@ -57,10 +60,12 @@ final class Run
      * Return the resource plans whose products and API bases match the operator configuration.
      *
      * @param array<string,mixed> $aConfig Collector settings selecting products and API bases, with "all" as the
-     *     default for either.
-     * @return array<string,array<array-key, mixed>> Resource plans keyed by product with only the selected bases.
+     * default for either.
+     * @return array<string,array{bases:list<string>,resources:array<string,array<mixed>>}>
+     *     Product plans restricted to the selected bases.
      * @throws InventoryError If a requested product or API base is unknown.
      * @throws \JsonException If the packaged resource catalog contains invalid JSON.
+     * @throws \RuntimeException If the packaged resource plan cannot be read.
      */
     public static function SelectedProducts(array $aConfig): array
     {
@@ -104,10 +109,10 @@ final class Run
      *
      * @param array<string,mixed> $aConfig Inventory configuration shared by both entry points.
      * @param bool $bSyncOnly Restrict API reads to enabled synchronization inputs when true, or use the full selection
-     *     when false.
+     * when false.
      * @param bool $bIncludeOs Read boot-image evidence when OS synchronization is enabled.
      * @param array<array-key, mixed>|null $selectedProducts Plans previously selected from the packaged resource
-     *     catalog.
+     * catalog.
      * @param bool $bIncludeReservations Read contract IPv4 reservations for TeemIP synchronization.
      * @param bool $bIncludeVolumes Read attached and detached volumes for their own CI source.
      * @param bool $bIncludeAttachments Read the volume memberships of every observed server.
@@ -131,9 +136,10 @@ final class Run
      * @param bool $bIncludeCertificates Read the three related Certificate Manager lists.
      * @param bool $bIncludeGpus Read attached GPU cards for each observed server.
      * @return array{startedAt:string,finishedAt:string,complete:bool,scopes:list<array<array-key, mixed>>} Snapshot
-     *     including selection and completeness evidence.
+     * including selection and completeness evidence.
      * @throws InventoryError If product selection, timeout, credentials or collection configuration are invalid.
      * @throws \JsonException If the packaged resource catalog cannot be decoded.
+     * @throws \RuntimeException If the resource plan or a VPN network cannot be read.
      */
     public static function Read(
         #[\SensitiveParameter] array $aConfig,
@@ -270,7 +276,8 @@ final class Run
     /**
      * Select the provider endpoints used by an enabled synchronization phase.
      *
-     * @param array<string,array<array-key, mixed>> $aProducts Selected product resource plans keyed by product name.
+     * @param array<string,array{bases:list<string>,resources:array<string,array<mixed>>}> $aProducts
+     *     Selected plans keyed by product name.
      * @param bool $bIncludeOs Read boot-image evidence when OS synchronization is enabled.
      * @param bool $bIncludeReservations Read contract IPv4 reservations for TeemIP synchronization.
      * @param bool $bIncludeVolumes Read attached and detached volumes for their own CI source.
@@ -294,8 +301,8 @@ final class Run
      * @param bool $bIncludeBackupUnits Read contract-wide units for volume provisioning assignments.
      * @param bool $bIncludeCertificates Read the three related Certificate Manager lists.
      * @param bool $bIncludeGpus Read attached GPU cards for each observed server.
-     * @return array<string,array<array-key, mixed>> Product plans narrowed to the requested sources and their
-     *     prerequisites.
+     * @return array<string,array{bases:list<string>,resources:array<string,array<mixed>>}>
+     *     Requested sources and prerequisites.
      * @throws InventoryError If the compute selection lacks a required route or has other than one API base.
      */
     public static function SyncProducts(
@@ -378,7 +385,8 @@ final class Run
         if ($bIncludeAttachments) {
             $paths[] = VolumeInventory::ATTACHMENTS;
         }
-        if (count($compute['bases'] ?? []) !== 1 || array_diff($paths, array_keys($compute['resources'] ?? []))) {
+        $resources = $compute['resources'] ?? [];
+        if (count($compute['bases'] ?? []) !== 1 || array_diff($paths, array_keys($resources))) {
             throw new InventoryError('vdc_endpoint_outside_selection');
         }
         $compute['resources'] = array_intersect_key($compute['resources'], array_flip($paths));

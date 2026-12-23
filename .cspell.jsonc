@@ -12,6 +12,7 @@
     ],
     "import": ["@cspell/dict-de-de/cspell-ext.json"],
     "words": [
+        "EXTKEY",
         "addext",
         "adoc",
         "applicationloadbalancer",
@@ -40,6 +41,7 @@
         "CURLOPT",
         "CURLPROTO",
         "CURLSSLOPT",
+        "cyclonedx",
         "datamodel",
         "Datamodel",
         "dbschema",
@@ -139,6 +141,7 @@
         "SSHFP",
         "subnetless",
         "SVCB",
+        "syft",
         "targetgroup",
         "targetgroups",
         "teemip",

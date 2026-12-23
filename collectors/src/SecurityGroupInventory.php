@@ -21,12 +21,14 @@ require_once __DIR__.'/NicInventory.php';
  * Project security configuration from the shared compute snapshot.
  *
  * Responsibilities:
- *  - Preserve the owner reported for each firewall rule and group assignment.
- *  - Verify complete coverage separately for each native synchronization source.
+ * - Preserve the owner reported for each firewall rule and group assignment.
+ * - Verify complete coverage separately for each native synchronization source.
  *
  * Notes:
- *  - VM assignments do not imply NIC assignment rows.
- *  - Rule address filters can describe external networks and keep their CIDR prefix.
+ * - VM assignments do not imply NIC assignment rows.
+ * - Rule address filters can describe external networks and keep their CIDR prefix.
+ *
+ * @since 0.3.0
  */
 final class SecurityGroupInventory
 {

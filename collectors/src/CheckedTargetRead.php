@@ -19,10 +19,12 @@ use Throwable;
  * Validation of native iTop query results.
  *
  * Responsibilities:
- *  - Validate native query results and extract positive iTop object IDs.
+ * - Validate native query results and extract positive iTop object IDs.
  *
  * Notes:
- *  - A lookup requiring one ID must return exactly one verified object.
+ * - A lookup requiring one ID must return exactly one verified object.
+ *
+ * @since 0.3.0
  */
 final class CheckedTargetRead
 {

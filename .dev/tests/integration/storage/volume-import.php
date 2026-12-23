@@ -15,7 +15,12 @@ use MetaModel;
 
 const VOLUME_LINK = 'lnkCloudBlockVolumeToVirtualMachine';
 
-/** Assert both native relations show precisely the same assignment; return its iTop link ID. */
+/**
+ * Assert both native relations show precisely the same assignment; return its iTop link ID.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyVolumeAssignment(int $iDisk, int $iOwner, int $iOther): int
 {
     Verify(
@@ -30,13 +35,18 @@ function VerifyVolumeAssignment(int $iDisk, int $iOwner, int $iOther): int
     )->GetKey();
 }
 
-/** Run the Base with or without OS detection and verify the actual provider requests for both features. */
+/**
+ * Run the Base with or without OS detection and verify the actual provider requests for both features.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyVolumeReadPlan(string $sDir, string $sPath, bool $bOs): void
 {
     $log = "$sDir/volume-requests";
     file_put_contents($log, '');
     RunCollector($sDir, true);
-    $lines = file($log, FILE_IGNORE_NEW_LINES);
+    $lines = file($log, FILE_IGNORE_NEW_LINES) ?: throw new \RuntimeException('Missing fixture log.');
     $pages = array_values(array_filter($lines, static fn (string $line): bool => str_starts_with($line, "$sPath ")));
     Verify(
         $pages === ["$sPath 0", "$sPath 1"],
@@ -45,7 +55,15 @@ function VerifyVolumeReadPlan(string $sDir, string $sPath, bool $bOs): void
     Verify(in_array('/images 0', $lines, true) === $bOs, 'Image catalog requests differ from the OS source selection.');
 }
 
-/** Exercise contract-wide backup units and their optional assignment on existing block volumes. */
+/**
+ * Exercise contract-wide backup units and their optional assignment on existing block volumes.
+ *
+ * @param array<array-key,mixed> $aDetached
+ * @param array<array-key,mixed> $aDisk
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyBackupUnitImport(
     string $sDir,
     string $sVolumes,
@@ -70,7 +88,7 @@ function VerifyBackupUnitImport(
     file_put_contents($log, '');
     RunCollector($sDir, true);
     $observed = array_filter(
-        file($log, FILE_IGNORE_NEW_LINES),
+        file($log, FILE_IGNORE_NEW_LINES) ?: throw new \RuntimeException('Missing log.'),
         static fn (string $line): bool => str_starts_with($line, '/backupunits ')
     );
     Verify(
@@ -158,7 +176,13 @@ function VerifyBackupUnitImport(
     echo "Backup unit and volume assignment acceptance passed.\n";
 }
 
-/** Exercise stable replicas, moves, incomplete pages, conflicting claims and the CI lifecycle. */
+/**
+ * Exercise stable replicas, moves, incomplete pages, conflicting claims and the CI lifecycle.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyVolumeImport(string $sDir, string $sVdc, int $iCloud): void
 {
     $settings = "$sDir/conf/params.local.xml";
@@ -176,18 +200,15 @@ function VerifyVolumeImport(string $sDir, string $sVdc, int $iCloud): void
     $attachmentsB = "$servers/$serverB/volumes";
     $interval = 86400;
     try {
-        $config = simplexml_load_string($savedConfig);
+        $config = FixtureXml($savedConfig);
         $config->ionos_page_size = '1';
         $config->json_placeholders->full_load_interval = (string) $interval;
         $sequence = $config->addChild('collectors_launch_sequence');
         $sequence->addAttribute('type', 'array');
         $osEntries = [];
         $backupEntry = null;
-        foreach (
-            simplexml_load_file(
-                "$sDir/collectors/params.distrib.xml"
-            )->collectors_launch_sequence->collector as $definition
-        ) {
+        $distributed = FixtureXml(file_get_contents("$sDir/collectors/params.distrib.xml"));
+        foreach ($distributed->collectors_launch_sequence->collector as $definition) {
             $name = (string) $definition->name;
             $entry = $sequence->addChild('collector');
             $entry->addChild('name', $name);
@@ -240,7 +261,7 @@ function VerifyVolumeImport(string $sDir, string $sVdc, int $iCloud): void
                 ['class' => $class, 'id' => $id]
             );
             $source = MetaModel::GetObject('SynchroDataSource', $replica->Get('sync_source_id'));
-            $raw = $replica->LoadExtendedDataFromTable($source->GetDataTable());
+            $raw = ReplicaData($replica, $source->GetDataTable());
             Verify((int) $source->Get('full_load_periodicity') === $interval, "Incorrect expiry period for $class.");
             if ($class === VOLUME_LINK) {
                 Verify(

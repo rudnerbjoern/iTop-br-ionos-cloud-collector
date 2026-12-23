@@ -16,10 +16,18 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../../../collectors/src/Ipv4Reservations.php';
 
-/** Exercise the precedence of independent public IPv4 usage observations. */
+/**
+ * Exercise the precedence of independent public IPv4 usage observations.
+ *
+ * @since 0.3.0
+ */
 final class ReservedIpv4UsageTest extends TestCase
 {
-    /** A resource can confirm occupation even when the reservation's consumer field is unavailable. */
+    /**
+     * A resource can confirm occupation even when the reservation's consumer field is unavailable.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testPublicConsumersAndPrivateAddressSpaces(): void
     {
         $reserved = array_fill_keys(['192.0.2.1', '192.0.2.2', '192.0.2.3', '192.0.2.4', '192.0.2.5'], false);
@@ -39,7 +47,11 @@ final class ReservedIpv4UsageTest extends TestCase
         self::assertSame([true, true, true, true, false, null, true], array_values($result['pool']['members']));
     }
 
-    /** An incomplete balancer page or missing IP cannot prove that a reservation is unused. */
+    /**
+     * An incomplete balancer page or missing IP cannot prove that a reservation is unused.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testClassicBalancerEndpointEvidence(): void
     {
         $blocks = ['pool' => ['members' => ['192.0.2.1' => false, '192.0.2.2' => false]]];
@@ -57,7 +69,11 @@ final class ReservedIpv4UsageTest extends TestCase
         }
     }
 
-    /** Incomplete supporting inventories preserve uncertainty while retaining positive evidence. */
+    /**
+     * Incomplete supporting inventories preserve uncertainty while retaining positive evidence.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testPartialUsageEvidence(): void
     {
         $blocks = ['pool' => ['members' => ['192.0.2.1' => false, '192.0.2.2' => true]]];

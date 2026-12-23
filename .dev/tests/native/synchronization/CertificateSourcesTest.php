@@ -20,10 +20,18 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__.'/../../support/CollectorFiles.php';
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 
-/** Keep issuer, automation and certificate identities separate across owners and cloud providers. */
+/**
+ * Keep issuer, automation and certificate identities separate across owners and cloud providers.
+ *
+ * @since 0.3.0
+ */
 final class CertificateSourcesTest extends TestCase
 {
-    /** The three native sources import providers, configurations and their certificates in dependency order. */
+    /**
+     * The three native sources import providers, configurations and their certificates in dependency order.
+     *
+     * @return array<array-key,mixed>
+     */
     public static function Sources(): array
     {
         return [
@@ -33,7 +41,13 @@ final class CertificateSourcesTest extends TestCase
         ];
     }
 
-    /** Check reconciliation columns, FK resolution and lifecycle ownership in the packaged definitions. */
+    /**
+     * Check reconciliation columns, FK resolution and lifecycle ownership in the packaged definitions.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('sources')]
     public function testNativeSource(string $sSource, string $sClass, ?string $reference): void
     {
@@ -52,7 +66,14 @@ final class CertificateSourcesTest extends TestCase
         self::assertSame('status:obsolete', $definition['delete_policy_update']);
     }
 
-    /** Selecting certificate synchronization adds precisely its three mandatory collections to the shared run. */
+    /**
+     * Selecting certificate synchronization adds precisely its three mandatory collections to the shared run.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testReadPlan(): void
     {
         $products = Run::SelectedProducts(['ionos_products' => 'compute,cert']);

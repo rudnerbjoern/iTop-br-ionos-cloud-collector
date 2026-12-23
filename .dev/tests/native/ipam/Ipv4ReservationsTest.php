@@ -19,7 +19,11 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 
-/** Validate reservation membership and consumer evidence in actual compute inventory snapshots. */
+/**
+ * Validate reservation membership and consumer evidence in actual compute inventory snapshots.
+ *
+ * @since 0.3.0
+ */
 final class Ipv4ReservationsTest extends TestCase
 {
     private const FIRST = '30722945-ead7-49e1-876e-54720db3b72a';
@@ -28,7 +32,14 @@ final class Ipv4ReservationsTest extends TestCase
     private const USED = '203.0.113.4';
     private const UNUSED = '203.0.113.202';
 
-    /** Multiple pages, sparse members and a completely unused reservation are all represented. */
+    /**
+     * Multiple pages, sparse members and a completely unused reservation are all represented.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testReadsEveryPageAndExcludesUnrelatedFields(): void
     {
         $items = [
@@ -50,7 +61,11 @@ final class Ipv4ReservationsTest extends TestCase
         self::assertSame(['198.51.100.40' => false], $blocks[self::SECOND]['members']);
     }
 
-    /** A public ALB listener occupies a reservation even if the provider omits it from the consumer list. */
+    /**
+     * A public ALB listener occupies a reservation even if the provider omits it from the consumer list.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     public function testAlbListenersContributeOnlyVerifiedOccupancy(): void
     {
         $blocks = [self::FIRST => ['members' => [self::USED => false, self::UNUSED => false]]];
@@ -63,7 +78,13 @@ final class Ipv4ReservationsTest extends TestCase
         self::assertSame([self::USED => true, self::UNUSED => null], $partial[self::FIRST]['members']);
     }
 
-    /** Losing a page may preserve consumption but can never prove a member is unused. */
+    /**
+     * Losing a page may preserve consumption but can never prove a member is unused.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testIncompleteTraversalRetainsOnlyPositiveUsage(): void
     {
         $report = $this->Snapshot([
@@ -78,7 +99,13 @@ final class Ipv4ReservationsTest extends TestCase
         self::assertSame([self::USED => true, self::UNUSED => null], $block['members']);
     }
 
-    /** Missing and ambiguous consumer evidence never proves availability. */
+    /**
+     * Missing and ambiguous consumer evidence never proves availability.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testUnknownConsumerRecordsPreserveStatus(): void
     {
         foreach (
@@ -93,7 +120,13 @@ final class Ipv4ReservationsTest extends TestCase
         }
     }
 
-    /** Membership must contain only distinct individual IPv4 addresses and agree with the reported size. */
+    /**
+     * Membership must contain only distinct individual IPv4 addresses and agree with the reported size.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testDamagedMembershipCannotSetUnused(): void
     {
         foreach (
@@ -107,7 +140,12 @@ final class Ipv4ReservationsTest extends TestCase
         }
     }
 
-    /** Conflicting reservation identities cannot publish contradictory block/address associations. */
+    /**
+     * Conflicting reservation identities cannot publish contradictory block/address associations.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRejectsDuplicateReservationIdentity(): void
     {
         $this->expectException(InventoryError::class);
@@ -115,7 +153,12 @@ final class Ipv4ReservationsTest extends TestCase
         Ipv4Reservations::Blocks($this->Snapshot([['id' => self::FIRST], ['id' => strtoupper(self::FIRST)]]));
     }
 
-    /** A single member cannot simultaneously belong to two independent provider reservations. */
+    /**
+     * A single member cannot simultaneously belong to two independent provider reservations.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRejectsConflictingReservationMembership(): void
     {
         $this->expectException(InventoryError::class);
@@ -126,7 +169,14 @@ final class Ipv4ReservationsTest extends TestCase
         ]));
     }
 
-    /** Standalone collection includes reservations while synchronization only fetches them when enabled. */
+    /**
+     * Standalone collection includes reservations while synchronization only fetches them when enabled.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testReservationsFollowSynchronizationPhaseSelection(): void
     {
         $products = Run::SelectedProducts(['ionos_products' => 'compute']);
@@ -135,7 +185,14 @@ final class Ipv4ReservationsTest extends TestCase
         self::assertArrayHasKey('/ipblocks', Run::SyncProducts($products, false, true)['compute']['resources']);
     }
 
-    /** Fetch synthetic items one page at a time; a null item simulates a failed request. */
+    /**
+     * Fetch synthetic items one page at a time; a null item simulates a failed request.
+     *
+     * @param array<array-key,mixed> $aItems
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private function Snapshot(array $aItems): array
     {
         $get = static function (string $base, string $path, array $query) use ($aItems): array {

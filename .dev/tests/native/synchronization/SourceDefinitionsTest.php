@@ -19,10 +19,19 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__.'/../../../../collectors/src/SourceDefinitions.php';
 require_once __DIR__.'/../../support/RestResponse.php';
 
-/** Target metadata controls first use, including refresh after manual source deletion. */
+/**
+ * Target metadata controls first use, including refresh after manual source deletion.
+ *
+ * @since 0.3.0
+ */
 final class SourceDefinitionsTest extends TestCase
 {
-    /** Scope and UUID must both match when discovering existing parent-specific sources. */
+    /**
+     * Scope and UUID must both match when discovering existing parent-specific sources.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testSourceNamesBelongToTheirExactParentAndScope(): void
     {
         $scope = 'org 2 - provider 8 - contract 23';

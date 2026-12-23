@@ -24,6 +24,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - The LAN link phase reuses the placements verified by this source.
+     *
+     * @since 0.3.0
      */
     abstract class LanIpv4SubnetCollector extends InventorySyncCollector
     {
@@ -48,6 +50,7 @@ namespace BR\IonosCloud\Collector {
          * @param Closure(string):int $resolveCloud Resolve a provider VDC UUID to its native Cloud ID.
          * @param CheckedTargetRead $read Validated native query reader for network objects and replica bindings.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(
             array $aObservations,
@@ -158,6 +161,8 @@ namespace {
      *
      * Notes:
      *  - Its parent performs placement against the blocks associated with the Cloud.
+     *
+     * @since 0.3.0
      */
     final class BRIonosLanIpv4SubnetCollector extends \BR\IonosCloud\Collector\LanIpv4SubnetCollector
     {

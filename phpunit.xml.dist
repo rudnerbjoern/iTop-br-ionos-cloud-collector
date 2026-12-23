@@ -10,6 +10,12 @@
     failOnWarning="true"
     failOnRisky="true">
     <testsuites>
+        <testsuite name="HandbookCodingStandards">
+            <directory suffix="Test.php">.dev/tests/handbook</directory>
+        </testsuite>
+        <testsuite name="Unit">
+            <directory suffix="Test.php">.dev/tests/unit</directory>
+        </testsuite>
         <testsuite name="Native">
             <directory suffix="Test.php">.dev/tests/native</directory>
         </testsuite>

@@ -22,11 +22,13 @@ require_once __DIR__.'/VmInventory.php';
  * Interface, host and assignment preparation for the VM network inventory.
  *
  * Responsibilities:
- *  - Prepare interface placement and address observations for each address family.
- *  - Build native interface-to-address link rows from the verified observations.
+ * - Prepare interface placement and address observations for each address family.
+ * - Build native interface-to-address link rows from the verified observations.
  *
  * Notes:
- *  - Native link endpoints use MAC and IP. Their replica identity uses the NIC UUID and canonical IP.
+ * - Native link endpoints use MAC and IP. Their replica identity uses the NIC UUID and canonical IP.
+ *
+ * @since 0.3.0
  */
 final class NicSync
 {
@@ -485,6 +487,7 @@ final class NicSync
      *
      * @param string $sAddress Canonical IP literal to format for iTop.
      * @return string TeemIP host literal, with a dotted IPv4 tail in an IPv6 address converted to hexadecimal.
+     * @throws \RuntimeException If the IPv6 host address cannot be decoded.
      */
     public static function HostText(string $sAddress): string
     {
@@ -505,7 +508,8 @@ final class NicSync
      *
      * @param int $iFamily IP address family, either 4 or 6.
      * @return list<array{primary_key:string,ipinterface_id:string,ipaddress_id:string}>|null Native MAC and IP
-     *     assignment rows, or null when the family's plan or a required MAC is missing.
+     * assignment rows, or null when the family's plan or a required MAC is missing.
+     * @throws \RuntimeException If an IPv6 host address cannot be decoded.
      */
     public function LinkRows(int $iFamily): ?array
     {

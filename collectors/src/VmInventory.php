@@ -17,10 +17,12 @@ use RuntimeException;
  * Validate each VDC's complete server listing independently of the other VDCs.
  *
  * Responsibilities:
- *  - Validate the per-VDC server lists and map observed VM properties into source rows.
+ * - Validate the per-VDC server lists and map observed VM properties into source rows.
  *
  * Notes:
- *  - Missing or ambiguous server coverage is reported before a full load.
+ * - Missing or ambiguous server coverage is reported before a full load.
+ *
+ * @since 0.3.0
  */
 final class VmInventory
 {

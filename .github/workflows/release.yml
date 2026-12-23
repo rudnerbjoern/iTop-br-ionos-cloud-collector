@@ -122,7 +122,7 @@ jobs:
       group: release-${{ needs.prepare.outputs.tag }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: write
     env:
@@ -146,10 +146,18 @@ jobs:
             php:8.3.37-cli-trixie@sha256:a59cecda6bd7ba9b117d3f1047963fdd6e04f8a87012401831ef3caf44324f9a \
             bash .dev/ci/verify.sh package "$RELEASE_TAG" "$RELEASE_SHA"
 
+          export LC_ALL=C
+          digest=$(sha256sum dist/* | sha256sum)
+          echo "RELEASE_DIGEST=${digest%% *}" >> "$GITHUB_ENV"
+
       - name: Push only the verified tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          export LC_ALL=C
+          digest=$(sha256sum dist/* | sha256sum)
+          test "${digest%% *}" = "$RELEASE_DIGEST"
+          test "$(cat dist/tag-object)" = "$(git rev-parse "refs/tags/$RELEASE_TAG")"
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
             push origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
 
@@ -158,6 +166,6 @@ jobs:
           RELEASE_TOKEN: ${{ github.token }}
         run: |
           docker run --rm -v "$PWD:/work:ro" -w /work \
-            -e RELEASE_TOKEN -e RELEASE_TAG -e RELEASE_SHA -e GITHUB_API_URL -e GITHUB_REPOSITORY \
+            -e RELEASE_TOKEN -e RELEASE_DIGEST -e RELEASE_TAG -e RELEASE_SHA -e GITHUB_API_URL -e GITHUB_REPOSITORY \
             node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e \
             node .dev/ci/publish-release.mjs github

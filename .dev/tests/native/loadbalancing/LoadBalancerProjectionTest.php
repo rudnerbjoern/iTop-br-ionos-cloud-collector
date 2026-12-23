@@ -21,10 +21,20 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 require_once __DIR__.'/../../support/InventoryFixture.php';
 
-/** Verify routing fields, HTTP actions and continuation links in the shared inventory. */
+/**
+ * Verify routing fields, HTTP actions and continuation links in the shared inventory.
+ *
+ * @since 0.3.0
+ */
 final class LoadBalancerProjectionTest extends TestCase
 {
-    /** Routing rules retain inventory attributes, linked targets and IP observations. */
+    /**
+     * Routing rules retain inventory attributes, linked targets and IP observations.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRoutingProjectionKeepsPortRangesTargetsAndPrivateAddresses(): void
     {
         $properties = [
@@ -43,7 +53,13 @@ final class LoadBalancerProjectionTest extends TestCase
         self::assertSame('lbPrivateIps', $rule['ipFacts'][0]['field']);
     }
 
-    /** Projection retains named actions in order and excludes unrequested provider payloads. */
+    /**
+     * Projection retains named actions in order and excludes unrequested provider payloads.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testAlbHttpRuleProjectionPreservesConditionsAndCoverage(): void
     {
         $condition = ['type' => 'PATH', 'condition' => 'STARTS_WITH', 'value' => '/checkout', 'negate' => false];
@@ -67,13 +83,22 @@ final class LoadBalancerProjectionTest extends TestCase
         self::assertNull($scope['items'][2]['attributes']['httpRules']);
     }
 
-    /** The deployed rule path follows the provider's page link without rereading its ALB. */
+    /**
+     * The deployed rule path follows the provider's page link without rereading its ALB.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testAlbSyncPlanFollowsRuleContinuationFromOneBalancerInventory(): void
     {
         $basePlan = Run::SelectedProducts(['ionos_products' => 'compute']);
         $plan = Run::SyncProducts($basePlan, false, bIncludeAlbRules: true, bIncludeTargetGroups: true);
         $paths = ['/datacenters', AlbInventory::BALANCERS, AlbInventory::GROUPS, AlbRoutingInventory::RULES];
-        $plan['compute']['resources'] = array_intersect_key($plan['compute']['resources'], array_flip($paths));
+        $compute = $plan['compute'] ?? self::fail('Missing Compute plan.');
+        $plan['compute'] = $compute;
+        $plan['compute']['resources'] = array_intersect_key($compute['resources'], array_flip($paths));
         self::assertCount(4, $plan['compute']['resources']);
         $calls = [];
         $get = static function (string $base, string $path, array $query) use (&$calls): array {
@@ -87,6 +112,7 @@ final class LoadBalancerProjectionTest extends TestCase
                     'totalCount' => 2, 'items' => [['id' => "rule-$offset"]],
                     '_links' => ['next' => $offset === 0 ? ['href' => '?offset=1&limit=1'] : null],
                 ],
+                default => self::fail('Unexpected fixture request.'),
             };
         };
         $report = (new Inventory($get, 1))->Collect($plan);
@@ -95,7 +121,13 @@ final class LoadBalancerProjectionTest extends TestCase
         self::assertSame([0, 1], $calls['/datacenters/vdc/applicationloadbalancers/alb/forwardingrules']);
     }
 
-    /** Target-group completeness and membership completeness are independent. */
+    /**
+     * Target-group completeness and membership completeness are independent.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testAlbTargetProjectionDistinguishesEmptyMissingAndInvalidTargets(): void
     {
         $target = ['ip' => '10.90.4.8', 'port' => 443, 'weight' => 0, 'maintenanceEnabled' => false];

@@ -15,7 +15,13 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Run the native Valkey service, software and server sources against a paginated regional API. */
+/**
+ * Run the native Valkey service, software and server sources against a paginated regional API.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyValkeyImport(string $sDir, string $sVdc, int $iOrg, int $iProvider, bool $bBridge): void
 {
     $configPath = "$sDir/conf/params.local.xml";
@@ -38,7 +44,7 @@ function VerifyValkeyImport(string $sDir, string $sVdc, int $iOrg, int $iProvide
         ];
     }
     try {
-        $config = simplexml_load_string($settings);
+        $config = FixtureXml($settings);
         $config->ionos_products = 'compute,dbaas/inmemorydb';
         $config->ionos_api_bases = 'https://127.0.0.1:8443,https://in-memory-db.de-fra.localhost:8443/v2';
         $config->ionos_page_size = '1';
@@ -104,11 +110,11 @@ function VerifyValkeyImport(string $sDir, string $sVdc, int $iOrg, int $iProvide
                     Verify($service->Get('address') === $ip, 'Expected the primary address without its network mask.');
                 }
                 $current = [$serviceId, $serverId];
-                Verify($run === 1 || $ids[$id] === $current, 'Replay changed a Valkey CI identity.');
+                Verify($run === 1 || ($ids[$id] ?? null) === $current, 'Replay changed a Valkey CI identity.');
                 $ids[$id] = $current;
             }
         }
-        $missingId = $ids[$clusters[1]['id']][0];
+        $missingId = $ids[$clusters[1]['id']][0] ?? throw new \RuntimeException('Missing cluster ID.');
         $status = static fn () => MetaModel::GetObject('CloudDatabaseService', $missingId)->Get('status');
         ExpireFixtureReplica('CloudDatabaseService', $missingId, 604800);
         SetEndpoint($sDir, $endpoint, $clusters, 200, 403);

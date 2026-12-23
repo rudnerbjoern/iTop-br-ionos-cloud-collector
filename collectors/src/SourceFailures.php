@@ -21,11 +21,13 @@ require_once __DIR__.'/Diagnostics.php';
  * Failure tracking for a dependency-ordered synchronization run.
  *
  * Responsibilities:
- *  - Record failures from initialization, collection and synchronization.
- *  - Skip sources that depend on a failed prerequisite and report all failures at the end of the run.
+ * - Record failures from initialization, collection and synchronization.
+ * - Skip sources that depend on a failed prerequisite and report all failures at the end of the run.
  *
  * Notes:
- *  - Independent sources may continue and the run reports the accumulated failures.
+ * - Independent sources may continue and the run reports the accumulated failures.
+ *
+ * @since 0.3.0
  */
 final class SourceFailures
 {

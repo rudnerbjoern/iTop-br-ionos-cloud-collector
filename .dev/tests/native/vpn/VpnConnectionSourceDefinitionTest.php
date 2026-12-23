@@ -24,10 +24,18 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__.'/../../support/CollectorFiles.php';
 require_once __DIR__.'/../../support/RestResponse.php';
 
-/** Test source-level ownership, parent coverage and native reconciliation. */
+/**
+ * Test source-level ownership, parent coverage and native reconciliation.
+ *
+ * @since 0.3.0
+ */
 final class VpnConnectionSourceDefinitionTest extends TestCase
 {
-    /** Concrete VPN source definitions and their protocol-specific fields. */
+    /**
+     * Concrete VPN source definitions and their protocol-specific fields.
+     *
+     * @return array<array-key,mixed>
+     */
     public static function Definitions(): array
     {
         return [
@@ -36,7 +44,12 @@ final class VpnConnectionSourceDefinitionTest extends TestCase
         ];
     }
 
-    /** Existing parent sources accept good regions; a first import needs complete gateway coverage. */
+    /**
+     * Existing parent sources accept good regions; a first import needs complete gateway coverage.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[RunInSeparateProcess]
     public function testParentSourceEligibilityBeforeChildActivationAndWithdrawal(): void
     {
@@ -75,7 +88,13 @@ final class VpnConnectionSourceDefinitionTest extends TestCase
         self::assertTrue($accepts->invoke($worker, []));
     }
 
-    /** The gateway and child UUID identify a connection without local destination IDs. */
+    /**
+     * The gateway and child UUID identify a connection without local destination IDs.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('definitions')]
     public function testNativeDefinition(string $sSource, string $sClass, string $sSpecific): void
     {

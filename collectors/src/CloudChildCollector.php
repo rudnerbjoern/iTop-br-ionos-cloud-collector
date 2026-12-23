@@ -20,10 +20,12 @@ require_once __DIR__.'/InventorySyncCollector.php';
  * Parent Cloud resolution for VDC-scoped collectors.
  *
  * Responsibilities:
- *  - Replace a child's VDC UUID with its owning Cloud reference before CSV upload.
+ * - Replace a child's VDC UUID with its owning Cloud reference before CSV upload.
  *
  * Notes:
- *  - Parent resolution runs after the VDC source and uses the configured organization and provider.
+ * - Parent resolution runs after the VDC source and uses the configured organization and provider.
+ *
+ * @since 0.3.0
  */
 abstract class CloudChildCollector extends InventorySyncCollector
 {
@@ -46,6 +48,7 @@ abstract class CloudChildCollector extends InventorySyncCollector
      * @param Closure(string):int $resolveCloud Look up one VDC in the configured provider and customer.
      * @param string|null $error Coverage error that blocks native execution of this source.
      * @return void
+     * @throws \RuntimeException If a source name or inventory snapshot is invalid.
      */
     public static function SetContext(
         array $aRows,

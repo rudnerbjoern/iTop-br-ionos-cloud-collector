@@ -13,7 +13,13 @@ namespace BR\IonosCloud\Collector\Tests;
 
 use MetaModel;
 
-/** Exercise the real MongoDB v2 sources with paginated cluster responses and native replica expiry. */
+/**
+ * Exercise the real MongoDB v2 sources with paginated cluster responses and native replica expiry.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyMongoDbImport(string $sDir, string $sVdc, int $iOrg, int $iProvider, bool $bBridge): void
 {
     $configPath = "$sDir/conf/params.local.xml";
@@ -40,7 +46,7 @@ function VerifyMongoDbImport(string $sDir, string $sVdc, int $iOrg, int $iProvid
             'metadata' => ['connectionUri' => "mongodb+srv://$id.example.org/"]];
     }
     try {
-        $config = simplexml_load_string($settings);
+        $config = FixtureXml($settings);
         $config->ionos_products = 'compute,dbaas/mongo';
         $config->ionos_api_bases = 'https://127.0.0.1:8443,https://mongodb.de-fra.localhost:8443/v2';
         $config->ionos_page_size = '1';
@@ -111,7 +117,7 @@ function VerifyMongoDbImport(string $sDir, string $sVdc, int $iOrg, int $iProvid
                     Verify($address === $ip, 'Expected the bare host without its CIDR prefix.');
                 }
                 $current = [$serviceId, $serverId, (int) $schema->GetKey()];
-                Verify($run === 1 || $ids[$id] === $current, 'Replay changed a MongoDB CI identity.');
+                Verify($run === 1 || ($ids[$id] ?? null) === $current, 'Replay changed a MongoDB CI identity.');
                 $ids[$id] = $current;
             }
         }

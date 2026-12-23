@@ -21,7 +21,11 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
-/** Verify boot image evidence within the same VDC and the same provider snapshot. */
+/**
+ * Verify boot image evidence within the same VDC and the same provider snapshot.
+ *
+ * @since 0.3.0
+ */
 final class VmBootImagesTest extends TestCase
 {
     private const VDC = 'cbfc8d30-edf9-4807-9273-6cd61d0b767d';
@@ -32,7 +36,14 @@ final class VmBootImagesTest extends TestCase
     private const IMAGE = '0f22fdef-0347-4566-ae8a-80c075bebb93';
     private const DC_PATH = '/datacenters/'.self::VDC;
 
-    /** Missing OS evidence on a present VM is distinct from a complete inventory without servers. */
+    /**
+     * Missing OS evidence on a present VM is distinct from a complete inventory without servers.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testServerEvidenceForEmptyCatalogLoads(): void
     {
         $calls = [];
@@ -54,7 +65,14 @@ final class VmBootImagesTest extends TestCase
         );
     }
 
-    /** Two distinct boot volumes can point to the same image in a single catalog read. */
+    /**
+     * Two distinct boot volumes can point to the same image in a single catalog read.
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testServerUsesOnlyTheDeclaredBootVolumeAndImageProperties(): void
     {
         $calls = [];
@@ -69,7 +87,14 @@ final class VmBootImagesTest extends TestCase
         self::assertStringNotContainsString('secret-marker', json_encode($report, JSON_THROW_ON_ERROR));
     }
 
-    /** Incomplete image coverage leaves boot OS evidence unresolved while servers are still available. */
+    /**
+     * Incomplete image coverage leaves boot OS evidence unresolved while servers are still available.
+     *
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testCatalogFailureDoesNotDiscardServerObservations(): void
     {
         $calls = [];
@@ -84,7 +109,14 @@ final class VmBootImagesTest extends TestCase
         self::assertCount(2, $rows);
     }
 
-    /** Unknown snapshots, mounted media, data volumes and another VDC cannot provide guest OS evidence. */
+    /**
+     * Unknown snapshots, mounted media, data volumes and another VDC cannot provide guest OS evidence.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testImageEvidenceCannotBeBorrowedFromAnotherResource(): void
     {
         $calls = [];
@@ -107,14 +139,21 @@ final class VmBootImagesTest extends TestCase
         self::assertSame([], VmBootImages::ByServer($report));
     }
 
-    /** A specific boot-volume licence is eligible only when its original image is absent. */
+    /**
+     * A specific boot-volume licence is eligible only when its original image is absent.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testVolumeLicenceFallbackRequiresAnUnambiguousBootVolumeAndCompleteCatalog(): void
     {
         $calls = [];
         $report = $this->Snapshot($calls, sVolumeLicence: 'WINDOWS2025');
         $scopes = array_column($report['scopes'], null, 'template');
         $evidence = static fn (array $scopes): array => VmBootImages::ByServer(['scopes' => array_values($scopes)]);
-        self::assertSame('Ubuntu 24.04', $evidence($scopes)[self::VDC][self::VM]['name']);
+        self::assertSame('Ubuntu 24.04', $evidence($scopes)[self::VDC][self::VM]['name'] ?? null);
         $image = $scopes[VmBootImages::IMAGES]['items'][0];
         $scopes[VmBootImages::IMAGES]['items'][] = $image;
         self::assertSame([], $evidence($scopes));
@@ -124,7 +163,15 @@ final class VmBootImagesTest extends TestCase
         self::assertSame([], $evidence($scopes));
     }
 
-    /** Build the real reader's projected snapshot from synthetic Cloud API responses. */
+    /**
+     * Build the real reader's projected snapshot from synthetic Cloud API responses.
+     *
+     * @param array<array-key,mixed> $aCalls
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private function Snapshot(array &$aCalls, bool $bIncomplete = false, string $sVolumeLicence = 'LINUX'): array
     {
         $get = static function (string $base, string $path) use (&$aCalls, $bIncomplete, $sVolumeLicence): array {

@@ -43,7 +43,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: collector-junit
-          path: build/junit/native.xml
+          path: |
+            build/junit/handbook.xml
+            build/junit/native.xml
+            build/junit/unit.xml
           if-no-files-found: error
       - name: Audit npm dependencies and check spelling, Markdown, JSON and XML
         run: |

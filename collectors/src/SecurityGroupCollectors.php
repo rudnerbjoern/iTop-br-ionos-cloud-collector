@@ -22,6 +22,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - iTop reconciles foreign keys using the provider UUIDs in the source row.
+     *
+     * @since 0.3.0
      */
     abstract class SecurityGroupChildCollector extends InventorySyncCollector
     {
@@ -74,6 +76,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - A reported zero remains a valid ICMP value.
+     *
+     * @since 0.3.0
      */
     abstract class FirewallRuleCollector extends SecurityGroupChildCollector
     {
@@ -110,6 +114,8 @@ namespace {
      *
      * Notes:
      *  - A complete inventory drives obsolescence and reactivation through the native source.
+     *
+     * @since 0.3.0
      */
     final class BRIonosSecurityGroupCollector extends CloudChildCollector
     {
@@ -146,6 +152,8 @@ namespace {
      *
      * Notes:
      *  - Rules reference the group that defines them.
+     *
+     * @since 0.3.0
      */
     final class BRIonosSecurityGroupRuleCollector extends FirewallRuleCollector
     {
@@ -160,6 +168,8 @@ namespace {
      *
      * Notes:
      *  - Each rule references its owning interface.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNicFirewallRuleCollector extends FirewallRuleCollector
     {
@@ -175,6 +185,8 @@ namespace {
      *
      * Notes:
      *  - A VM assignment is independent of every interface on that VM.
+     *
+     * @since 0.3.0
      */
     final class BRIonosSecurityGroupVmCollector extends SecurityGroupChildCollector
     {
@@ -192,6 +204,8 @@ namespace {
      *
      * Notes:
      *  - Only explicitly reported NIC membership is eligible.
+     *
+     * @since 0.3.0
      */
     final class BRIonosSecurityGroupNicCollector extends SecurityGroupChildCollector
     {

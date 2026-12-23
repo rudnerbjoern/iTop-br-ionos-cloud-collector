@@ -17,10 +17,12 @@ require_once __DIR__.'/DatabaseClusterInventory.php';
  * Read the two regional MariaDB cluster APIs.
  *
  * Responsibilities:
- *  - Select regional MariaDB cluster observations and map engine-specific fields.
+ * - Select regional MariaDB cluster observations and map engine-specific fields.
  *
  * Notes:
- *  - Both MariaDB API generations feed the shared cluster projection.
+ * - Both MariaDB API generations feed the shared cluster projection.
+ *
+ * @since 0.3.0
  */
 final class MariaDbInventory extends DatabaseClusterInventory
 {

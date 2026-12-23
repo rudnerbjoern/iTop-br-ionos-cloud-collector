@@ -11,7 +11,12 @@ declare(strict_types=1);
 
 namespace BR\IonosCloud\Collector\Tests;
 
-/** Return the unique native software entry suitable for a DBServer of this version. */
+/**
+ * Return the unique native software entry suitable for a DBServer of this version.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function DatabaseSoftwareId(string $sName, string $sVersion, string $sVendor): int
 {
     return (int) One(
@@ -20,7 +25,12 @@ function DatabaseSoftwareId(string $sName, string $sVersion, string $sVendor): i
     )->GetKey();
 }
 
-/** Publish one regional response in each API generation using their respective provider fields. */
+/**
+ * Publish one regional response in each API generation using their respective provider fields.
+ *
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function PublishMariaDbCluster(
     string $sDir,
     string $sRegion,

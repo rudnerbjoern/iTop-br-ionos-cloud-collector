@@ -16,9 +16,20 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
+/**
+ * Verify the native GPU source reconciles card instances under their virtual machine.
+ *
+ * @since 0.3.0
+ */
 final class GpuSourceTest extends TestCase
 {
-    /** A reported VM UUID resolves natively and two cards of the same model remain distinct. */
+    /**
+     * A reported VM UUID resolves natively and two cards of the same model remain distinct.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testNativeIdentityAndLifecycle(): void
     {
         $definition = CollectorFiles::Source('GpuCollector');

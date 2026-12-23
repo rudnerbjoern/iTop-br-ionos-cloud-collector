@@ -21,10 +21,12 @@ require_once __DIR__.'/VmInventory.php';
  * Project the VDC-scoped ALBs and independent contract-level target groups.
  *
  * Responsibilities:
- *  - Collect VDC-scoped balancers and contract-wide target groups, including unused groups.
+ * - Collect VDC-scoped balancers and contract-wide target groups, including unused groups.
  *
  * Notes:
- *  - Group membership evidence is retained for processing by the separate member source.
+ * - Group membership evidence is retained for processing by the separate member source.
+ *
+ * @since 0.3.0
  */
 final class AlbInventory
 {

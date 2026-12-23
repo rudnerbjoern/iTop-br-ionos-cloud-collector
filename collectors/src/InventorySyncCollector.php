@@ -23,11 +23,13 @@ require_once __DIR__.'/SourceDefinitions.php';
  * Shared native synchronization lifecycle for validated IONOS inventories.
  *
  * Responsibilities:
- *  - Validate rows against the configured source columns and replica key.
- *  - Coordinate source initialization, CSV collection and native synchronization.
+ * - Validate rows against the configured source columns and replica key.
+ * - Coordinate source initialization, CSV collection and native synchronization.
  *
  * Notes:
- *  - First use and an empty refresh depend on the verified inventory supplied by the concrete collector.
+ * - First use and an empty refresh depend on the verified inventory supplied by the concrete collector.
+ *
+ * @since 0.1.0
  */
 abstract class InventorySyncCollector extends Collector
 {

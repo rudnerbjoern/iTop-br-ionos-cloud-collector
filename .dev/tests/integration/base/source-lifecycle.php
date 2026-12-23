@@ -15,10 +15,16 @@ use DBObjectSearch;
 use DBObjectSet;
 use MetaModel;
 
-/** Check that every eligible collector stays dormant until its own first row. */
+/**
+ * Check that every eligible collector stays dormant until its own first row.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifySourceLifecycle(string $sDir, string $sVdc, int $iOrg, int $iProvider, bool $bBridge): void
 {
-    $config = simplexml_load_file("$sDir/conf/params.local.xml");
+    $config = FixtureXml(file_get_contents("$sDir/conf/params.local.xml"));
     $config->ionos_products = 'all';
     $config->ionos_page_size = '1';
     $config->asXML("$sDir/conf/params.local.xml");

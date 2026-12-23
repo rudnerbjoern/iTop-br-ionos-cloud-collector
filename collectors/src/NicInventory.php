@@ -20,10 +20,12 @@ require_once __DIR__.'/VmInventory.php';
  * Establish the authority of the server NIC inventory and of each NIC's two host arrays.
  *
  * Responsibilities:
- *  - Verify NIC coverage for each observed server and normalize each interface's addresses.
+ * - Verify NIC coverage for each observed server and normalize each interface's addresses.
  *
  * Notes:
- *  - Missing host observations and confirmed empty address lists carry different meanings.
+ * - Missing host observations and confirmed empty address lists carry different meanings.
+ *
+ * @since 0.3.0
  */
 final class NicInventory
 {

@@ -21,10 +21,12 @@ require_once __DIR__.'/VmInventory.php';
  * Validate observed NAT gateways and retain the LAN context of every private host address.
  *
  * Responsibilities:
- *  - Validate gateway lists, translation rules and the addresses reported on LAN attachments.
+ * - Validate gateway lists, translation rules and the addresses reported on LAN attachments.
  *
  * Notes:
- *  - Private addresses retain their LAN context for subsequent placement.
+ * - Private addresses retain their LAN context for subsequent placement.
+ *
+ * @since 0.1.0
  */
 final class NatInventory
 {

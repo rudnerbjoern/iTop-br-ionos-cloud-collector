@@ -22,7 +22,11 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
-/** Verify NFS rows and native expiry boundaries with paginated, synthetic regional API responses. */
+/**
+ * Verify NFS rows and native expiry boundaries with paginated, synthetic regional API responses.
+ *
+ * @since 0.3.0
+ */
 final class NfsInventoryTest extends TestCase
 {
     private const BASE = 'https://nfs.de-fra.localhost';
@@ -35,7 +39,14 @@ final class NfsInventoryTest extends TestCase
     private const LANS = [['cloud_id' => self::CLOUD, 'provider_resource_id' => '1'],
         ['cloud_id' => self::PEER, 'provider_resource_id' => '1']];
 
-    /** Exercise the production reader and template selection over a single region. */
+    /**
+     * Exercise the production reader and template selection over a single region.
+     *
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Read(callable $get): array
     {
         $product = CollectorFiles::Resources()['nfs'];
@@ -43,7 +54,12 @@ final class NfsInventoryTest extends TestCase
         return (new Inventory($get(...), 1))->Collect(['nfs' => $product]);
     }
 
-    /** Return a cluster in the documented IONOS response shape. */
+    /**
+     * Return a cluster in the documented IONOS response shape.
+     *
+     * @param array<array-key,mixed> $aSize
+     * @return array<string,mixed>
+     */
     private static function Cluster(string $sId, string $sCloud, string $sCidr, array $aSize): array
     {
         return ['id' => $sId, 'metadata' => ['used' => 999], 'properties' => $aSize + [
@@ -52,7 +68,12 @@ final class NfsInventoryTest extends TestCase
         ]];
     }
 
-    /** Return a share whose client access policy and usage must stay out of inventory. */
+    /**
+     * Return a share whose client access policy and usage must stay out of inventory.
+     *
+     * @param array<array-key,mixed> $aQuota
+     * @return array<array-key,mixed>
+     */
     private static function Share(string $sId, array $aQuota = []): array
     {
         return ['id' => $sId, 'metadata' => ['nfsPath' => "/$sId", 'used' => 600],
@@ -61,7 +82,12 @@ final class NfsInventoryTest extends TestCase
 
     /**
      * Build the two independent VDCs and their same-name exports, optionally losing page two of the first share list.
-      */
+     *
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Report(bool $bFail = false): array
     {
         $paths = [NfsInventory::CLUSTERS => [
@@ -79,7 +105,11 @@ final class NfsInventoryTest extends TestCase
 
     /**
      * Equal LAN numbers and share names are scoped; capacity, addresses, quota and export path retain their meaning.
-      */
+     *
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testNativeRowsFromPaginatedRegionalInventory(): void
     {
         $report = self::Report();
@@ -104,7 +134,13 @@ final class NfsInventoryTest extends TestCase
         self::assertNull($second['quota_mib']);
     }
 
-    /** An unreadable share page holds only its cluster's source. */
+    /**
+     * An unreadable share page holds only its cluster's source.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testIncompleteChildScopeNeverWithdrawsItsShares(): void
     {
         $report = self::Report(true);
@@ -116,7 +152,12 @@ final class NfsInventoryTest extends TestCase
         NfsInventory::Shares($report, $a);
     }
 
-    /** A denied cluster inventory cannot produce a complete empty snapshot. */
+    /**
+     * A denied cluster inventory cannot produce a complete empty snapshot.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testIncompleteRegionalClusterListBlocksExpiry(): void
     {
         $report = self::read(static fn () => throw new InventoryError('forbidden', 403));
@@ -124,7 +165,13 @@ final class NfsInventoryTest extends TestCase
         NfsInventory::Clusters($report, self::LANS);
     }
 
-    /** SDK lists can omit items on a confirmed terminal empty page. */
+    /**
+     * SDK lists can omit items on a confirmed terminal empty page.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testConfirmedEmptyCollectionCanOmitItems(): void
     {
         $report = self::read(static fn ($base, $path) => ['id' => self::A, 'href' => $path, 'type' => 'collection',
@@ -134,7 +181,14 @@ final class NfsInventoryTest extends TestCase
         self::assertSame('no_parents', $report['scopes'][1]['status']);
     }
 
-    /** A synthetic next link on an empty page is accepted only when it advances within the same resource. */
+    /**
+     * A synthetic next link on an empty page is accepted only when it advances within the same resource.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testOmittedEmptyItemsStillRequireVerifiedContinuation(): void
     {
         foreach (
@@ -149,7 +203,13 @@ final class NfsInventoryTest extends TestCase
         }
     }
 
-    /** Missing or unknown units never imply a zero or guessed capacity. */
+    /**
+     * Missing or unknown units never imply a zero or guessed capacity.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testMissingOrUnknownCapacity(): void
     {
         $report = self::Report();
@@ -158,14 +218,26 @@ final class NfsInventoryTest extends TestCase
         self::assertSame([null, null], array_column(NfsInventory::Clusters($report, self::LANS), 'capacity_gib'));
     }
 
-    /** A LAN with the same number in another VDC cannot satisfy a missing VDC-local reference. */
+    /**
+     * A LAN with the same number in another VDC cannot satisfy a missing VDC-local reference.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testRejectsUnobservedLanInOwningCloud(): void
     {
         $this->expectExceptionMessage('Unresolved LAN or virtual datacenter');
         NfsInventory::Clusters(self::Report(), [self::LANS[1]]);
     }
 
-    /** Read one regional cluster list and its child lists only for enabled NFS sources. */
+    /**
+     * Read one regional cluster list and its child lists only for enabled NFS sources.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testNfsReadPlanFollowsEnabledSources(): void
     {
         $base = 'https://nfs.de-fra.ionos.com';

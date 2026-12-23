@@ -13,12 +13,18 @@ namespace BR\IonosCloud\Collector\Tests;
 
 use MetaModel;
 
-/** Run the cluster and share sources on a disposable Bare or Bridge installation. */
+/**
+ * Run the cluster and share sources on a disposable Bare or Bridge installation.
+ *
+ * @throws \OQLException If iTop cannot parse the fixture query.
+ * @throws \JsonException If JSON processing fails.
+ * @throws \RuntimeException If a fixture check fails.
+ */
 function VerifyNfsImport(string $sDir, string $sVdc, bool $bBridge): void
 {
-    $config = simplexml_load_file("$sDir/conf/params.local.xml");
+    $config = FixtureXml(file_get_contents("$sDir/conf/params.local.xml"));
     if ($bBridge) {
-        $bootstrap = simplexml_load_string($config->asXML());
+        $bootstrap = FixtureXml($config->asXML());
         EnableFixtureSources($bootstrap, $sDir, ['BRIonosVdcCollector', 'BRIonosLanCollector']);
         $bootstrap->asXML("$sDir/conf/params.local.xml");
         RunCollector($sDir, true);
@@ -84,11 +90,11 @@ function VerifyNfsImport(string $sDir, string $sVdc, bool $bBridge): void
     RunCollector($sDir, true);
     Verify($source($clusterSource)->Count() === 1 && $source($shareSourceA)->Count() === 0
         && $source($shareSourceB)->Count() === 1, 'Only the cluster with an export needs a share source.');
-    $existingSource = $source($shareSourceB)->Fetch();
+    $existingSource = FetchFixture($source($shareSourceB));
     $existingSource->Set('full_load_periodicity', 172800);
     $existingSource->DBUpdate();
     RunCollector($sDir, true, '--configure_only');
-    Verify((int) $source($shareSourceB)->Fetch()->Get('full_load_periodicity') === 604800
+    Verify((int) FetchFixture($source($shareSourceB))->Get('full_load_periodicity') === 604800
         && $source($shareSourceA)->Count() === 0, 'Configuration must refresh only existing per-cluster sources.');
 
     SetEndpoint($sDir, $pathA, [$exports[0]]);
@@ -103,14 +109,15 @@ function VerifyNfsImport(string $sDir, string $sVdc, bool $bBridge): void
     foreach ($clusters as $i => $uuid) {
         $cluster = $nas($i);
         $export = $share($i);
-        $nasIds[] = (int) $cluster->GetKey();
+        $nasIds[$i] = (int) $cluster->GetKey();
         $shareIds[] = (int) $export->GetKey();
         $cloud = MetaModel::GetObject('Cloud', $cluster->Get('cloud_id'));
         $lan = MetaModel::GetObject('CloudLan', $cluster->Get('cloud_lan_id'));
         $host = $bBridge ? (string) MetaModel::GetObject('IPAddress', $cluster->Get('ipaddress_id'))->Get('ip')
             : $cluster->Get('address');
         Verify(
-            inet_pton($host) === inet_pton($hosts[$i]) && $cloud->Get('provider_resource_id') === $vdcs[$i]
+            (inet_pton($host) ?: throw new \RuntimeException('Invalid IP.')) === inet_pton($hosts[$i])
+                && $cloud->Get('provider_resource_id') === $vdcs[$i]
                 && (int) $lan->Get('cloud_id') === (int) $cloud->GetKey() && $lan->Get('provider_resource_id') === '1',
             'Incorrect NFS endpoint or LAN.'
         );
@@ -180,7 +187,7 @@ function VerifyNfsImport(string $sDir, string $sVdc, bool $bBridge): void
         'An authoritative empty share list must expire only its own withdrawn share.'
     );
     Verify($source($shareSourceA)->Count() === 1, 'The collector must retain the empty share source.');
-    $source($shareSourceA)->Fetch()->DBDelete();
+    FetchFixture($source($shareSourceA))->DBDelete();
     RunCollector($sDir, true, '--configure_only');
     RunCollector($sDir, true);
     Verify(

@@ -20,13 +20,22 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/VdcResolver.php';
 require_once __DIR__.'/../../support/RestResponse.php';
 
-/** Verify VDC lookups against native iTop core/get replies. */
+/**
+ * Verify VDC lookups against native iTop core/get replies.
+ *
+ * @since 0.3.0
+ */
 final class VdcResolverTest extends TestCase
 {
     private const UUID = 'cbe1028b-907f-4254-bbc9-c05d70f02f80';
     private const CLOUD_FIELDS = ['provider_id' => '18', 'provider_resource_id' => self::UUID, 'org_id' => '27'];
 
-    /** Check request keys, tenant boundaries and reuse of a previously verified organization. */
+    /**
+     * Check request keys, tenant boundaries and reuse of a previously verified organization.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testResolvesReferencesWithScopedQueries(): void
     {
         $blockKey = "SELECT IPv6Block WHERE org_id = 27 AND firstip_text = '2001:0db8:abcd:1200:0000:0000:0000:0000'"
@@ -53,7 +62,7 @@ final class VdcResolverTest extends TestCase
         $queries = [];
         $resolver = new VdcResolver(static function (...$args) use (&$queries, &$responses): array {
             $queries[] = $args;
-            return array_shift($responses);
+            return array_shift($responses) ?? self::fail('Unexpected target request.');
         });
 
         self::assertSame(18, $resolver->Organization(18));
@@ -75,7 +84,10 @@ final class VdcResolverTest extends TestCase
         yield 'empty prefix' => ['ipv6Block', [27, '']];
     }
 
-    /** @param list<int|string> $aArguments Lookup arguments rejected before transport. */
+    /**
+     * @param list<int|string> $aArguments Lookup arguments rejected before transport.
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     */
     #[DataProvider('invalidLookupArguments')]
     public function testRejectsMalformedInputBeforeSendingRequests(string $sMethod, array $aArguments): void
     {
@@ -92,7 +104,9 @@ final class VdcResolverTest extends TestCase
         }
     }
 
-    /** @return iterable<string,array{array}> Unusable REST replies. */
+    /**
+     * @return iterable<string,array{array<mixed>}> Unusable REST replies.
+     */
     public static function InvalidOrganizationResponses(): iterable
     {
         $valid = RestResponse::One('Organization', 18);
@@ -113,7 +127,10 @@ final class VdcResolverTest extends TestCase
         yield 'wrong ID' => [RestResponse::One('Organization', 19)];
     }
 
-    /** @param array<string,mixed> $aResponse An unsuccessful or inconsistent iTop reply. */
+    /**
+     * @param array<string,mixed> $aResponse An unsuccessful or inconsistent iTop reply.
+     * @throws \PHPUnit\Framework\AssertionFailedError If a required contract is violated.
+     */
     #[DataProvider('invalidOrganizationResponses')]
     public function testRejectsUnusableOrganizationResponses(array $aResponse): void
     {
@@ -127,7 +144,11 @@ final class VdcResolverTest extends TestCase
         self::fail('Resolver accepted an invalid organization response.');
     }
 
-    /** Transport exceptions can contain sensitive HTTP content. */
+    /**
+     * Transport exceptions can contain sensitive HTTP content.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testTransportFailureHidesResponseDetails(): void
     {
         $resolver = new VdcResolver(static fn () => throw new RuntimeException('private fixture'));
@@ -143,7 +164,11 @@ final class VdcResolverTest extends TestCase
         yield 'different provider' => ['de/fra/2', 19];
     }
 
-    /** The location must belong to the provider and match the exact IONOS code. */
+    /**
+     * The location must belong to the provider and match the exact IONOS code.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('mismatchedLocations')]
     public function testRejectsMismatchedLocation(string $sName, int $iOwner): void
     {
@@ -154,7 +179,11 @@ final class VdcResolverTest extends TestCase
         $resolver->Location(18, 'de/fra/2');
     }
 
-    /** A matching prefix in another tenant cannot be associated with the VDC. */
+    /**
+     * A matching prefix in another tenant cannot be associated with the VDC.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testRejectsBlockOwnedByAnotherTenant(): void
     {
         $resolver = new VdcResolver(static fn ($class) => $class === 'Organization'
@@ -172,7 +201,11 @@ final class VdcResolverTest extends TestCase
         yield 'wrong resource' => ['provider_resource_id', 'another-resource'];
     }
 
-    /** The owning tenant, provider and cloud resource identity must all match. */
+    /**
+     * The owning tenant, provider and cloud resource identity must all match.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     #[DataProvider('mismatchedCloudFields')]
     public function testRejectsMismatchedCloud(string $sField, int|string $value): void
     {

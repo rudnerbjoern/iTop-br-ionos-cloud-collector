@@ -19,11 +19,16 @@ use RuntimeException;
  *
  * @param string $sFile Path to a readable dotenv file.
  * @return array<string,string> Values keyed by variable name. Later assignments replace earlier ones.
+ * @throws \RuntimeException If a required input or operation fails.
  */
 function ReadPreviewSettings(string $sFile): array
 {
     $settings = [];
-    foreach (file($sFile, FILE_IGNORE_NEW_LINES) as $line) {
+    $lines = file($sFile, FILE_IGNORE_NEW_LINES);
+    if ($lines === false) {
+        throw new RuntimeException('Cannot read preview settings.');
+    }
+    foreach ($lines as $line) {
         $line = trim(str_replace("\xEF\xBB\xBF", '', $line));
         if (preg_match('/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/D', $line, $match)) {
             $value = trim($match[2]);
@@ -51,6 +56,9 @@ function CopyPreviewDirectory(string $sSource, string $sDestination): void
         throw new RuntimeException("Cannot create preview directory $sDestination.");
     }
     foreach (new \FilesystemIterator($sSource) as $entry) {
+        if (!$entry instanceof \SplFileInfo) {
+            throw new RuntimeException('Invalid preview entry.');
+        }
         $target = $sDestination.'/'.$entry->getFilename();
         if ($entry->isDir()) {
             CopyPreviewDirectory($entry->getPathname(), $target);

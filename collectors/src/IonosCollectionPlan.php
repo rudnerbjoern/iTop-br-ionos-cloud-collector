@@ -19,10 +19,12 @@ use RuntimeException;
  * Dependency and capability checks for the IONOS launch sequence.
  *
  * Responsibilities:
- *  - Select collectors using configuration, target capabilities and their declared prerequisites.
+ * - Select collectors using configuration, target capabilities and their declared prerequisites.
  *
  * Notes:
- *  - Combodo Base orders the selected collectors using the launch sequence.
+ * - Combodo Base orders the selected collectors using the launch sequence.
+ *
+ * @since 0.1.0
  */
 final class IonosCollectionPlan extends CollectionPlan
 {

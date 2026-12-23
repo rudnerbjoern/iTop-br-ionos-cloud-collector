@@ -17,10 +17,12 @@ require_once __DIR__.'/DatabaseClusterInventory.php';
  * Project regional MongoDB v2 clusters into the shared managed-service inventory.
  *
  * Responsibilities:
- *  - Project MongoDB service endpoints and derive instance counts from the reported topology.
+ * - Project MongoDB service endpoints and derive instance counts from the reported topology.
  *
  * Notes:
- *  - Sharded Enterprise clusters report replicas per shard.
+ * - Sharded Enterprise clusters report replicas per shard.
+ *
+ * @since 0.3.0
  */
 final class MongoDbInventory extends DatabaseClusterInventory
 {

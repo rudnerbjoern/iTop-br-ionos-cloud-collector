@@ -19,10 +19,12 @@ require_once __DIR__.'/NetworkLookup.php';
  * Coverage and reference checks for regional VPN synchronization.
  *
  * Responsibilities:
- *  - Check regional VPN observations against the references available after VDC and LAN synchronization.
+ * - Check regional VPN observations against the references available after VDC and LAN synchronization.
  *
  * Notes:
- *  - First source creation and empty loads require complete coverage of the contributing scopes.
+ * - First source creation and empty loads require complete coverage of the contributing scopes.
+ *
+ * @since 0.3.0
  */
 final class VpnTargetScopes
 {

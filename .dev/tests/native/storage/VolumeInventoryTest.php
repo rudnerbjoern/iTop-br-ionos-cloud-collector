@@ -25,7 +25,11 @@ use RuntimeException;
 require_once __DIR__.'/../../../../collectors/src/Run.php';
 require_once __DIR__.'/../../support/CollectorFiles.php';
 
-/** Test block volumes and VM attachments using paginated provider responses and the deployed source definitions. */
+/**
+ * Test block volumes and VM attachments using paginated provider responses and the deployed source definitions.
+ *
+ * @since 0.3.0
+ */
 final class VolumeInventoryTest extends TestCase
 {
     private const CLOUD = 'c0d8e17a-117c-46c1-8c09-32aab3a40401';
@@ -39,7 +43,16 @@ final class VolumeInventoryTest extends TestCase
         ['provider_resource_id' => self::B, 'virtualhost_id' => self::CLOUD],
     ];
 
-    /** Read actual selected volume routes, one row per page, and record provider calls by offset. */
+    /**
+     * Read actual selected volume routes, one row per page, and record provider calls by offset.
+     *
+     * @param array<array-key,mixed> $aAttached
+     * @param array<array-key,mixed> $aCalls
+     * @return array<array-key,mixed>
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     private static function Observe(
         array $aAttached,
         array &$aCalls,
@@ -88,11 +101,20 @@ final class VolumeInventoryTest extends TestCase
             VolumeInventory::ATTACHMENTS,
             VmBootImages::IMAGES
         ];
-        $plan['compute']['resources'] = array_intersect_key($plan['compute']['resources'], array_flip($routes));
+        $compute = $plan['compute'] ?? self::fail('Missing Compute plan.');
+        $plan['compute'] = $compute;
+        $plan['compute']['resources'] = array_intersect_key($compute['resources'], array_flip($routes));
         return (new Inventory($get, 1))->Collect($plan);
     }
 
-    /** A single allowlisted contract read supplies unit CIs and the external provisioning key. */
+    /**
+     * A single allowlisted contract read supplies unit CIs and the external provisioning key.
+     *
+     * @throws \BR\IonosCloud\Collector\InventoryError If inventory retrieval fails.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testBackupUnitProjectionAndVolumeAssignments(): void
     {
         $base = '/datacenters/'.self::CLOUD;
@@ -120,7 +142,9 @@ final class VolumeInventoryTest extends TestCase
             bIncludeBackupUnits: true
         );
         $routes = ['/datacenters', '/backupunits', VmBootImages::VOLUMES];
-        $plan['compute']['resources'] = array_intersect_key($plan['compute']['resources'], array_flip($routes));
+        $compute = $plan['compute'] ?? self::fail('Missing Compute plan.');
+        $plan['compute'] = $compute;
+        $plan['compute']['resources'] = array_intersect_key($compute['resources'], array_flip($routes));
         $report = (new Inventory($get, 100))->Collect($plan);
         self::assertEqualsCanonicalizing(['/backupunits', '/datacenters', "$base/volumes"], $calls);
         self::assertStringNotContainsString('excluded fixture value', json_encode($report, JSON_THROW_ON_ERROR));
@@ -145,7 +169,11 @@ final class VolumeInventoryTest extends TestCase
         self::assertSame([null, null], array_column(VolumeInventory::Volumes($report, self::VDCS), 'backup_unit_id'));
     }
 
-    /** Incomplete coverage cannot masquerade as an authoritative empty unit inventory. */
+    /**
+     * Incomplete coverage cannot masquerade as an authoritative empty unit inventory.
+     *
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testIncompleteBackupUnitsCannotRetireCis(): void
     {
         $this->expectException(RuntimeException::class);
@@ -154,7 +182,13 @@ final class VolumeInventoryTest extends TestCase
             'path' => '/backupunits', 'complete' => false, 'status' => 'forbidden', 'items' => []]]], 17);
     }
 
-    /** Boot detection consumes the same VDC listing while detached disks have no fabricated link or storage class. */
+    /**
+     * Boot detection consumes the same VDC listing while detached disks have no fabricated link or storage class.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testBothPhasesUseOneInventoryWithAndWithoutOsDetection(): void
     {
         foreach ([false, true] as $os) {
@@ -180,7 +214,11 @@ final class VolumeInventoryTest extends TestCase
     /**
      * A disk move changes only the endpoint pair and a fully detached server set produces an authoritative empty
      * source.
-      */
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testDetachAndMoveKeepTheVolumeReplica(): void
     {
         foreach ([self::A, self::B, null] as $server) {
@@ -193,7 +231,13 @@ final class VolumeInventoryTest extends TestCase
         }
     }
 
-    /** A partial volume list cannot authorize expiry, even if the first page contains valid volumes. */
+    /**
+     * A partial volume list cannot authorize expiry, even if the first page contains valid volumes.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     public function testFailedSecondVdcPageBlocksVolumeSource(): void
     {
         $calls = [];
@@ -207,7 +251,12 @@ final class VolumeInventoryTest extends TestCase
 
     /**
      * Partial membership pages and contradictory owners fail the link source while the volume CI source stays complete.
-      */
+     *
+     * @param array<array-key,mixed> $aMembership
+     * @throws \PHPUnit\Framework\Exception If a test assertion cannot be evaluated.
+     * @throws \RuntimeException If the fixture is invalid.
+     * @throws \JsonException If JSON processing fails.
+     */
     #[DataProvider('unsafeMemberships')]
     public function testUnsafeMembershipsBlockTheFullAttachmentLoad(
         array $aMembership,
@@ -226,7 +275,11 @@ final class VolumeInventoryTest extends TestCase
         VolumeInventory::Attachments($report, self::SERVERS, $volumes);
     }
 
-    /** Provider evidence that cannot establish a single consistent set of attachments. */
+    /**
+     * Provider evidence that cannot establish a single consistent set of attachments.
+     *
+     * @return iterable<array<mixed>>
+     */
     public static function UnsafeMemberships(): iterable
     {
         $path = '/datacenters/'.self::CLOUD.'/servers/'.self::A.'/volumes';
@@ -243,7 +296,13 @@ final class VolumeInventoryTest extends TestCase
         yield 'volume outside VDC inventory' => [[self::B => [self::CLOUD]], null, 'Unknown IONOS volume'];
     }
 
-    /** Inspect the native keys, update rules and disappearance policies alongside the emitted replica keys. */
+    /**
+     * Inspect the native keys, update rules and disappearance policies alongside the emitted replica keys.
+     *
+     * @throws \PHPUnit\Framework\ExpectationFailedException If the result differs from the expected value.
+     * @throws \JsonException If JSON processing fails.
+     * @throws \RuntimeException If the fixture is invalid.
+     */
     public function testNativeSourceDefinitions(): void
     {
         $volume = CollectorFiles::Source('BlockVolumeCollector');

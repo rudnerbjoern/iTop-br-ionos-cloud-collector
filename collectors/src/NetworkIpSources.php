@@ -27,6 +27,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Optional consumer placement failures can be isolated from unrelated hosts.
+     *
+     * @since 0.3.0
      */
     final class NetworkIpSources
     {
@@ -66,17 +68,17 @@ namespace BR\IonosCloud\Collector {
          * @param list<array<array-key, mixed>> $aVpnGateways Validated VPN gateways and their regional API collections.
          * @param NicSync $nics Shared VM interface placement and address resolver.
          * @param array<array-key, mixed> $aReservations Validated reservation blocks with tri-state usage by canonical
-         *     public IPv4.
+         * public IPv4.
          * @param list<array<array-key, mixed>> $aDatabaseServices Database services with a scoped host address.
          * @param list<array<array-key, mixed>> $aNlbTargets Validated target membership rows in their backend VDC
-         *     address scope.
+         * address scope.
          * @param list<array<array-key, mixed>> $aClassicBalancers Classic balancer IPv4 endpoints in the current
-         *     inventory.
+         * inventory.
          * @param list<array<array-key, mixed>> $aAlbBalancers Application load balancers with their scoped listener and
-         *     backend hosts.
+         * backend hosts.
          * @param list<array{scope:string, ip:string}> $aAlbMemberHosts Public or VDC-scoped ALB member hosts.
          * @param list<array<array-key, mixed>> $aNfsClusters Observed NFS cluster endpoints in their Cloud address
-         *     space.
+         * space.
          * @param array<int,bool> $aComplete Completeness of the selected host inputs indexed by address family.
          * @return void
          * @throws \RuntimeException If the network inventory requires IPv6 management but it is disabled.
@@ -492,6 +494,8 @@ namespace BR\IonosCloud\Collector {
      *
      * Notes:
      *  - Address organization and placement determine which hosts are eligible for synchronization.
+     *
+     * @since 0.3.0
      */
     abstract class NetworkIpCollector extends InventorySyncCollector
     {
@@ -526,6 +530,7 @@ namespace BR\IonosCloud\Collector {
          * @param int $iIpOrg Native organization ID that owns the TeemIP addresses.
          * @param string $sIpOrgName Exact organization name used to reconcile TeemIP IPv4 addresses.
          * @return void
+         * @throws \RuntimeException If a source name or inventory snapshot is invalid.
          */
         public static function SetContext(
             array $aRows,
@@ -753,6 +758,8 @@ namespace {
      *
      * Notes:
      *  - This source serves network consumers beyond NAT gateways.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNatIpv4Collector extends \BR\IonosCloud\Collector\NetworkIpCollector
     {
@@ -767,6 +774,8 @@ namespace {
      *
      * Notes:
      *  - This source serves network consumers beyond NAT gateways.
+     *
+     * @since 0.3.0
      */
     final class BRIonosNatIpv6Collector extends \BR\IonosCloud\Collector\NetworkIpCollector
     {

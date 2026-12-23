@@ -19,10 +19,12 @@ require_once __DIR__.'/IpFacts.php';
  * Scope host and subnet lookups to the configured organization and Cloud address space.
  *
  * Responsibilities:
- *  - Build address and subnet lookup conditions for the configured network context.
+ * - Build address and subnet lookup conditions for the configured network context.
  *
  * Notes:
- *  - Private subnet candidates must belong to address space linked to the Cloud.
+ * - Private subnet candidates must belong to address space linked to the Cloud.
+ *
+ * @since 0.3.0
  */
 final class TeemIpHostQueries
 {
@@ -31,6 +33,7 @@ final class TeemIpHostQueries
      *
      * @param array{family:int,address:string} $aHost Validated IPv4 or IPv6 host observation.
      * @return array{string,string} TeemIP field and comparison literal, expanded for IPv6.
+     * @throws \RuntimeException If an IPv6 address cannot be converted.
      */
     public static function FieldAndValue(array $aHost): array
     {
